@@ -1,4 +1,4 @@
-name: Build Debian AMD64 Test Package
+name: Build Debian AMD64 Package
 
 on:
   workflow_dispatch:
@@ -47,5 +47,5 @@ jobs:
             release/*.deb
             release/SHA256SUMS-debian-amd64.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
           compression-level: 0
