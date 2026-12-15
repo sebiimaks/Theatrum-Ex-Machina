@@ -309,11 +309,8 @@ export function resolveMediaPath(
     ? partialPath.replace(/^[\\/]+/, '')
     : partialPath.replace(/^\/+/, '');
   const candidate = path.resolve(normalizedBase, relativeFolder, fileName);
-  const relativeCandidate = path.relative(normalizedBase, candidate);
 
-  if (
-    !pathIsWithin(normalizedBase, candidate)
-  ) {
+  if (!pathIsWithin(normalizedBase, candidate)) {
     throw new Error('The media path is outside its source folder.');
   }
 

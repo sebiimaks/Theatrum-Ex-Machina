@@ -16,7 +16,7 @@
     [ngClass]="{ darkMode: darkMode() }"
   >
     <div
-      (mousedown)="leftSideClick($event)"
+      (mousedown)="leftSideClick()"
       [ngClass]="{
         isDragging: draggingLeft,
         draggerDarkMode: darkMode()
@@ -33,7 +33,7 @@
     [ngClass]="{ darkMode: darkMode() }"
   >
     <div
-      (mousedown)="rightSideClick($event)"
+      (mousedown)="rightSideClick()"
       [ngClass]="{
           isDragging: draggingRight,
           draggerDarkMode: darkMode()

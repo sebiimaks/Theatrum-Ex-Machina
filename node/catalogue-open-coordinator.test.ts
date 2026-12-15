@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import type { FinalObject } from '../interfaces/final-object.interface';
 import {
   CatalogueOpenCoordinator,
-  CatalogueOpenScheduler,
-  LegacyCatalogueOpenChoice,
+  type CatalogueOpenScheduler,
+  type LegacyCatalogueOpenChoice,
 } from '../src/app/common/catalogue-open-coordinator';
 
 class ManualScheduler implements CatalogueOpenScheduler {

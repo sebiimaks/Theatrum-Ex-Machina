@@ -1,14 +1,21 @@
 import { app, clipboard, dialog, shell, BrowserWindow, nativeImage } from 'electron';
 
 import * as path from 'path';
-const fs = require('fs');
-const spawn = require('child_process').spawn;
+import * as fs from 'fs';
+import { spawn } from 'child_process';
 
+import type {
+  MainToRendererArgs,
+  RendererToMainArgs,
+  RendererToMainChannel,
+  RendererToMainInvokeArgs,
+  RendererToMainInvokeResults,
+} from '../interfaces/electron-bridge';
 import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
 import { GLOBALS } from './main-globals';
 import { reconnectSourceFolder } from './source-folder-relink';
-import { ImageElement, FinalObject } from '../interfaces/final-object.interface';
-import { SettingsObject } from '../interfaces/settings-object.interface';
+import type { ImageElement, FinalObject } from '../interfaces/final-object.interface';
+import type { SavedSettings, SettingsObject } from '../interfaces/settings-object.interface';
 import {
   CATALOGUE_METADATA_MAX_BYTES,
   serializeCatalogueMetadataExport,
@@ -46,7 +53,7 @@ import {
   buildTimestampPlayerArguments,
   isAllowedExternalUrl,
   normalizeAbsolutePath,
-  ProcessLaunch,
+  type ProcessLaunch,
   requireAuthorizedSourceRoot,
   requireConfiguredSourceRoot,
   resolveExistingMediaPath,
@@ -102,22 +109,31 @@ function pathForNativeDialog(value: string): string {
   }).join('');
 }
 
-/**
- * Set up the listeners
- * @param ipc
- * @param win
- * @param pathToAppData
- * @param systemMessages
- */
-export function setUpIpcMessages(
-  ipc,
-  win,
-  pathToAppData,
-  systemMessages,
-  isTrustedRenderer?: (event: any) => boolean,
-) {
+type RendererEvent = Electron.IpcMainEvent | Electron.IpcMainInvokeEvent;
+// Clipboard access is a dedicated preload method, never a general invoke channel.
+type HostInvokeArgs = RendererToMainInvokeArgs & { 'write-clipboard-text': [text: unknown] };
+type HostInvokeResults = RendererToMainInvokeResults & { 'write-clipboard-text': boolean };
 
-  const readOnlyMutationChannels = new Set([
+interface HostIpcRegistration {
+  on<C extends RendererToMainChannel>(
+    channel: C,
+    listener: (event: Electron.IpcMainEvent, ...args: RendererToMainArgs[C]) => void,
+  ): void;
+  handle<C extends keyof HostInvokeArgs>(
+    channel: C,
+    handler: (event: Electron.IpcMainInvokeEvent, ...args: HostInvokeArgs[C]) => unknown,
+  ): void;
+}
+
+export function setUpIpcMessages(
+  ipc: HostIpcRegistration,
+  _win: Pick<BrowserWindow, 'isDestroyed'> | null | undefined,
+  _pathToAppData: string,
+  systemMessages: Record<string, string>,
+  isTrustedRenderer?: (event: RendererEvent) => boolean,
+): void {
+
+  const readOnlyMutationChannels = new Set<RendererToMainChannel | keyof HostInvokeArgs>([
     'add-missing-thumbnails',
     'clean-old-thumbnails',
     'configure-source-folder',
@@ -135,7 +151,9 @@ export function setUpIpcMessages(
     'update-source-folder-ignored-subdirectories',
   ]);
 
-  const rejectReadOnlyMutation = (event: any, channel: string): boolean => {
+  const rejectReadOnlyMutation = (
+    event: RendererEvent, channel: RendererToMainChannel | keyof HostInvokeArgs,
+  ): boolean => {
     if (GLOBALS.catalogueAccessMode !== 'read-only' || !readOnlyMutationChannels.has(channel)) {
       return false;
     }
@@ -146,7 +164,7 @@ export function setUpIpcMessages(
     return true;
   };
 
-  const activeWindow = (): any => {
+  const activeWindow = (): BrowserWindow | undefined => {
     const currentWindow = GLOBALS.winRef;
     if (currentWindow && !currentWindow.isDestroyed()) {
       return currentWindow;
@@ -171,7 +189,7 @@ export function setUpIpcMessages(
   };
 
   const configuredSourcePaths = (): string[] => Object.values(GLOBALS.selectedSourceFolders || {})
-    .map((source: any) => source && source.path)
+    .map(source => source?.path)
     .filter((sourcePath: unknown): sourcePath is string => {
       if (typeof sourcePath !== 'string') {
         return false;
@@ -408,7 +426,7 @@ export function setUpIpcMessages(
   const reconcileSelectedSourceFolders = (nextSources: FinalObject['inputDirs']): void => {
     const currentSources = GLOBALS.selectedSourceFolders || {};
     const retainedPaths = new Set<string>();
-    Object.values(nextSources || {}).forEach((source: any) => {
+    Object.values(nextSources || {}).forEach(source => {
       try {
         retainedPaths.add(normalizeAbsolutePath(source?.path, 'Source folder'));
       } catch {
@@ -417,7 +435,7 @@ export function setUpIpcMessages(
       }
     });
 
-    Object.entries(currentSources).forEach(([sourceKey, source]: [string, any]) => {
+    Object.entries(currentSources).forEach(([sourceKey, source]) => {
       const sourceIndex = /^(0|[1-9][0-9]*)$/.test(sourceKey) ? Number(sourceKey) : Number.NaN;
       let currentPath: string | undefined;
       let nextPath: string | undefined;
@@ -427,7 +445,7 @@ export function setUpIpcMessages(
         // Invalid legacy state is still safe to stop and discard.
       }
       try {
-        nextPath = normalizeAbsolutePath((nextSources as any)?.[sourceKey]?.path, 'Source folder');
+        nextPath = normalizeAbsolutePath(nextSources?.[sourceIndex]?.path, 'Source folder');
       } catch {
         // A missing or invalid source at the same key means the old watcher ends.
       }
@@ -555,7 +573,7 @@ export function setUpIpcMessages(
     return allow;
   };
 
-  const eventIsTrusted = (event: any): boolean => {
+  const eventIsTrusted = (event: RendererEvent): boolean => {
     if (isTrustedRenderer) {
       return isTrustedRenderer(event);
     }
@@ -566,8 +584,11 @@ export function setUpIpcMessages(
     return Boolean(trustedWebContents && event.sender.id === trustedWebContents.id);
   };
 
-  const trustedIpcOn = (channel: string, listener: (event: any, ...args: any[]) => void): void => {
-    ipc.on(channel, (event, ...args): void => {
+  const trustedIpcOn = <C extends RendererToMainChannel>(
+    channel: C,
+    listener: (event: Electron.IpcMainEvent, ...args: RendererToMainArgs[C]) => void,
+  ): void => {
+    ipc.on(channel, (event, ...args: RendererToMainArgs[C]): void => {
       if (!eventIsTrusted(event)) {
         console.warn('Ignored IPC message from an untrusted renderer:', channel);
         return;
@@ -593,11 +614,12 @@ export function setUpIpcMessages(
     });
   };
 
-  const trustedIpcHandle = (
-    channel: string,
-    listener: (event: any, ...args: any[]) => unknown | Promise<unknown>,
+  const trustedIpcHandle = <C extends keyof HostInvokeArgs>(
+    channel: C,
+    listener: (event: Electron.IpcMainInvokeEvent, ...args: HostInvokeArgs[C]) =>
+      HostInvokeResults[C] | Promise<HostInvokeResults[C]>,
   ): void => {
-    ipc.handle(channel, (event, ...args): unknown | Promise<unknown> => {
+    ipc.handle(channel, (event, ...args: HostInvokeArgs[C]) => {
       if (!eventIsTrusted(event)) {
         console.warn('Ignored IPC request from an untrusted renderer:', channel);
         throw new Error('The request did not come from the active application window.');
@@ -1193,6 +1215,10 @@ export function setUpIpcMessages(
    */
   const pendingSourceReconnects = new Set<string>();
   trustedIpcOn('reconnect-this-folder', async (event, inputSource: number) => {
+    if (!Number.isSafeInteger(inputSource) || inputSource < 0) {
+      console.warn('Ignored an invalid source folder index.');
+      return;
+    }
     const generation = GLOBALS.catalogueSessionGeneration;
     const requestKey = `${generation}:${inputSource}`;
     if (pendingSourceReconnects.has(requestKey)) {
@@ -1417,6 +1443,10 @@ export function setUpIpcMessages(
       relativePath: unknown,
       generateAutomaticPreviews: unknown = true,
     ): Promise<void> => {
+      if (!Number.isSafeInteger(sourceIndex) || sourceIndex < 0) {
+        console.warn('Ignored an invalid source folder index.');
+        return;
+      }
       let reportedScope = '';
       try {
         if (typeof relativePath !== 'string') {
@@ -1455,6 +1485,9 @@ export function setUpIpcMessages(
       ignoredSubdirectories: unknown,
       postChangeCatalogue: ImageElement[],
     ) => {
+      if (!Number.isSafeInteger(sourceIndex) || sourceIndex < 0) {
+        throw new Error('The source folder index is invalid.');
+      }
       const sourceFolder = GLOBALS.selectedSourceFolders[sourceIndex];
       if (!sourceFolder) {
         throw new Error('The source folder is not configured for this catalogue.');
@@ -1505,7 +1538,7 @@ export function setUpIpcMessages(
   /**
    * extract any missing thumbnails
    */
-  trustedIpcOn('add-missing-thumbnails', (event, finalArray: ImageElement[], extractClips: boolean) => {
+  trustedIpcOn('add-missing-thumbnails', (_event, finalArray: ImageElement[]) => {
     if (isFolderThumbnailRegenerationActive()) {
       return;
     }
@@ -1521,10 +1554,14 @@ export function setUpIpcMessages(
    * Remove and recreate the generated preview assets for one video.
    */
   trustedIpcOn('regenerate-thumbnails', (event, item: ImageElement) => {
+    if (!item || typeof item.hash !== 'string') {
+      console.warn('Ignored an invalid thumbnail request.');
+      return;
+    }
     if (isFolderThumbnailRegenerationActive() || activeCustomThumbnailReplacements > 0) {
       event.sender.send(
         'thumbnail-regeneration-failed',
-        item && item.hash,
+        item.hash,
         'Wait for the current thumbnail operation to finish.',
       );
       return;
@@ -1556,11 +1593,11 @@ export function setUpIpcMessages(
       sourceIndex: number,
       relativePath: string,
       cataloguePath: string,
-      items: ImageElement[],
+      items: readonly ImageElement[],
     ) => {
       const sender = event.sender;
       let ownerActive = true;
-      const send = (channel: string, ...args: any[]): void => {
+      const send = <C extends keyof MainToRendererArgs>(channel: C, ...args: MainToRendererArgs[C]): void => {
         if (ownerActive && !sender.isDestroyed()) {
           sender.send(channel, ...args);
         }
@@ -1845,7 +1882,7 @@ export function setUpIpcMessages(
    * The renderer supplies data, never a destination path; all writing remains in the
    * trusted main process and uses the existing atomic JSON writer.
    */
-  trustedIpcHandle('export-catalogue-metadata', async (event, document: unknown): Promise<unknown> => {
+  trustedIpcHandle('export-catalogue-metadata', async (event, document: unknown) => {
     try {
       const json = serializeCatalogueMetadataExport(document);
       if (Buffer.byteLength(json, 'utf8') > CATALOGUE_METADATA_MAX_BYTES) {
@@ -1885,7 +1922,7 @@ export function setUpIpcMessages(
    * Export an upstream-compatible version-3 .vha2 copy without changing the
    * current catalogue path, access mode, or dirty state.
    */
-  trustedIpcHandle('export-vha2-catalogue', async (_event, finalObject: FinalObject): Promise<unknown> => {
+  trustedIpcHandle('export-vha2-catalogue', async (_event, finalObject: FinalObject) => {
     try {
       if (GLOBALS.catalogueAccessMode !== 'read-write') {
         return {
@@ -1935,7 +1972,7 @@ export function setUpIpcMessages(
    * Read only a user-selected JSON file, enforce a conservative size limit, and
    * return its text for category-aware validation in the Catalogue Editor.
    */
-  trustedIpcHandle('import-catalogue-metadata', async (): Promise<unknown> => {
+  trustedIpcHandle('import-catalogue-metadata', async () => {
     try {
       const result = await showOpenDialog({
         defaultPath: path.dirname(metadataDialogDefaultPath()),
@@ -2257,7 +2294,7 @@ export function setUpIpcMessages(
         settingsToSave.appState.videoPlayerArgs = GLOBALS.preferredVideoPlayerArguments;
         settingsToSave.appState.currentVhaFile = closeSession.catalogue?.cataloguePath || '';
         settingsToSave.vhaFileHistory = Array.isArray(settingsToSave.vhaFileHistory)
-          ? settingsToSave.vhaFileHistory.filter((historyItem: any): boolean => {
+          ? settingsToSave.vhaFileHistory.filter((historyItem): boolean => {
             try {
               const cataloguePath = normalizeAbsolutePath(
                 historyItem?.vhaFilePath,
@@ -2275,9 +2312,11 @@ export function setUpIpcMessages(
           }
           authorizedCommit = prepareRendererCatalogueCommit(finalObjectToSave);
         }
-        // convert shortcuts map to object
-        settingsToSave.shortcuts = <any>Object.fromEntries(settingsToSave.shortcuts);
-        json = JSON.stringify(settingsToSave);
+        // Only the on-disk representation uses a plain object for shortcuts.
+        json = JSON.stringify({
+          ...settingsToSave,
+          shortcuts: Object.fromEntries(settingsToSave.shortcuts),
+        } satisfies SavedSettings);
         fs.mkdirSync(GLOBALS.settingsPath, { recursive: true });
       } catch (error) {
         reportCloseFailure(error, 'The application settings could not be prepared for saving. The app will remain open.');

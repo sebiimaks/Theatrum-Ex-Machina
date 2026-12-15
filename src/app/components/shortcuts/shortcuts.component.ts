@@ -1,6 +1,6 @@
 import { Component, HostListener, input } from '@angular/core';
-import { ShortcutsService, CustomShortcutAction } from './shortcuts.service';
-import type { SettingsButtonKey } from '../../common/settings-buttons';
+import { ShortcutsService } from './shortcuts.service';
+import type { ShortcutAction } from '../../../../interfaces/settings-object.interface';
 
 @Component({
   standalone: false,
@@ -13,7 +13,7 @@ export class ShortcutsComponent {
   readonly macVersion = input<boolean>();
 
   isReadyToReceiveKey = false;
-  shortcutToChange: SettingsButtonKey | CustomShortcutAction;
+  shortcutToChange: ShortcutAction;
 
   @HostListener('keydown', ['$event'])
   handleThisEvent(event: KeyboardEvent): void {
@@ -47,7 +47,7 @@ export class ShortcutsComponent {
   }
 
   // Do not alphabetize!
-  shortcutsInOrder: (SettingsButtonKey | CustomShortcutAction)[] = [
+  shortcutsInOrder: ShortcutAction[] = [
     'showThumbnails',    // 1
     'showFilmstrip',     // 2
     'showFullView',      // 3
@@ -83,7 +83,7 @@ export class ShortcutsComponent {
 
   readonly shortcutSections: {
     heading: string;
-    actions: (SettingsButtonKey | CustomShortcutAction)[];
+    actions: ShortcutAction[];
   }[] = [
     {
       heading: 'Gallery Views',
@@ -115,7 +115,7 @@ export class ShortcutsComponent {
     public shortcutService: ShortcutsService
   ) { }
 
-  changeThisShortcut(shortcutToChange: SettingsButtonKey | CustomShortcutAction): void {
+  changeThisShortcut(shortcutToChange: ShortcutAction): void {
     this.shortcutToChange = shortcutToChange;
     this.isReadyToReceiveKey = true;
   }

@@ -1,9 +1,8 @@
 import type { FinalObject } from '../../../interfaces/final-object.interface';
-import type { CatalogueAccessMode } from '../../../interfaces/catalogue-session';
+import type { CatalogueOpenIntent } from '../../../interfaces/catalogue-session';
 import { isLegacyCatalogueFilePath } from '../../../interfaces/catalogue-file';
 
-export type { CatalogueAccessMode } from '../../../interfaces/catalogue-session';
-export type CatalogueOpenIntent = CatalogueAccessMode | 'duplicate-scaena';
+export type { CatalogueAccessMode, CatalogueOpenIntent } from '../../../interfaces/catalogue-session';
 export type LegacyCatalogueOpenChoice = Exclude<CatalogueOpenIntent, 'read-write'>;
 
 export interface CatalogueOpenRequest {

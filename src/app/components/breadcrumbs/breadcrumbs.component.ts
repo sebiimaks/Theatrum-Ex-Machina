@@ -13,7 +13,7 @@ import type { SettingsButtonsType } from '../../common/settings-buttons';
 })
 export class BreadcrumbsComponent {
 
-  readonly breadcrumbHomeIconClick = output<any>();
+  readonly breadcrumbHomeIconClick = output<void>();
   readonly handleBbreadcrumbClicked = output<number>();
 
   readonly appState = input<AppStateInterface>();

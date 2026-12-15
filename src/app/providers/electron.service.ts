@@ -1,16 +1,24 @@
 import { Injectable } from '@angular/core';
 
-import type {
-  MainToRendererChannel,
-  RendererToMainChannel,
-  RendererToMainInvokeChannel,
-  TheatrumElectronBridge,
+import {
+  isRendererInvokeResult,
+  type MainToRendererArgs,
+  type MainToRendererChannel,
+  type RendererToMainInvokeArgs,
+  type RendererToMainInvokeChannel,
+  type RendererToMainInvokeResults,
+  type TheatrumElectronBridge,
+  type TheatrumIpcBridge,
 } from '../../../interfaces/electron-bridge';
 
 interface LegacyIpcRendererFacade {
-  invoke(channel: string, ...args: any[]): Promise<any>;
-  on(channel: string, listener: (...args: any[]) => void): () => void;
-  send(channel: string, ...args: any[]): void;
+  invoke<C extends RendererToMainInvokeChannel>(
+    channel: C, ...args: RendererToMainInvokeArgs[C]
+  ): Promise<RendererToMainInvokeResults[C]>;
+  on<C extends MainToRendererChannel>(
+    channel: C, listener: (event: undefined, ...args: MainToRendererArgs[C]) => void,
+  ): () => void;
+  send: TheatrumIpcBridge['send'];
 }
 
 interface LegacyWebFrameFacade {
@@ -41,28 +49,31 @@ export class ElectronService {
     }).theatrum;
 
     this.ipcRenderer = {
-      invoke: (channel: string, ...args: any[]): Promise<any> => {
+      invoke: async <C extends RendererToMainInvokeChannel>(
+        channel: C, ...args: RendererToMainInvokeArgs[C]
+      ): Promise<RendererToMainInvokeResults[C]> => {
         if (!this.bridge) {
-          return Promise.reject(new Error('The Electron desktop API is unavailable in this window.'));
+          unavailableElectronApi();
         }
-        return this.bridge.ipc.invoke(channel as RendererToMainInvokeChannel, ...args);
+        const result = await this.bridge.ipc.invoke(channel, ...args);
+        if (!isRendererInvokeResult(channel, result)) {
+          throw new Error('The desktop app returned an invalid response.');
+        }
+        return result;
       },
-      on: (channel: string, listener: (...args: any[]) => void): (() => void) => {
+      on: (channel, listener) => {
         if (!this.bridge) {
           return () => undefined;
         }
         // Existing Angular listeners expect Electron's event parameter first.
-        // Preload intentionally removes that privileged event object, so retain
-        // the positional contract with an undefined placeholder.
-        return this.bridge.ipc.on(channel as MainToRendererChannel, (...args: any[]) => {
-          listener(undefined, ...args);
-        });
+        // Preload removes the privileged event, so preserve its position only.
+        return this.bridge.ipc.on(channel, (...args) => listener(undefined, ...args));
       },
-      send: (channel: string, ...args: any[]): void => {
+      send: (channel, ...args): void => {
         if (!this.bridge) {
           unavailableElectronApi();
         }
-        this.bridge.ipc.send(channel as RendererToMainChannel, ...args);
+        this.bridge.ipc.send(channel, ...args);
       },
     };
 

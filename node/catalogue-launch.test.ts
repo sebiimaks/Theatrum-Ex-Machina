@@ -18,14 +18,14 @@ const main = readFileSync('main.ts', 'utf8');
 function section(start: string, end: string): string {
   const first = main.indexOf(start);
   const last = main.indexOf(end, first + 1);
-  assert.ok(first >= 0 && last > first);
+  assert.ok(first >= 0 && last > first, `Missing startup code between "${start}" and "${end}"`);
   return main.slice(first, last);
 }
 const code = ts.transpileModule([
-  section('let rendererStartupComplete', 'type CatalogueOpenIntent'),
+  section('let rendererStartupComplete', 'interface CatalogueOpenResult'),
   section('function dispatchNextCatalogueOpenRequest(', 'function catalogueOpenFailureSuffix('),
   section('function rememberCataloguePath(', 'function rememberUserSelectedFilePath('),
-  section('let win;', 'function isAllowedRendererUrl('),
+  section('let win', 'function isAllowedRendererUrl('),
   section("trustedIpcOn('just-started'", "trustedIpcOn('renderer-startup-complete'"),
   'win = { setBounds() {}, isDestroyed: () => false, isMinimized: () => false, focus() {} };',
 ].join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;

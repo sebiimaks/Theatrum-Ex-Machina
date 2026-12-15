@@ -8,8 +8,8 @@ import type { FinalObject } from '../interfaces/final-object.interface';
 import type { SettingsObject } from '../interfaces/settings-object.interface';
 import {
   CataloguePersistenceCoordinator,
-  CataloguePersistenceHooks,
-  CataloguePersistenceTransport,
+  type CataloguePersistenceHooks,
+  type CataloguePersistenceTransport,
 } from '../src/app/common/catalogue-persistence-coordinator';
 
 type MessageListener = (message?: string) => void;
@@ -55,7 +55,7 @@ class FakePersistenceTransport implements CataloguePersistenceTransport {
     return { status: 'saved' };
   }
 
-  private register<T extends (...args: any[]) => void>(listeners: Set<T>, listener: T): () => void {
+  private register<T>(listeners: Set<T>, listener: T): () => void {
     this.registrationCalls += 1;
     if (this.registrationCalls === this.throwOnRegistration) {
       throw new Error('Listener registration failed.');

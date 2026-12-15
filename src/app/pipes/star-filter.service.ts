@@ -6,7 +6,7 @@ import { BehaviorSubject } from 'rxjs';
 export class StarFilterService {
 
   frequencyMap: Map<number, number> = new Map();
-  finalStarMapBehaviorSubject = new BehaviorSubject([]);
+  finalStarMapBehaviorSubject = new BehaviorSubject<number[]>([]);
 
   /**
    * Reset the map to empty
@@ -21,25 +21,7 @@ export class StarFilterService {
     this.frequencyMap.set(5.5, 0);
   }
 
-  /**
-   * Add each resolution to the map
-   * @param starRating
-   */
-  public addString(starRating: any): void {
-    let result: number;
-    if (starRating === undefined) {
-      result = 0;
-    } else {
-      result = starRating;
-    }
-    this.addStarRating(result);
-  }
-
-  /**
-   * Populate the frequency map
-   * @param resolution
-   */
-  private addStarRating(starRating: number): void {
+  public addString(starRating: number = 0): void {
     this.frequencyMap.set(starRating, this.frequencyMap.get(starRating) + 1);
   }
 

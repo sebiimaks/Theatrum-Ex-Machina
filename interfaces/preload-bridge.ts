@@ -2,6 +2,7 @@ import {
   MAIN_TO_RENDERER_CHANNELS,
   RENDERER_TO_MAIN_CHANNELS,
   RENDERER_TO_MAIN_INVOKE_CHANNELS,
+  type MainToRendererArgs,
   type MainToRendererChannel,
   type RendererEventListener,
   type RendererToMainChannel,
@@ -12,8 +13,12 @@ import {
 export interface PreloadBridgeDependencies {
   ipcRenderer: {
     invoke(channel: string, ...args: unknown[]): Promise<unknown>;
-    on(channel: string, listener: (...args: any[]) => void): void;
-    removeListener(channel: string, listener: (...args: any[]) => void): void;
+    on<C extends MainToRendererChannel>(
+      channel: C, listener: (event: unknown, ...args: MainToRendererArgs[C]) => void,
+    ): void;
+    removeListener<C extends MainToRendererChannel>(
+      channel: C, listener: (event: unknown, ...args: MainToRendererArgs[C]) => void,
+    ): void;
     send(channel: string, ...args: unknown[]): void;
   };
   platform: string;
@@ -69,18 +74,18 @@ export function createTheatrumBridge(
       },
       invoke(channel: RendererToMainInvokeChannel, ...args: unknown[]): Promise<unknown> {
         if (!invokeChannels.has(channel)) {
-          return Promise.reject(rejectUnknownChannel(channel));
+          rejectUnknownChannel(channel);
         }
         return dependencies.ipcRenderer.invoke(channel, ...args);
       },
-      on(channel: MainToRendererChannel, listener: RendererEventListener): () => void {
+      on<C extends MainToRendererChannel>(channel: C, listener: RendererEventListener<C>): () => void {
         if (!eventChannels.has(channel)) {
           rejectUnknownChannel(channel);
         }
         if (typeof listener !== 'function') {
           throw new Error('Renderer IPC listener must be a function.');
         }
-        const wrappedListener = (_event: unknown, ...args: unknown[]): void => {
+        const wrappedListener = (_event: unknown, ...args: MainToRendererArgs[C]): void => {
           listener(...args);
         };
         dependencies.ipcRenderer.on(channel, wrappedListener);

@@ -54,11 +54,14 @@ test('closing a watcher before ready releases only its own import queue pause', 
   fs.mkdirSync(first);
   fs.mkdirSync(second);
   const completed: number[] = [];
-  const send = (name: string, source: number) => {
-    if (name === 'all-files-found-in-dir') { completed.push(source); }
+  const send = (name: string, ...args: unknown[]) => {
+    if (name === 'all-files-found-in-dir') {
+      assert.ok(typeof args[0] === 'number');
+      completed.push(args[0]);
+    }
   };
-  GLOBALS.angularApp = { sender: { send } };
-  GLOBALS.winRef = { setProgressBar: () => undefined };
+  GLOBALS.angularApp = { sender: { id: 1, send, isDestroyed: () => false } };
+  Object.assign(GLOBALS, { winRef: { setProgressBar: () => undefined } });
   GLOBALS.selectedOutputFolder = root;
   GLOBALS.selectedSourceFolders = { 0: { path: first, watch: true }, 1: { path: second, watch: true } };
   GLOBALS.authorizedSourceFolderPaths = new Set([first, second]);
@@ -110,7 +113,7 @@ test('only the original open window and committed catalogue can start a delayed 
   const root = fs.realpathSync.native(path.resolve('node'));
   const send = t.mock.fn();
   let destroyed = false;
-  GLOBALS.angularApp = { sender: { send, isDestroyed: () => destroyed } };
+  GLOBALS.angularApp = { sender: { id: 1, send, isDestroyed: () => destroyed } };
   GLOBALS.currentlyOpenVhaFile = path.resolve('new.scaena');
   GLOBALS.selectedSourceFolders = { 0: { path: root, watch: false } };
   GLOBALS.authorizedSourceFolderPaths = new Set([root]);
@@ -144,7 +147,7 @@ test('only the original open window and committed catalogue can start a delayed 
 
   destroyed = false;
   setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
-  GLOBALS.angularApp = { sender: { send, isDestroyed: () => false } };
+  GLOBALS.angularApp = { sender: { id: 1, send, isDestroyed: () => false } };
   completeAccess(null);
   assert.equal(scan.mock.callCount(), 1);
   assert.equal(send.mock.callCount(), 1);

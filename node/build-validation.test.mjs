@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { createPackage } from '@electron/asar';
 import { load } from 'js-yaml';
+import ts from 'typescript';
 
 import { packageApp, testBuildId, testRevision } from '../bin/package-app.mjs';
 import { checkReleaseWorktree } from '../bin/release-worktree.mjs';
@@ -82,6 +83,23 @@ test('every Node test runs exactly once and TypeScript tests prefer source over 
   for (const task of ['tsc', 'templates', 'tests', 'lint']) {
     assert.ok(scripts.check.split(' && ').includes(`npm run check:${task}`));
   }
+});
+
+test('validation reports lint warnings and rejects unused declarations across project sources', () => {
+  assert.match(scripts['check:tsc'], /--verbatimModuleSyntax\b/);
+  assert.match(scripts['check:lint'], /--max-warnings=0\b/);
+  assert.doesNotMatch(scripts['check:lint'], /--quiet\b/);
+  const project = JSON.parse(read('angular.json')).projects['video-hub-app'];
+  const patterns = project.architect.lint.options.lintFilePatterns;
+  for (const file of ['main.ts', 'preload.ts', 'interfaces/electron-bridge.ts', 'node/main-ipc-close.test.ts',
+    'src/app/components/home.component.ts', 'src/polyfills.ts']) {
+    assert.ok(patterns.some(pattern => path.matchesGlob(file, pattern)), file);
+  }
+  assert.ok(!patterns.some(pattern => path.matchesGlob('tmp/checkout/main.ts', pattern)));
+  for (const config of ['tsconfig.json', 'tsconfig-serve.json', 'tsconfig.worker.json']) {
+    assert.equal(ts.parseConfigFileTextToJson(config, read(config)).config.compilerOptions.noUnusedLocals, true, config);
+  }
+  assert.equal(JSON.parse(read('tsconfig.json')).angularCompilerOptions.strictInjectionParameters, true);
 });
 
 test('production requires a clean, designated main worktree and exclusively the fork', t => {

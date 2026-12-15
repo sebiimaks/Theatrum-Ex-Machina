@@ -51,11 +51,11 @@
 
         class="year"
 
-        (change)="validateYear($event)"
+        (change)="validateYear()"
         (click)="autoFillYear()"
         (keydown)="preventUnwantedKeypress($event)"
-        (keyup.enter)="validateYear($event)"
-        (keyup.esc)="validateYear($event)"
+        (keyup.enter)="validateYear()"
+        (keyup.esc)="validateYear()"
 
         [(ngModel)]="yearHack"
 

@@ -5,7 +5,7 @@ import { Component, HostListener } from '@angular/core';
 
 import * as path from 'path';
 
-import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, Subscription } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { VirtualScrollerComponent } from '@iharbeck/ngx-virtual-scroller';
 
@@ -13,6 +13,7 @@ import { VirtualScrollerComponent } from '@iharbeck/ngx-virtual-scroller';
 import { AutoTagsSaveService } from './tags-auto/tags-save.service';
 import { CatalogueOpenCoordinatorService } from '../services/catalogue-open-coordinator.service';
 import { CataloguePersistenceIpcService } from '../services/catalogue-persistence-ipc.service';
+import { CatalogueSaveState } from '../common/catalogue-save-state';
 import { CatalogueSessionDocumentService } from '../services/catalogue-session-document.service';
 import { ElectronService } from '../providers/electron.service';
 import { FilePathService } from './views/file-path.service';
@@ -22,11 +23,11 @@ import { ManualTagsService } from './tags-manual/manual-tags.service';
 import { ModalService } from './modal/modal.service';
 import { PipeSideEffectService } from '../pipes/pipe-side-effect.service';
 import { ResolutionFilterService } from '../pipes/resolution-filter.service';
-import { ShortcutsService, CustomShortcutAction } from './shortcuts/shortcuts.service';
+import { ShortcutsService } from './shortcuts/shortcuts.service';
 import { SourceFolderService } from './statistics/source-folder.service';
 import { StarFilterService } from '../pipes/star-filter.service';
 import { ThumbnailRegenerationIpcService } from '../services/thumbnail-regeneration-ipc.service';
-import { WordFrequencyService, WordFreqAndHeight } from '../pipes/word-frequency.service';
+import { WordFrequencyService, type WordFreqAndHeight } from '../pipes/word-frequency.service';
 
 // Components
 import { SettingsWorkspaceCategories } from '../common/settings-workspace';
@@ -53,7 +54,6 @@ import { ImportLocationIndex } from '../../../interfaces/import-location-index';
 import {
   attachKnownLocationsFromSnapshot,
   copyRecoveredEntryMetadata,
-  reconcileMissingFolderEntriesInScope,
   replaceRecoveredFolderEntry,
 } from '../../../interfaces/folder-rescan';
 import {
@@ -76,7 +76,7 @@ import {
   remapTagBranchPath,
   tagPathsEqual,
 } from '../../../interfaces/tag-hierarchy';
-import type { ImportStage } from '../../../node/main-support';
+import type { CatalogueLoadedFromBackupDetails, ImportStage } from '../../../interfaces/electron-bridge';
 import type {
   FolderThumbnailRegenerationProgress,
   FolderThumbnailRegenerationResult,
@@ -97,7 +97,7 @@ import {
   CURRENT_SETTINGS_SCHEMA_VERSION,
   shouldRevealCompactCleanNameToolbar,
 } from '../../../interfaces/settings-object.interface';
-import type { SettingsButtonSavedProperties, SettingsObject } from '../../../interfaces/settings-object.interface';
+import type { CustomShortcutAction, SavedSettings, SettingsButtonSavedProperties, SettingsObject } from '../../../interfaces/settings-object.interface';
 import type { SortType } from '../pipes/sorting.pipe';
 import type { WizardOptions } from '../../../interfaces/wizard-options.interface';
 import { isSupportedCatalogueFilePath } from '../../../interfaces/catalogue-file';
@@ -159,19 +159,6 @@ import {
   slowFadeIn,
   slowFadeOut
 } from '../common/animations';
-
-interface Vha2ExportResult {
-  error?: string;
-  fileName?: string;
-  status: 'cancelled' | 'error' | 'exported' | 'read-only';
-}
-
-interface CatalogueLoadedFromBackupDetails {
-  openedPath?: string;
-  primaryError?: string;
-  readOnly?: boolean;
-  sourcePath?: string;
-}
 
 const GALLERY_LAYOUT_TRANSITION_MS = 320;
 const GALLERY_RESIZE_SETTLE_MS = 60;
@@ -330,6 +317,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   vhaFileHistory: HistoryItem[] = [];
 
+  private readonly subscriptions = new Subscription();
   private galleryLayoutRefreshTimeout: ReturnType<typeof setTimeout> | undefined;
   private galleryLayoutRefreshFrame: number | undefined;
   private galleryResizeObserver: ResizeObserver | undefined;
@@ -355,9 +343,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   tagColorPickerPosition: ContextMenuCoordinate = { x: 0, y: 0 };
   currentTagColor = '';
   currentTagName = '';
-  tagColorPickerSubscription: any;
-  tagColorPersistenceSubscription: any;
-  tagDefinitionsPersistenceSubscription: any;
 
   // ========================================================================
   // Import / extraction progress
@@ -512,21 +497,19 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   currentMediaOperationItem: ImageElement | null = null;
 
   catalogueEditorOpen = false;
-  private lastSaveStatus = '';
-  catalogueEditorSaving = false;
-  private closeAfterSave = false;
+  private readonly catalogueSave = new CatalogueSaveState();
   private catalogueDeliveryRevision = 0;
 
+  get catalogueEditorSaving(): boolean {
+    return this.catalogueSave.saving;
+  }
+
   get catalogueEditorSaveStatus(): string {
-    if ((this.lastSaveStatus === 'Saved' || this.lastSaveStatus === 'No changes to save')
-        && this.catalogueSessionDocument.hasChanges) {
-      return 'Unsaved Changes';
-    }
-    return this.lastSaveStatus;
+    return this.catalogueSave.feedback(this.catalogueSessionDocument.hasChanges);
   }
 
   set catalogueEditorSaveStatus(status: string) {
-    this.lastSaveStatus = status;
+    this.catalogueSave.status = status;
   }
 
   catalogueAccessMode: CatalogueAccessMode = 'read-write';
@@ -724,50 +707,50 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     // this.modalService.openWelcomeMessage(); // WIP
 
     // Subscribe to tag color picker events
-    this.tagColorPickerSubscription = this.manualTagsService.showColorPickerSubject.subscribe((data) => {
+    this.subscriptions.add(this.manualTagsService.showColorPickerSubject.subscribe((data) => {
       this.currentTagName = data.tagName;
       this.currentTagColor = data.currentColor;
       this.tagColorPickerPosition = data.position;
       this.showTagColorPicker = true;
       this.cd.detectChanges();
-    });
-    this.tagColorPersistenceSubscription = this.manualTagsService.tagColorPersistenceChangedSubject.subscribe(() => {
+    }));
+    this.subscriptions.add(this.manualTagsService.tagColorPersistenceChangedSubject.subscribe(() => {
       this.imageElementService.finalArrayNeedsSaving = true;
-    });
-    this.tagDefinitionsPersistenceSubscription = this.manualTagsService.tagDefinitionsPersistenceChangedSubject.subscribe(() => {
+    }));
+    this.subscriptions.add(this.manualTagsService.tagDefinitionsPersistenceChangedSubject.subscribe(() => {
       this.imageElementService.finalArrayNeedsSaving = true;
-    });
+    }));
 
-    setTimeout(() => {
-      this.wordFrequencyService.finalMapBehaviorSubject.subscribe((value: WordFreqAndHeight[]) => {
+    const setupFilters = setTimeout(() => {
+      this.subscriptions.add(this.wordFrequencyService.finalMapBehaviorSubject.subscribe((value: WordFreqAndHeight[]) => {
         this.wordFreqArr = value;
-      });
-      this.resolutionFilterService.finalResolutionMapBehaviorSubject.subscribe((value) => {
+      }));
+      this.subscriptions.add(this.resolutionFilterService.finalResolutionMapBehaviorSubject.subscribe((value) => {
         this.resolutionFreqArr = value;
         this.cd.detectChanges(); // prevent `ExpressionChangedAfterItHasBeenCheckedError`
-      });
-      this.starFilterService.finalStarMapBehaviorSubject.subscribe((value) => {
+      }));
+      this.subscriptions.add(this.starFilterService.finalStarMapBehaviorSubject.subscribe((value) => {
         this.starRatingFreqArr = value;
         this.cd.detectChanges(); // prevent `ExpressionChangedAfterItHasBeenCheckedError`
-      });
-      this.pipeSideEffectService.searchResults.subscribe((value: number) => {
+      }));
+      this.subscriptions.add(this.pipeSideEffectService.searchResults.subscribe((value: number) => {
         this.numberOfVideosFound = value;
         this.cd.detectChanges(); // prevent `ExpressionChangedAfterItHasBeenCheckedError`
-      });
-      this.pipeSideEffectService.regexError.subscribe((value: boolean) => {
+      }));
+      this.subscriptions.add(this.pipeSideEffectService.regexError.subscribe((value: boolean) => {
         this.regexError = value;
-      });
-
+      }));
     }, 100);
+    this.subscriptions.add(() => clearTimeout(setupFilters));
 
     // for statistics.component
-    this.electronService.ipcRenderer.on('number-of-screenshots-deleted', (event, totalDeleted: number) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('number-of-screenshots-deleted', (event, totalDeleted: number) => {
       this.numberScreenshotsDeletedBehaviorSubject.next(totalDeleted);
       this.numberScreenshotsDeletedBehaviorSubject.next(undefined); // allways remove right away
-    });
+    }));
 
     // Apply the main-process acknowledgement even if Settings has been closed.
-    this.electronService.ipcRenderer.on('old-folder-reconnected', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('old-folder-reconnected', (
       event, sourceIndex: number, newPath: string, oldPath: string, cataloguePath: string,
     ) => this.zone.run(() => {
       const source = this.sourceFolderService.selectedSourceFolder[sourceIndex];
@@ -785,10 +768,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.allFinishedScanning = this.sourceFolderService.areAllFinishedScanning();
       this.imageElementService.finalArrayNeedsSaving = true;
       this.resetFinalArrayRef();
-    }));
+    })));
 
     // Returning Input
-    this.electronService.ipcRenderer.on('input-folder-chosen', (event, filePath) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('input-folder-chosen', (event, filePath) => {
       // if this happens when CURRENT HUB is open
       // Adding a root can reuse a source number that was previously removed.
       this.importIndex.invalidate();
@@ -799,37 +782,37 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.wizard.selectedSourceFolder[0].path = filePath;
       this.wizard.selectedOutputFolder = filePath;
       this.cd.detectChanges();
-    });
+    }));
 
     // Returning Output
-    this.electronService.ipcRenderer.on('output-folder-chosen', (event, filePath) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('output-folder-chosen', (event, filePath) => {
       this.wizard.selectedOutputFolder = filePath;
       this.cd.detectChanges();
-    });
+    }));
 
     // Happens if a file with the same hub name already exists in the directory
-    this.electronService.ipcRenderer.on('please-fix-hub-name', (event) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('please-fix-hub-name', (event) => {
       this.importStage = 'done';
       this.cd.detectChanges();
-    });
+    }));
 
     // Generic messaging from Node
-    this.electronService.ipcRenderer.on('show-msg-dialog', (event,  title: string, content: string, details: string ) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('show-msg-dialog', (event,  title: string, content: string, details: string ) => {
       this.zone.run(() => {
         this.modalService.openDialog(title, content, details);
       });
-    });
+    }));
 
     // When clicking to open a file and it turns out no longer present there
-    this.electronService.ipcRenderer.on('file-not-found', (event) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('file-not-found', (event) => {
       this.zone.run(() => {
         this.modalService.openSnackbar(this.translate.instant('SETTINGS.fileNotFound'));
       });
-    });
+    }));
 
 
     // When Node succeeds or fails to rename a file that Angular requested to rename
-    this.electronService.ipcRenderer.on(
+    this.subscriptions.add(this.electronService.ipcRenderer.on(
       'rename-file-response', (
           event,
           index: number,
@@ -858,9 +841,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             this.closeRename();
           }
 
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('custom-thumbnail-replaced', (event, fileHash: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('custom-thumbnail-replaced', (event, fileHash: string) => {
       this.zone.run(() => {
         const catalogueChanged = applyCustomThumbnailReplacement(
           this.imageElementService.imageElements,
@@ -878,7 +861,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
           this.updateCurrentClickedItem(this.currentClickedItem);
         }
       });
-    });
+    }));
 
     this.thumbnailRegenerationIpc.connect({
       folderCompleted: (requestId, sourceIndex, result): void => {
@@ -945,13 +928,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       },
     });
 
-    this.electronService.ipcRenderer.on('touchBar-to-app', (event, changesFromTouchBar: SettingsButtonKey | SupportedView) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('touchBar-to-app', (event, changesFromTouchBar: SettingsButtonKey | SupportedView) => {
       if (changesFromTouchBar) {
         this.toggleButton(changesFromTouchBar, true);
       }
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('preferred-video-player-returning', (event, filePath) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('preferred-video-player-returning', (event, filePath) => {
 
       this.appState.preferredVideoPlayer = filePath;
       this.appState.videoPlayerArgs = '';
@@ -962,10 +945,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       }
 
       this.cd.detectChanges();
-    });
+    }));
 
     // Happens on a Mac when the OS Dark Mode is enabled/disabled
-    this.electronService.ipcRenderer.on('os-dark-mode-change', (event, desiredMode: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('os-dark-mode-change', (event, desiredMode: string) => {
 
       const darkModeOn: boolean = this.settingsButtons['darkMode'].toggled;
 
@@ -976,10 +959,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.toggleButton('darkMode');
         this.cd.detectChanges();
       }
-    });
+    }));
 
     // Source availability can change while a catalogue remains open.
-    this.electronService.ipcRenderer.on('directory-now-connected', (event, sourceIndex: number, sourcePath: string, watching?: boolean) => this.zone.run(() => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('directory-now-connected', (event, sourceIndex: number, sourcePath: string, watching?: boolean) => this.zone.run(() => {
 
       if (this.sourceFolderService.selectedSourceFolder[sourceIndex]?.path !== sourcePath) {
         return;
@@ -1020,9 +1003,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (connectionChanged || preferredLocationChanged) {
         this.resetFinalArrayRef();
       }
-    }));
+    })));
 
-    this.electronService.ipcRenderer.on('directory-now-disconnected', (event, sourceIndex: number, sourcePath: string) => this.zone.run(() => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('directory-now-disconnected', (event, sourceIndex: number, sourcePath: string) => this.zone.run(() => {
       if (this.sourceFolderService.selectedSourceFolder[sourceIndex]?.path !== sourcePath) {
         return;
       }
@@ -1033,9 +1016,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (connectionChanged) {
         this.resetFinalArrayRef();
       }
-    }));
+    })));
 
-    this.electronService.ipcRenderer.on('started-watching-this-dir', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('started-watching-this-dir', (
       event,
       sourceIndex: number,
       relativeScope = '',
@@ -1049,81 +1032,43 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       this.allFinishedScanning = false;
       this.sourceFolderService.addCurrentScanning(sourceIndex);
-    });
+    }));
 
     // Only a complete successful scan can mark catalogue paths as missing.
     // Missing entries remain saved so temporary storage outages are reversible.
-    this.electronService.ipcRenderer.on('all-files-found-in-dir', (
-      event,
-      sourceIndex: number,
-      allFilesMap: Map<string, 1>,
-      scannedSourcePath?: string,
-      relativeScope = '',
-      discoveredRelativeFolders: string[] = [],
+    this.subscriptions.add(this.electronService.ipcRenderer.on('all-files-found-in-dir', (
+      _event, sourceIndex, files, root, scope, directories,
     ) => {
-      let normalizedScope: string;
-      try {
-        normalizedScope = normalizeSourceFolderRelativePath(relativeScope);
-      } catch {
-        console.error('Ignoring a folder scan result with an invalid scope.');
-        return;
-      }
-
-      if (this.sourceFolderService.getActiveScanScope(sourceIndex) !== normalizedScope) {
+      const result = this.sourceFolderService.reconcileScan(
+        this.imageElementService.imageElements, sourceIndex, files, root, scope, directories,
+      );
+      if (result.status === 'stale') {
         console.warn('Ignoring a stale folder scan result.');
         return;
       }
-
-      const sourceFolder = this.sourceFolderService.selectedSourceFolder[sourceIndex];
-      if (
-        !(allFilesMap instanceof Map)
-        || !sourceFolder
-        || !Array.isArray(discoveredRelativeFolders)
-        || !this.folderScanPathMatches(sourceIndex, scannedSourcePath)
-      ) {
+      this.finishFolderScan(sourceIndex, result.scope);
+      if (result.status === 'invalid') {
         console.error('Ignoring an invalid folder scan result.');
-        this.finishFolderScan(sourceIndex, normalizedScope);
         return;
       }
-
-      const attachmentResult = attachKnownLocationsFromSnapshot(
-        this.imageElementService.imageElements,
-        sourceIndex,
-        this.sourceFolderService.selectedSourceFolder,
-        allFilesMap,
-      );
-      const missingResult = reconcileMissingFolderEntriesInScope(
-        this.imageElementService.imageElements,
-        sourceIndex,
-        sourceFolder.path,
-        normalizedScope,
-        allFilesMap,
-      );
-      this.sourceFolderService.replaceDiscoveredDirectoriesInScope(
-        sourceIndex,
-        normalizedScope,
-        discoveredRelativeFolders,
-      );
-      this.finishFolderScan(sourceIndex, normalizedScope);
-
-      if (attachmentResult.ambiguousPaths > 0) {
+      if (result.ambiguousPaths > 0) {
         console.warn(
           'Some overlapping media paths matched multiple catalogue entries and were not merged:',
-          attachmentResult.ambiguousPaths,
+          result.ambiguousPaths,
         );
       }
-      if (attachmentResult.changedEntries > 0 || missingResult.changedEntries > 0) {
+      if (result.changed) {
         this.importIndex.invalidate();
         this.imageElementService.finalArrayNeedsSaving = true;
         this.deletePipeTrigger = !this.deletePipeTrigger;
         this.resetFinalArrayRef();
       }
-    });
+    }));
 
     // A persistent watcher can discover an exact path already represented by
     // another configured source after its initial scan. Attach that one alias
     // without rerunning metadata or thumbnail extraction.
-    this.electronService.ipcRenderer.on('known-source-location-found', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('known-source-location-found', (
       event,
       sourceIndex: number,
       fullPath: string,
@@ -1148,26 +1093,26 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.imageElementService.finalArrayNeedsSaving = true;
         this.debounceImport();
       }
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('folder-scan-progress', (event, progress: unknown) => this.zone.run(() => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('folder-scan-progress', (event, progress: unknown) => this.zone.run(() => {
       if (!isSourceFolderScanProgress(progress)
         || !this.folderScanPathMatches(progress.sourceIndex, progress.sourcePath)
         || this.sourceFolderService.getActiveScanScope(progress.sourceIndex) !== progress.relativeScope) {
         return;
       }
       this.sourceFolderService.scanProgress.set(progress.sourceIndex, progress);
-    }));
+    })));
 
-    this.electronService.ipcRenderer.on('folder-scan-cancelled', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('folder-scan-cancelled', (
       event, sourceIndex: number, sourcePath: string, relativeScope: string,
     ) => this.zone.run(() => {
       if (this.folderScanPathMatches(sourceIndex, sourcePath)) {
         this.finishFolderScan(sourceIndex, relativeScope);
       }
-    }));
+    })));
 
-    this.electronService.ipcRenderer.on('folder-scan-failed', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('folder-scan-failed', (
       event,
       sourceIndex: number,
       message: string,
@@ -1185,22 +1130,22 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (wasActive) {
         this.modalService.openSnackbar(`${this.translate.instant('STATISTICS.scanFailed')} ${message}`);
       }
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('folder-watch-error', () => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('folder-watch-error', () => {
       console.warn('The active folder watcher reported an error. Catalogue metadata was left unchanged.');
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('folder-scan-request-rejected', () => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('folder-scan-request-rejected', () => {
       console.warn('Folder scan request was rejected.');
       this.zone.run(() => {
         this.modalService.openSnackbar(
           this.translate.instant('STATISTICS.folderScanBusy'),
         );
       });
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('source-folder-directories-updated', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('source-folder-directories-updated', (
       event,
       sourceIndex: number,
       discoveredRelativeFolders: string[],
@@ -1218,11 +1163,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       )) {
         this.cd.detectChanges();
       }
-    });
+    }));
 
     // When `watch` folder and `chokidar` detects a file was deleted (can happen when renamed too!)
     // mark the element as missing without discarding its saved metadata.
-    this.electronService.ipcRenderer.on('single-file-deleted', (event, sourceIndex: number, partialPath: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('single-file-deleted', (event, sourceIndex: number, partialPath: string) => {
       let normalizedDeletedPath: string;
       let deletedPhysicalPath: string;
       try {
@@ -1276,7 +1221,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.imageElementService.finalArrayNeedsSaving = true;
         this.deletePipeTrigger = !this.deletePipeTrigger;
       }
-    });
+    }));
 
     /**
      * Update thumbnail extraction progress when node sends update
@@ -1284,7 +1229,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
      * @param total   - the total number of files to be extracted
      * @param stage   - `ImportStage` type
      */
-    this.electronService.ipcRenderer.on('import-progress-update', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('import-progress-update', (
       event,
       current: number,
       total: number,
@@ -1323,10 +1268,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       } else {
         this.cd.detectChanges();
       }
-    });
+    }));
 
     // Final object returns
-    this.electronService.ipcRenderer.on('final-object-returning', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('final-object-returning', (
       event,
       finalObject: FinalObject,
       pathToFile: string,
@@ -1342,10 +1287,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       // main-process protocol does not echo an individual request ID.
       this.catalogueSessionGeneration += 1;
       this.catalogueDeliveryRevision = deliveryRevision;
-      this.catalogueEditorSaving = false;
+      this.catalogueSave.reset();
       this.catalogueOpenCoordinator.setSaving(false);
-      this.closeAfterSave = false;
-      this.catalogueEditorSaveStatus = '';
       this.cancelIndividualThumbnailRegenerationForCatalogueLoad();
 
       // console.log('input dirs', finalObject.inputDirs);
@@ -1412,10 +1355,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.scheduleGalleryLayoutRefresh(GALLERY_LAYOUT_TRANSITION_MS);
       this.catalogueOpenCoordinator.markRendererStartupComplete();
       this.catalogueOpenCoordinator.finishOpen();
-    });
+    }));
 
     // If no previously saved settings exist, this gets sent over
-    this.electronService.ipcRenderer.on('set-language-based-off-system-locale', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('set-language-based-off-system-locale', (
       event, localeString: string, deliveryRevision: number,
     ) => {
       this.catalogueDeliveryRevision = deliveryRevision;
@@ -1427,12 +1370,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (localeString) {
         this.setOrRestoreLanguage(undefined, localeString);
       }
-    });
+    }));
 
     // Returning settings
-    this.electronService.ipcRenderer.on('settings-returning', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('settings-returning', (
       event,
-      settingsObject: SettingsObject,
+      settingsObject: SavedSettings,
       locale: string,
       hasPendingSystemOpen: boolean,
       deliveryRevision: number,
@@ -1465,42 +1408,42 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (settingsObject.shortcuts) {
         this.shortcutService.initializeFromSaved(settingsObject.shortcuts);
       }
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('please-open-wizard', (event, firstRun, failedPath?: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('please-open-wizard', (event, firstRun, failedPath?: string) => {
       // Correlated with the first time ever starting the app !!!
       // Can happen when no settings present
       // Can happen when trying to open a catalogue file that no longer exists
       this.showOpeningWizard(firstRun, failedPath);
       this.catalogueOpenCoordinator.markRendererStartupComplete();
       this.catalogueOpenCoordinator.finishOpen();
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('legacy-catalogue-duplicated', (event, fileName: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('legacy-catalogue-duplicated', (event, fileName: string) => {
       this.zone.run(() => {
         this.modalService.openSnackbar(this.translate.instant(
           'SYSTEM.legacyCatalogueDuplicateSuccess',
           { fileName },
         ));
       });
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('catalogue-loaded-from-backup', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('catalogue-loaded-from-backup', (
       event,
       details: CatalogueLoadedFromBackupDetails = {},
     ) => {
       this.zone.run(() => this.showCatalogueLoadedFromBackup(details));
-    });
+    }));
 
-    this.electronService.ipcRenderer.on('catalogue-read-only-write-blocked', (event, channel?: string) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('catalogue-read-only-write-blocked', (event, channel?: string) => {
       this.zone.run(() => {
         this.unwindReadOnlyMutationState(channel);
         this.showReadOnlyActionBlocked();
       });
-    });
+    }));
 
     // gets called if `trash` successfully removed the file
-    this.electronService.ipcRenderer.on('file-deleted', (event, element: ImageElement) => {
+    this.subscriptions.add(this.electronService.ipcRenderer.on('file-deleted', (event, element: ImageElement) => {
       // spot check it's the same element
       // just in case the message comes back after user has switched to view another hub
       const currentElement = this.imageElementService.imageElements[element.index];
@@ -1512,10 +1455,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.imageElementService.finalArrayNeedsSaving = true;
         this.cd.detectChanges();
       }
-    });
+    }));
 
     // gets called for every element that node extracted metadata for (screenshots not yet extracted)
-    this.electronService.ipcRenderer.on('new-video-meta', (
+    this.subscriptions.add(this.electronService.ipcRenderer.on('new-video-meta', (
       event,
       element: ImageElement,
       scannedSourcePath: string | undefined,
@@ -1590,7 +1533,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         catalogue.push(element);
         this.finishImportedEntry(element);
       }
-    });
+    }));
 
     this.justStarted();
   }
@@ -1636,12 +1579,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private folderScanPathMatches(sourceIndex: number, scannedSourcePath?: string): boolean {
-    if (!scannedSourcePath) {
-      return true;
-    }
-    const currentSourcePath = this.sourceFolderService.selectedSourceFolder[sourceIndex]?.path;
-    return Boolean(currentSourcePath)
-      && path.normalize(currentSourcePath) === path.normalize(scannedSourcePath);
+    return scannedSourcePath === undefined || this.sourceFolderService.matchesSourcePath(sourceIndex, scannedSourcePath);
   }
 
   /**
@@ -1766,11 +1704,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.catalogueSessionGeneration++;
+    this.catalogueSave.reset();
     this.resetImportSession();
     this.clearVideoSelection();
     this.catalogueOpenCoordinator.disconnect();
     this.cataloguePersistenceIpc.disconnect();
     this.thumbnailRegenerationIpc.disconnect();
+    this.subscriptions.unsubscribe();
     this.folderThumbnailRegenerationSession.clear();
     this.individualThumbnailRegenerationStatus = null;
     this.stopThumbnailRegenerationClockIfIdle();
@@ -2397,11 +2337,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    const session = this.catalogueSessionGeneration;
-    const acknowledge = this.catalogueSessionDocument.captureSave();
-    this.catalogueEditorSaving = true;
+    const finish = this.catalogueSave.begin(this.catalogueSessionDocument.captureSave());
     this.catalogueOpenCoordinator.setSaving(true);
-    this.catalogueEditorSaveStatus = '';
     let result: CatalogueSaveResult;
     try {
       result = await this.cataloguePersistenceIpc.saveCatalogue(finalObjectToSave, this.catalogueDeliveryRevision);
@@ -2409,21 +2346,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       result = { status: 'error', error: error instanceof Error ? error.message : String(error) };
     }
 
-    if (this.catalogueSessionGeneration !== session) {
+    const action = finish(result);
+    if (action === 'stale') {
       return;
     }
-    this.catalogueEditorSaving = false;
     this.catalogueOpenCoordinator.setSaving(false);
-    const close = this.closeAfterSave;
-    this.closeAfterSave = false;
-    if (result.status === 'saved') {
-      acknowledge();
-      this.catalogueEditorSaveStatus = 'Saved';
-    } else {
-      this.catalogueEditorSaveStatus = result.status === 'read-only' ? 'Read only' : 'Save failed: ' + result.error;
-    }
     this.cd.detectChanges();
-    if (close && result.status === 'saved') {
+    if (action === 'close') {
       this.initiateClose();
     }
   }
@@ -2474,10 +2403,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isClosing || this.catalogueOpenCoordinator.isOpening()) {
       return;
     }
-    if (this.catalogueEditorSaving) {
-      // Capture the latest settings and any newer edits only after the
-      // current write has finished. A failed save leaves the window open.
-      this.closeAfterSave = true;
+    // Capture newer edits and settings after a successful pending write.
+    if (this.catalogueSave.deferClose()) {
       return;
     }
     if (!this.prepareEditorForSave()) {
@@ -2554,7 +2481,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
           numOfFolders: this.appState.numOfFolders,
           screenshotSettings: this.currentScreenshotSettings,
         }),
-      ) as Vha2ExportResult;
+      );
       if (result.status === 'exported' && result.fileName) {
         this.modalService.openSnackbar(this.translate.instant('SYSTEM.exportVha2Success', {
           fileName: result.fileName,
@@ -2964,7 +2891,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
     let matchFound = false;
 
-    (this.vhaFileHistory || []).forEach((element: any, index: number) => {
+    (this.vhaFileHistory || []).forEach((element, index) => {
       if (element.vhaFilePath === pathToVhaFile) {
         matchFound = true;
         // remove from current position
@@ -3766,7 +3693,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   /**
    * restore settings from saved file
    */
-  restoreSettingsFromBefore(settingsObject: SettingsObject): void {
+  restoreSettingsFromBefore(settingsObject: SavedSettings): void {
     const revealCompactCleanNameToolbar = shouldRevealCompactCleanNameToolbar(
       settingsObject.settingsSchemaVersion,
     );
@@ -3837,14 +3764,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    * @param locale the string that comes from `app.getLocale()`
    * List of locales is here: https://github.com/electron/electron/blob/master/docs/api/locales.md
    */
-  setOrRestoreLanguage(chosenLanguage: SupportedLanguage, locale: string): void {
-    if (chosenLanguage) {
-      this.changeLanguage(chosenLanguage);
-    } else if (<any>locale.substring(0, 2)) {
-      this.changeLanguage(<any>locale.substring(0, 2));
-    } else {
-      this.changeLanguage('en');
-    }
+  setOrRestoreLanguage(chosenLanguage: SupportedLanguage | undefined, locale: string): void {
+    const supported = (value: unknown): value is SupportedLanguage =>
+      typeof value === 'string' && Object.hasOwn(LanguageLookup, value);
+    const systemLanguage = typeof locale === 'string' ? locale.slice(0, 2).toLowerCase() : '';
+    const language = supported(chosenLanguage) ? chosenLanguage : systemLanguage;
+    this.changeLanguage(supported(language) ? language : 'en');
   }
 
   /**
@@ -4556,7 +4481,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    * so that ... i18n everywhere!
    */
   updateSystemMessages() {
-    const newMessages = {};
+    const newMessages: Record<string, string> = {};
 
     for (const key in LanguageLookup['en'].SYSTEM) {
       if (LanguageLookup['en'].SYSTEM[key]) {

@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, type OnDestroy } from '@angular/core';
 
 import type { ImageElement } from '../../../interfaces/final-object.interface';
 import {

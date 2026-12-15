@@ -1,6 +1,6 @@
-import { Component, AfterViewInit, ElementRef, ChangeDetectorRef, HostListener, input, output, viewChild } from '@angular/core';
+import { Component, type AfterViewInit, type ElementRef, ChangeDetectorRef, HostListener, input, output, viewChild } from '@angular/core';
 
-import { ContextMenuCoordinate } from '../../../../interfaces/shared-interfaces';
+import type { ContextMenuCoordinate } from '../../../../interfaces/shared-interfaces';
 
 @Component({
   standalone: false,
@@ -17,7 +17,7 @@ export class TagColorPickerComponent implements AfterViewInit {
   readonly darkMode = input<boolean>();
 
   readonly colorSelected = output<string | null>();
-  readonly close = output<void>();
+  readonly pickerClosed = output<void>();
 
   // 3x3 grid of distinct colors plus default option
   colors: string[] = [
@@ -58,7 +58,6 @@ export class TagColorPickerComponent implements AfterViewInit {
   }
 
   onClose(): void {
-    // TODO: The 'emit' function requires a mandatory void argument
-    this.close.emit();
+    this.pickerClosed.emit();
   }
 }
