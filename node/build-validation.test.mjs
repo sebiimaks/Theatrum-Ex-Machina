@@ -97,10 +97,16 @@ test('production requires a clean, designated main worktree and exclusively the 
     'config --worktree --get-all vha.releaseWorktree': 'true',
     'status --porcelain=v1 --untracked-files=all': '',
   };
-  const failures = (overrides, cwd = directory) => checkReleaseWorktree(
-    args => ({ ...responses, ...overrides })[args.join(' ')], cwd,
-  ).failures;
+  const failures = (overrides, cwd = directory, expectedHead) => checkReleaseWorktree({
+    git: args => ({ ...responses, ...overrides })[args.join(' ')],
+    directory: cwd,
+    expectedHead,
+  }).failures;
   assert.deepEqual(failures({}), []);
+  assert.deepEqual(failures({}, directory, commit), []);
+  const advanced = { 'rev-parse HEAD': 'cd'.repeat(20) };
+  assert.deepEqual(failures(advanced), []);
+  assert.match(failures(advanced, directory, commit)[0], /release commit changed/);
   assert.equal(failures({}, path.dirname(directory)).length, 1);
   for (const [key, value] of [
     ['branch --show-current', ''], ['branch --show-current', 'test'], ['rev-parse HEAD', ''],
@@ -128,14 +134,18 @@ test('the generic command only delegates to native, verified release scripts', (
   assert.deepEqual(calls, [
     ['npm', 'run', 'electron:mac:release'], ['npm', 'run', 'electron:linux:release'],
   ]);
+  const pinnedCheck = 'npm run release:preflight -- "$release_commit"';
+  assert.deepEqual(scripts['release:prepare'].split(' && '), [
+    'release_commit=$(git rev-parse --verify HEAD)', pinnedCheck,
+    'npm run media:prepare', 'npm run build:prod', pinnedCheck,
+  ]);
   for (const [target, flags, source, verify] of [
     ['mac:release', '--mac dmg --arm64', 'media:source', 'verify:mac:release'],
     ['mac:local', '--mac zip --arm64', 'media:source', 'verify:mac:release'],
     ['linux:release', '--linux deb --x64', 'media:source:linux', 'verify:linux:release'],
   ]) {
     assert.deepEqual(scripts[`electron:${target}`].split(' && '), [
-      'npm run release:preflight', 'npm run media:prepare', 'npm run build:prod',
-      'npm run release:preflight', `electron-builder build ${flags} --publish never`,
+      'npm run release:prepare', `electron-builder build ${flags} --publish never`,
       `npm run ${source}`, `npm run ${verify}`, 'npm run buildsize',
     ]);
   }

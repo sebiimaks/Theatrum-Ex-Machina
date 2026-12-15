@@ -26,7 +26,7 @@ function realPath(filePath) {
   return fs.realpathSync(path.resolve(filePath));
 }
 
-export function checkReleaseWorktree(git = readGit, directory = process.cwd()) {
+export function checkReleaseWorktree({ git = readGit, directory = process.cwd(), expectedHead } = {}) {
   const failures = [];
   const repositoryRoot = realPath(git(['rev-parse', '--show-toplevel']));
   const currentDirectory = realPath(directory);
@@ -50,6 +50,8 @@ export function checkReleaseWorktree(git = readGit, directory = process.cwd()) {
   }
   if (!head) {
     failures.push('The worktree does not have an attached commit.');
+  } else if (expectedHead !== undefined && head !== expectedHead) {
+    failures.push('The release commit changed during preparation. Restart packaging from a clean checkout.');
   }
   if (origin !== EXPECTED_ORIGIN || pushOrigin !== EXPECTED_ORIGIN) {
     failures.push(`Origin must fetch and push exclusively to '${EXPECTED_ORIGIN}'.`);
