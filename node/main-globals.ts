@@ -8,6 +8,8 @@ export type { CatalogueAccessMode } from '../interfaces/catalogue-session';
 export const GLOBALS: VhaGlobals = {
   angularApp: null,            // reference used to send messages back to Angular App
   catalogueAccessMode: 'read-write',
+  // Monotonic across hub reloads and scanner deliveries, including failed transitions.
+  catalogueDeliveryRevision: 0,
   cataloguePersistenceActive: false,
   catalogueSessionGeneration: 0,
   catalogueTransitionActive: false,
@@ -55,6 +57,7 @@ export interface VhaGlobals {
   authorizedSourceFolderRealPaths: Map<string, string>;
   authorizedSourceWatchPaths: Set<string>;
   catalogueAccessMode: CatalogueAccessMode;
+  catalogueDeliveryRevision: number;
   cataloguePersistenceActive: boolean;
   catalogueSessionGeneration: number;
   catalogueTransitionActive: boolean;

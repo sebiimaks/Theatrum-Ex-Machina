@@ -1,5 +1,6 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, type OnDestroy } from '@angular/core';
 
+import type { CatalogueSaveResult } from '../../../interfaces/catalogue-session';
 import type { FinalObject } from '../../../interfaces/final-object.interface';
 import type { SettingsObject } from '../../../interfaces/settings-object.interface';
 import { CataloguePersistenceCoordinator } from '../common/catalogue-persistence-coordinator';
@@ -32,15 +33,12 @@ export class CataloguePersistenceIpcService implements OnDestroy {
           (_event, message?: string) => listener(message),
         )
       ),
-      onSaveSucceeded: (listener): (() => void) => (
-        this.electronService.ipcRenderer.on('current-vha-file-saved', () => listener())
+      requestClose: (settings, document, deliveryRevision): void => {
+        this.electronService.ipcRenderer.send('close-window', settings, document, deliveryRevision);
+      },
+      saveCatalogue: (document, deliveryRevision): Promise<CatalogueSaveResult> => (
+        this.electronService.ipcRenderer.invoke('save-current-vha-file', document, deliveryRevision)
       ),
-      requestClose: (settings, document): void => {
-        this.electronService.ipcRenderer.send('close-window', settings, document);
-      },
-      saveCatalogue: (document): void => {
-        this.electronService.ipcRenderer.send('save-current-vha-file', document);
-      },
     });
   }
 
@@ -60,11 +58,11 @@ export class CataloguePersistenceIpcService implements OnDestroy {
     this.disconnect();
   }
 
-  requestClose(settings: SettingsObject, document: FinalObject | null): void {
-    this.coordinator.requestClose(settings, document);
+  requestClose(settings: SettingsObject, document: FinalObject | null, deliveryRevision: number): void {
+    this.coordinator.requestClose(settings, document, deliveryRevision);
   }
 
-  saveCatalogue(document: FinalObject): void {
-    this.coordinator.saveCatalogue(document);
+  saveCatalogue(document: FinalObject, deliveryRevision: number): Promise<CatalogueSaveResult> {
+    return this.coordinator.saveCatalogue(document, deliveryRevision);
   }
 }

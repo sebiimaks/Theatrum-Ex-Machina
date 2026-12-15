@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { test } from 'node:test';
 
+import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
 import type { FinalObject } from '../interfaces/final-object.interface';
 import type { SettingsObject } from '../interfaces/settings-object.interface';
 import {
@@ -16,14 +17,12 @@ type MessageListener = (message?: string) => void;
 class FakePersistenceTransport implements CataloguePersistenceTransport {
 
   readonly allCloseRequested: (() => void)[] = [];
-  readonly allSaveSucceeded: (() => void)[] = [];
   readonly closeCancelled = new Set<() => void>();
   readonly closeRequested = new Set<() => void>();
   readonly closeSaveFailed = new Set<MessageListener>();
-  readonly closeRequests: { document: FinalObject | null; settings: SettingsObject }[] = [];
+  readonly closeRequests: { document: FinalObject | null; settings: SettingsObject; deliveryRevision: number }[] = [];
   readonly saveFailed = new Set<MessageListener>();
-  readonly saveRequests: FinalObject[] = [];
-  readonly saveSucceeded = new Set<() => void>();
+  readonly saveRequests: { document: FinalObject; deliveryRevision: number }[] = [];
   disposerAttempts = 0;
   disposerCalls = 0;
   registrationCalls = 0;
@@ -47,17 +46,13 @@ class FakePersistenceTransport implements CataloguePersistenceTransport {
     return this.register(this.saveFailed, listener);
   }
 
-  onSaveSucceeded(listener: () => void): () => void {
-    this.allSaveSucceeded.push(listener);
-    return this.register(this.saveSucceeded, listener);
+  requestClose(settings: SettingsObject, document: FinalObject | null, deliveryRevision: number): void {
+    this.closeRequests.push({ document, settings, deliveryRevision });
   }
 
-  requestClose(settings: SettingsObject, document: FinalObject | null): void {
-    this.closeRequests.push({ document, settings });
-  }
-
-  saveCatalogue(document: FinalObject): void {
-    this.saveRequests.push(document);
+  async saveCatalogue(document: FinalObject, deliveryRevision: number): Promise<CatalogueSaveResult> {
+    this.saveRequests.push({ document, deliveryRevision });
+    return { status: 'saved' };
   }
 
   private register<T extends (...args: any[]) => void>(listeners: Set<T>, listener: T): () => void {
@@ -88,7 +83,6 @@ function createHooks(events: string[]): CataloguePersistenceHooks {
     closeRequested: () => events.push('close-requested'),
     closeSaveFailed: (message?: string) => events.push(`close-save-failed:${message || ''}`),
     saveFailed: (message?: string) => events.push(`save-failed:${message || ''}`),
-    saveSucceeded: () => events.push('save-succeeded'),
   };
 }
 
@@ -99,14 +93,12 @@ test('maps every persistence notification to its typed hook without reordering',
   coordinator.connect(createHooks(events));
 
   Array.from(transport.closeRequested).forEach((listener) => listener());
-  Array.from(transport.saveSucceeded).forEach((listener) => listener());
   Array.from(transport.saveFailed).forEach((listener) => listener('disk full'));
   Array.from(transport.closeSaveFailed).forEach((listener) => listener('invalid name'));
   Array.from(transport.closeCancelled).forEach((listener) => listener());
 
   assert.deepEqual(events, [
     'close-requested',
-    'save-succeeded',
     'save-failed:disk full',
     'close-save-failed:invalid name',
     'close-cancelled',
@@ -120,12 +112,10 @@ test('reconnect disposes old listeners and ignores late callbacks from stale gen
   const secondEvents: string[] = [];
   coordinator.connect(createHooks(firstEvents));
   const staleCloseRequested = transport.allCloseRequested[0];
-  const staleSaveSucceeded = transport.allSaveSucceeded[0];
 
   coordinator.connect(createHooks(secondEvents));
-  assert.equal(transport.disposerCalls, 5);
+  assert.equal(transport.disposerCalls, 4);
   staleCloseRequested();
-  staleSaveSucceeded();
   Array.from(transport.closeRequested).forEach((listener) => listener());
 
   assert.deepEqual(firstEvents, []);
@@ -137,16 +127,16 @@ test('disconnect is idempotent and makes retained late callbacks inert', () => {
   const coordinator = new CataloguePersistenceCoordinator(transport);
   const events: string[] = [];
   coordinator.connect(createHooks(events));
-  const lateSaveSucceeded = transport.allSaveSucceeded[0];
+  const lateCloseRequested = transport.allCloseRequested[0];
 
   coordinator.disconnect();
   coordinator.disconnect();
-  lateSaveSucceeded();
+  lateCloseRequested();
 
-  assert.equal(transport.disposerCalls, 5);
+  assert.equal(transport.disposerCalls, 4);
   assert.deepEqual(events, []);
   assert.equal(transport.closeRequested.size, 0);
-  assert.equal(transport.saveSucceeded.size, 0);
+  assert.equal(transport.saveFailed.size, 0);
 });
 
 test('a partial connection failure disposes every listener registered so far', () => {
@@ -160,7 +150,7 @@ test('a partial connection failure disposes every listener registered so far', (
   );
   assert.equal(transport.disposerCalls, 2);
   assert.equal(transport.closeRequested.size, 0);
-  assert.equal(transport.saveSucceeded.size, 0);
+  assert.equal(transport.saveFailed.size, 0);
 });
 
 test('a disposer failure does not prevent best-effort cleanup of remaining listeners', () => {
@@ -169,15 +159,15 @@ test('a disposer failure does not prevent best-effort cleanup of remaining liste
   const coordinator = new CataloguePersistenceCoordinator(transport);
   const events: string[] = [];
   coordinator.connect(createHooks(events));
-  const lateSaveSucceeded = transport.allSaveSucceeded[0];
+  const lateCloseRequested = transport.allCloseRequested[0];
 
   assert.throws(() => coordinator.disconnect(), /Listener disposal failed/);
-  lateSaveSucceeded();
+  lateCloseRequested();
 
-  assert.equal(transport.disposerAttempts, 5);
-  assert.equal(transport.disposerCalls, 4);
+  assert.equal(transport.disposerAttempts, 4);
+  assert.equal(transport.disposerCalls, 3);
   assert.equal(transport.closeRequested.size, 0);
-  assert.equal(transport.saveSucceeded.size, 0);
+  assert.equal(transport.saveFailed.size, 0);
   assert.deepEqual(events, []);
 });
 
@@ -206,20 +196,23 @@ test('registration failure remains primary when its best-effort cleanup also fai
   );
   assert.equal(transport.disposerAttempts, 2);
   assert.equal(transport.closeRequested.size, 0);
-  assert.equal(transport.saveSucceeded.size, 0);
+  assert.equal(transport.saveFailed.size, 0);
 });
 
-test('outbound save and close requests preserve object identity and argument order', () => {
+test('outbound save and close requests preserve object identity and delivery revision', async () => {
   const transport = new FakePersistenceTransport();
   const coordinator = new CataloguePersistenceCoordinator(transport);
   const document = { hubName: 'Photography' } as FinalObject;
   const settings = { appState: { hubName: 'Photography' } } as SettingsObject;
 
-  coordinator.saveCatalogue(document);
-  coordinator.requestClose(settings, document);
-  coordinator.requestClose(settings, null);
+  assert.deepEqual(await coordinator.saveCatalogue(document, 7), { status: 'saved' });
+  coordinator.requestClose(settings, document, 8);
+  coordinator.requestClose(settings, null, 9);
 
-  assert.equal(transport.saveRequests[0], document);
+  assert.equal(transport.saveRequests[0].document, document);
+  assert.equal(transport.saveRequests[0].deliveryRevision, 7);
+  assert.equal(transport.closeRequests[0].deliveryRevision, 8);
+  assert.equal(transport.closeRequests[1].deliveryRevision, 9);
   assert.equal(transport.closeRequests[0].settings, settings);
   assert.equal(transport.closeRequests[0].document, document);
   assert.equal(transport.closeRequests[1].document, null);
@@ -237,7 +230,6 @@ test('the Angular adapter owns exact Electron channels and Home owns state trans
 
   for (const channel of [
     'please-shut-down-ASAP',
-    'current-vha-file-saved',
     'current-vha-file-save-failed',
     'close-window-save-failed',
     'close-window-cancelled',
@@ -248,16 +240,8 @@ test('the Angular adapter owns exact Electron channels and Home owns state trans
   }
 
   assert.match(component, /this\.cataloguePersistenceIpc\.connect\(\{/);
-  assert.match(component, /closeRequested: \(\): void => \{\s*if \(!this\.isClosing\)/);
-  assert.match(
-    component,
-    /closeSaveFailed: \(errorMessage\?: string\): void => \{[\s\S]*this\.isClosing = false;[\s\S]*this\.catalogueEditorSaving = false;[\s\S]*errorMessage \? 'Save failed: ' \+ errorMessage : 'Save failed'/,
-  );
-  assert.match(component, /saveSucceeded: \(\): void => \{[\s\S]*finalArrayNeedsSaving = false[\s\S]*restoreSavedTags/);
-  assert.match(component, /saveFailed: \(errorMessage\?: string\): void => \{[\s\S]*catalogueOpenCoordinator\.finishOpen\(\)/);
-  assert.match(component, /closeCancelled: \(\): void => \{[\s\S]*this\.isClosing = false/);
+  assert.match(adapter, /ipcRenderer\.invoke\('save-current-vha-file', document, deliveryRevision\)/);
   assert.match(component, /this\.cataloguePersistenceIpc\.disconnect\(\)/);
-  assert.match(component, /this\.cataloguePersistenceIpc\.saveCatalogue\(finalObjectToSave\)/);
   assert.match(component, /this\.cataloguePersistenceIpc\.requestClose\(/);
   assert.match(
     adapter,
@@ -270,7 +254,6 @@ test('the Angular adapter owns exact Electron channels and Home owns state trans
 
   for (const incomingChannel of [
     'please-shut-down-ASAP',
-    'current-vha-file-saved',
     'current-vha-file-save-failed',
     'close-window-save-failed',
     'close-window-cancelled',

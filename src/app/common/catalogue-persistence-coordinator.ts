@@ -1,3 +1,4 @@
+import type { CatalogueSaveResult } from '../../../interfaces/catalogue-session';
 import type { FinalObject } from '../../../interfaces/final-object.interface';
 import type { SettingsObject } from '../../../interfaces/settings-object.interface';
 
@@ -8,7 +9,6 @@ export interface CataloguePersistenceHooks {
   closeRequested(): void;
   closeSaveFailed(message?: string): void;
   saveFailed(message?: string): void;
-  saveSucceeded(): void;
 }
 
 /** Semantic IPC port; Electron channel details stay in the Angular adapter. */
@@ -19,9 +19,8 @@ export interface CataloguePersistenceTransport {
     listener: (message?: string) => void,
   ): CataloguePersistenceDisposer;
   onSaveFailed(listener: (message?: string) => void): CataloguePersistenceDisposer;
-  onSaveSucceeded(listener: () => void): CataloguePersistenceDisposer;
-  requestClose(settings: SettingsObject, document: FinalObject | null): void;
-  saveCatalogue(document: FinalObject): void;
+  requestClose(settings: SettingsObject, document: FinalObject | null, deliveryRevision: number): void;
+  saveCatalogue(document: FinalObject, deliveryRevision: number): Promise<CatalogueSaveResult>;
 }
 
 /**
@@ -57,9 +56,6 @@ export class CataloguePersistenceCoordinator {
     try {
       this.disposers.push(this.transport.onCloseRequested(() => dispatch((activeHooks) => {
         activeHooks.closeRequested();
-      })));
-      this.disposers.push(this.transport.onSaveSucceeded(() => dispatch((activeHooks) => {
-        activeHooks.saveSucceeded();
       })));
       this.disposers.push(this.transport.onSaveFailed((message?: string) => dispatch((activeHooks) => {
         activeHooks.saveFailed(message);
@@ -101,11 +97,11 @@ export class CataloguePersistenceCoordinator {
     return firstError;
   }
 
-  requestClose(settings: SettingsObject, document: FinalObject | null): void {
-    this.transport.requestClose(settings, document);
+  requestClose(settings: SettingsObject, document: FinalObject | null, deliveryRevision: number): void {
+    this.transport.requestClose(settings, document, deliveryRevision);
   }
 
-  saveCatalogue(document: FinalObject): void {
-    this.transport.saveCatalogue(document);
+  saveCatalogue(document: FinalObject, deliveryRevision: number): Promise<CatalogueSaveResult> {
+    return this.transport.saveCatalogue(document, deliveryRevision);
   }
 }

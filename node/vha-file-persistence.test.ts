@@ -11,9 +11,11 @@ import {
   parseVhaJson,
   readVhaFileWithBackup,
   recoverVhaFileFromBackup,
+  writeJsonAtomically,
   writeVhaJsonAtomically,
   writeVhaJsonExclusively,
 } from './vha-file-persistence.ts';
+import * as persistence from './vha-file-persistence.ts';
 import { writeVhaFileToDisk } from './main-support';
 
 const temporaryDirectories: string[] = [];
@@ -135,7 +137,209 @@ test('rejects an oversized primary catalogue before reading it and safely uses a
 
   assert.equal(result.source, 'backup');
   assert.equal(result.finalObject?.hubName, 'Bounded Backup');
-  assert.match(result.primaryError?.message || '', /256 MB safety limit/);
+  assert.match(result.primaryError?.message || '', /256 MiB safety limit/);
+});
+
+test('bounds both catalogue writers by UTF-8 bytes before rotating a backup or creating files', async (t) => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'bounded.scaena');
+  const duplicate = path.join(directory, 'duplicate.scaena');
+  const valid = JSON.stringify(createCatalogue('Original'));
+  const backup = JSON.stringify(createCatalogue('Backup'));
+  fs.writeFileSync(primary, valid);
+  fs.writeFileSync(primary + '.bak', backup);
+
+  // Scale only the test process's CommonJS module constant. This exercises the
+  // real read, write and recovery checks without allocating a 256 MiB string.
+  const normalLimit = CATALOGUE_FILE_MAX_BYTES;
+  assert.equal(normalLimit, 256 * 1024 * 1024);
+  const exact = JSON.stringify({ ...createCatalogue('Boundary'), addTags: ['中文'] });
+  const limit = Buffer.byteLength(exact, 'utf8');
+  const over = exact.replace('中文', '中文x');
+  assert.equal(Buffer.byteLength(over), limit + 1);
+  assert.ok(over.length < limit);
+  Object.defineProperty(persistence, 'CATALOGUE_FILE_MAX_BYTES', { value: limit });
+  t.after(() => Object.defineProperty(persistence, 'CATALOGUE_FILE_MAX_BYTES', { value: normalLimit }));
+
+  const message = new RegExp(`${limit + 1} bytes.*safety limit`);
+  await assert.rejects(writeVhaJsonAtomically(primary, over), message);
+  await assert.rejects(writeVhaJsonExclusively(duplicate, over), message);
+  assert.throws(() => parseVhaJson(Buffer.from(over)), message);
+  assert.equal(fs.readFileSync(primary, 'utf8'), valid);
+  assert.equal(fs.readFileSync(primary + '.bak', 'utf8'), backup);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['bounded.scaena', 'bounded.scaena.bak']);
+
+  await writeVhaJsonAtomically(primary, exact);
+  await writeVhaJsonExclusively(duplicate, exact);
+  assert.equal((await readVhaFileWithBackup(primary)).raw, exact);
+  assert.equal((await readVhaFileWithBackup(duplicate)).raw, exact);
+  assert.equal(fs.readFileSync(primary + '.bak', 'utf8'), valid);
+});
+
+test('refuses an oversized recovery before copying or replacing a damaged primary', async () => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'bounded.scaena');
+  fs.writeFileSync(primary, '{');
+  fs.writeFileSync(primary + '.bak', '');
+  fs.truncateSync(primary + '.bak', CATALOGUE_FILE_MAX_BYTES + 1);
+  await assert.rejects(recoverVhaFileFromBackup(primary), /256 MiB safety limit/);
+  assert.equal(fs.readFileSync(primary, 'utf8'), '{');
+  assert.equal(fs.statSync(primary + '.bak').size, CATALOGUE_FILE_MAX_BYTES + 1);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['bounded.scaena', 'bounded.scaena.bak']);
+});
+
+const posixOnly = { skip: process.platform === 'win32' };
+function fileMode(filePath: string): number {
+  return fs.statSync(filePath).mode & 0o777;
+}
+
+test('new files, replacements, settings and rotated backups stay private under a permissive umask', posixOnly, async () => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'private.scaena');
+  const settings = path.join(directory, 'settings.json');
+  const duplicate = path.join(directory, 'copy.scaena');
+  const original = JSON.stringify(createCatalogue('Original'));
+  const umask = process.umask(0);
+  try {
+    await writeVhaJsonAtomically(primary, original);
+    await writeVhaJsonExclusively(duplicate, original);
+    await writeJsonAtomically(settings, '{}');
+    for (const file of [primary, duplicate, settings]) {
+      assert.equal(fileMode(file), 0o600);
+    }
+    fs.writeFileSync(primary + '.bak', '{}', { mode: 0o666 });
+    await writeVhaJsonAtomically(primary, JSON.stringify(createCatalogue('Replacement')));
+    await writeJsonAtomically(settings, '{"changed":true}');
+    for (const file of [primary, primary + '.bak', settings]) {
+      assert.equal(fileMode(file), 0o600);
+    }
+    assert.equal(fs.readFileSync(primary + '.bak', 'utf8'), original);
+  } finally {
+    process.umask(umask);
+  }
+});
+
+test('preserves intended primary sharing only after publication and leaves backups private', posixOnly, async (t) => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'shared.scaena');
+  fs.writeFileSync(primary, JSON.stringify(createCatalogue('Shared')));
+  fs.chmodSync(primary, 0o660);
+  const rename = fs.promises.rename;
+  const stages: number[] = [];
+  t.mock.method(fs.promises, 'rename', async (from: string, to: string) => {
+    stages.push(fileMode(from));
+    await rename(from, to);
+  });
+  await writeVhaJsonAtomically(primary, JSON.stringify(createCatalogue('Updated')));
+  assert.deepEqual(stages, [0o600, 0o600]);
+  assert.equal(fileMode(primary), 0o660);
+  assert.equal(fileMode(primary + '.bak'), 0o600);
+  fs.chmodSync(primary, 0o400);
+  await writeVhaJsonAtomically(primary, JSON.stringify(createCatalogue('Again')));
+  assert.equal(fileMode(primary), 0o400);
+});
+
+test('a failed permission restore leaves the committed catalogue private and reports a successful save', posixOnly, async (t) => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'shared.scaena');
+  const updated = JSON.stringify(createCatalogue('Updated'));
+  fs.writeFileSync(primary, JSON.stringify(createCatalogue('Shared')));
+  fs.chmodSync(primary, 0o660);
+
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args: Parameters<typeof open>) => {
+    const handle = await open(...args);
+    if (String(args[0]).startsWith(primary + '.tmp-')) {
+      t.mock.method(handle, 'chmod', async () => { throw new Error('Permissions unavailable'); });
+    }
+    return handle;
+  });
+  const warning = t.mock.method(console, 'warn', () => undefined);
+  await writeVhaJsonAtomically(primary, updated);
+  assert.equal(warning.mock.callCount(), 1);
+  assert.equal(fs.readFileSync(primary, 'utf8'), updated);
+  assert.equal(fileMode(primary), 0o600);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['shared.scaena', 'shared.scaena.bak']);
+});
+
+test('refuses to publish staged data that has changed even if the replacement JSON is valid', async (t) => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'staging.scaena');
+  const original = JSON.stringify(createCatalogue('Original'));
+  const changed = Buffer.from(JSON.stringify(createCatalogue('Modified')));
+  assert.equal(Buffer.byteLength(original), changed.length);
+
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args: Parameters<typeof open>) => {
+    const handle = await open(...args);
+    if (String(args[0]).startsWith(primary + '.tmp-')) {
+      const sync = handle.sync.bind(handle);
+      t.mock.method(handle, 'sync', async () => {
+        await handle.write(changed, 0, changed.length, 0);
+        await sync();
+      });
+    }
+    return handle;
+  });
+  await assert.rejects(writeVhaJsonAtomically(primary, original), /did not match/);
+  await assert.rejects(writeVhaJsonExclusively(primary, original), /did not match/);
+  assert.deepEqual(fs.readdirSync(directory), []);
+});
+
+test('checks private write-only settings via the original descriptor without adding read access', posixOnly, async () => {
+  const directory = createTemporaryDirectory();
+  const settings = path.join(directory, 'settings.json');
+  fs.writeFileSync(settings, '{}');
+  fs.chmodSync(settings, 0o200);
+  await writeJsonAtomically(settings, '{"changed":true}');
+  assert.equal(fileMode(settings), 0o200);
+  fs.chmodSync(settings, 0o600);
+  assert.equal(fs.readFileSync(settings, 'utf8'), '{"changed":true}');
+});
+
+test('validates a multi-byte character crossing a staged read boundary and retains the BOM', async () => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'unicode.scaena');
+  const json = '\uFEFF' + JSON.stringify({ ...createCatalogue('Unicode'), addTags: ['marker'] });
+  const padding = (256 * 1024) - Buffer.byteLength(json.slice(0, json.indexOf('marker'))) - 1;
+  const content = json.replace('marker', 'a'.repeat(padding) + '🎬');
+  await writeVhaJsonAtomically(primary, content);
+  assert.equal((await readVhaFileWithBackup(primary)).raw, content);
+});
+
+test('a failed publication leaves the prior file intact and the recovery file private', posixOnly, async (t) => {
+  const directory = createTemporaryDirectory();
+  const primary = path.join(directory, 'shared.scaena');
+  const original = JSON.stringify(createCatalogue('Original'));
+  const updated = JSON.stringify(createCatalogue('Updated'));
+  fs.writeFileSync(primary, original);
+  fs.chmodSync(primary, 0o664);
+  const rename = fs.promises.rename;
+  t.mock.method(fs.promises, 'rename', async (from: string, to: string) => {
+    if (to === primary) { throw new Error('Publication interrupted'); }
+    await rename(from, to);
+  });
+  await assert.rejects(writeVhaJsonAtomically(primary, updated), /Publication interrupted/);
+  const retained = fs.readdirSync(directory).find(name => name.includes('.failed-'));
+  assert.ok(retained);
+  assert.equal(fileMode(path.join(directory, retained)), 0o600);
+  assert.equal(fs.readFileSync(path.join(directory, retained), 'utf8'), updated);
+  assert.equal(fs.readFileSync(primary, 'utf8'), original);
+  assert.equal(fileMode(primary), 0o664);
+});
+
+test('the exclusive fallback keeps permissions private and never overwrites another file', async (t) => {
+  const directory = createTemporaryDirectory();
+  const duplicate = path.join(directory, 'duplicate.scaena');
+  const original = JSON.stringify(createCatalogue('Original'));
+  t.mock.method(fs.promises, 'link', async () => {
+    throw Object.assign(new Error('No hard links'), { code: 'ENOTSUP' });
+  });
+  await writeVhaJsonExclusively(duplicate, original);
+  if (process.platform !== 'win32') { assert.equal(fileMode(duplicate), 0o600); }
+  await assert.rejects(writeVhaJsonExclusively(duplicate, JSON.stringify(createCatalogue('Another'))), { code: 'EEXIST' });
+  assert.equal(fs.readFileSync(duplicate, 'utf8'), original);
+  assert.deepEqual(fs.readdirSync(directory), ['duplicate.scaena']);
 });
 
 test('rejects catalogues with an unreasonable number of configured source folders', () => {
@@ -543,6 +747,10 @@ test('preserves a non-empty malformed primary before recovering its backup', asy
   const result = await recoverVhaFileFromBackup(cataloguePath);
 
   assert.ok(result.corruptPath);
+  if (process.platform !== 'win32') {
+    assert.equal(fileMode(result.corruptPath), 0o600);
+    assert.equal(fileMode(cataloguePath), 0o600);
+  }
   assert.equal(fs.readFileSync(result.corruptPath, 'utf8'), malformedCatalogue);
   assert.equal(parseVhaJson(fs.readFileSync(cataloguePath)).hubName, 'Recovered');
 });

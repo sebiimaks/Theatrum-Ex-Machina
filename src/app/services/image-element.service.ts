@@ -11,11 +11,25 @@ import { tagPathsEqual } from './../../../interfaces/tag-hierarchy';
 import { renameImageLocationFile } from './../../../interfaces/media-locations';
 import type { TagEmission } from './../../../interfaces/shared-interfaces';
 import type { YearEmission} from './../components/views/details/details.component';
+import { CatalogueChanges } from '../common/catalogue-session-document';
 
 @Injectable({ providedIn: 'root' })
 export class ImageElementService {
 
-  public finalArrayNeedsSaving = false;
+  readonly changes = new CatalogueChanges();
+
+  get finalArrayNeedsSaving(): boolean {
+    return this.changes.dirty;
+  }
+
+  set finalArrayNeedsSaving(dirty: boolean) {
+    if (dirty) {
+      this.changes.markChanged();
+    } else {
+      this.changes.reset();
+    }
+  }
+
   public forceStarFilterUpdate = true;
   public imageElements: ImageElement[] = [];
 

@@ -103,7 +103,7 @@ import type { SettingsButtonSavedProperties, SettingsObject } from '../../../int
 import type { SortType } from '../pipes/sorting.pipe';
 import type { WizardOptions } from '../../../interfaces/wizard-options.interface';
 import { isSupportedCatalogueFilePath } from '../../../interfaces/catalogue-file';
-import type { CatalogueAccessMode } from '../../../interfaces/catalogue-session';
+import type { CatalogueAccessMode, CatalogueSaveResult } from '../../../interfaces/catalogue-session';
 import type { LegacyCatalogueOpenChoice } from '../common/catalogue-open-coordinator';
 import {
   classifyIndividualThumbnailRegenerationTerminal,
@@ -181,6 +181,7 @@ const GALLERY_RESIZE_SETTLE_MS = 60;
 @Component({
   standalone: false,
   selector: 'app-home',
+  host: { '[attr.inert]': "isClosing || catalogueOpenCoordinator.isOpening() ? '' : null" },
   templateUrl: './home.component.html',
   styleUrls: [
     './layout.scss',
@@ -513,8 +514,23 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   currentMediaOperationItem: ImageElement | null = null;
 
   catalogueEditorOpen = false;
-  catalogueEditorSaveStatus = '';
+  private lastSaveStatus = '';
   catalogueEditorSaving = false;
+  private closeAfterSave = false;
+  private catalogueDeliveryRevision = 0;
+
+  get catalogueEditorSaveStatus(): string {
+    if ((this.lastSaveStatus === 'Saved' || this.lastSaveStatus === 'No changes to save')
+        && this.catalogueSessionDocument.hasChanges) {
+      return 'Unsaved Changes';
+    }
+    return this.lastSaveStatus;
+  }
+
+  set catalogueEditorSaveStatus(status: string) {
+    this.lastSaveStatus = status;
+  }
+
   catalogueAccessMode: CatalogueAccessMode = 'read-write';
 
   get catalogueReadOnly(): boolean {
@@ -572,7 +588,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   handleKeyboardEvent(event: KeyboardEvent) {
 
     // Material owns its nested confirmations, including Escape and restoration.
-    if (event.defaultPrevented || event.isComposing || this.modalService.dialog.openDialogs.length) {
+    if (this.isClosing || this.catalogueOpenCoordinator.isOpening()
+        || event.defaultPrevented || event.isComposing || this.modalService.dialog.openDialogs.length) {
       return;
     }
 
@@ -676,9 +693,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit() {
     this.catalogueOpenCoordinator.connect({
-      canBeginOpen: () => !this.blockActionDuringFolderThumbnailRegeneration(),
+      canBeginOpen: () => !this.isClosing && !this.catalogueEditorSaving
+        && !this.blockActionDuringFolderThumbnailRegeneration() && this.prepareEditorForSave(),
       chooseLegacyCatalogueOpen: (fullPath: string) => this.chooseLegacyCatalogueOpen(fullPath),
       getCurrentCatalogueForSave: () => this.getFinalObjectForSaving(),
+      getDeliveryRevision: () => this.catalogueDeliveryRevision,
       legacyOpenCancelled: (fullPath: string) => this.handleLegacyCatalogueOpenCancelled(fullPath),
     });
     this.cataloguePersistenceIpc.connect({
@@ -686,31 +705,16 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.isClosing = false;
         this.cd.detectChanges();
       },
-      closeRequested: (): void => {
-        if (!this.isClosing) {
-          this.initiateClose();
-        }
-      },
+      closeRequested: () => this.initiateClose(),
       closeSaveFailed: (errorMessage?: string): void => {
         this.isClosing = false;
-        this.catalogueEditorSaving = false;
         this.catalogueEditorSaveStatus = errorMessage ? 'Save failed: ' + errorMessage : 'Save failed';
         this.cd.detectChanges();
       },
+      // Open and creation requests still report failure on this channel.
       saveFailed: (errorMessage?: string): void => {
-        this.catalogueEditorSaving = false;
         this.catalogueEditorSaveStatus = errorMessage ? 'Save failed: ' + errorMessage : 'Save failed';
         this.catalogueOpenCoordinator.finishOpen();
-        this.cd.detectChanges();
-      },
-      saveSucceeded: (): void => {
-        this.catalogueEditorSaving = false;
-        this.catalogueEditorSaveStatus = 'Saved';
-        this.imageElementService.finalArrayNeedsSaving = false;
-        this.autoTagsSaveService.restoreSavedTags(
-          this.autoTagsSaveService.getAddTags(),
-          this.autoTagsSaveService.getRemoveTags()
-        );
         this.cd.detectChanges();
       },
     });
@@ -1331,6 +1335,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       outputFolderPath: string,
       catalogueSettingsNormalized = false,
       catalogueAccessMode: CatalogueAccessMode = 'read-write',
+      deliveryRevision: number,
     ) => {
 
       // Treat every returned document as a new session, even when reloading
@@ -1338,6 +1343,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       // tombstone until its terminal callback arrives, because the existing
       // main-process protocol does not echo an individual request ID.
       this.catalogueSessionGeneration += 1;
+      this.catalogueDeliveryRevision = deliveryRevision;
+      this.catalogueEditorSaving = false;
+      this.catalogueOpenCoordinator.setSaving(false);
+      this.closeAfterSave = false;
+      this.catalogueEditorSaveStatus = '';
       this.cancelIndividualThumbnailRegenerationForCatalogueLoad();
 
       // console.log('input dirs', finalObject.inputDirs);
@@ -1408,7 +1418,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     // If no previously saved settings exist, this gets sent over
-    this.electronService.ipcRenderer.on('set-language-based-off-system-locale', (event, localeString: string) => {
+    this.electronService.ipcRenderer.on('set-language-based-off-system-locale', (
+      event, localeString: string, deliveryRevision: number,
+    ) => {
+      this.catalogueDeliveryRevision = deliveryRevision;
       if (!this.hasResolvedInitialTheme) {
         this.settingsButtons['darkMode'].toggled = true;
         this.hasResolvedInitialTheme = true;
@@ -1424,8 +1437,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       event,
       settingsObject: SettingsObject,
       locale: string,
-      requestedCataloguePath?: string,
+      requestedCataloguePath: string | null,
+      deliveryRevision: number,
     ) => {
+      this.catalogueDeliveryRevision = deliveryRevision;
       this.vhaFileHistory = (settingsObject.vhaFileHistory || []);
       const hasSavedTheme = typeof settingsObject.buttonSettings?.darkMode?.toggled === 'boolean';
       this.restoreSettingsFromBefore(settingsObject);
@@ -1504,8 +1519,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.electronService.ipcRenderer.on('new-video-meta', (
       event,
       element: ImageElement,
-      scannedSourcePath?: string,
+      scannedSourcePath: string | undefined,
+      deliveryRevision: number,
     ) => {
+      this.catalogueDeliveryRevision = deliveryRevision;
 
       if (!this.folderScanPathMatches(Number(element.inputSource), scannedSourcePath)) {
         console.warn('Ignoring metadata returned for a source folder that has since changed.');
@@ -1778,6 +1795,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.catalogueSessionGeneration++;
     this.clearVideoSelection();
     this.catalogueOpenCoordinator.disconnect();
     this.cataloguePersistenceIpc.disconnect();
@@ -2363,8 +2381,17 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  public saveCurrentVhaFile(): void {
-    if (this.catalogueEditorSaving || this.blockActionDuringFolderThumbnailRegeneration()) {
+  private prepareEditorForSave(): boolean {
+    if (this.catalogueEditorOpen && this.catalogueEditor()?.prepareForSave() === false) {
+      this.cd.detectChanges();
+      return false;
+    }
+    return true;
+  }
+
+  public async saveCurrentVhaFile(): Promise<void> {
+    if (this.isClosing || this.catalogueOpenCoordinator.isOpening()
+        || this.catalogueEditorSaving || this.blockActionDuringFolderThumbnailRegeneration()) {
       return;
     }
 
@@ -2381,9 +2408,35 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
+    const session = this.catalogueSessionGeneration;
+    const acknowledge = this.catalogueSessionDocument.captureSave();
     this.catalogueEditorSaving = true;
+    this.catalogueOpenCoordinator.setSaving(true);
     this.catalogueEditorSaveStatus = '';
-    this.cataloguePersistenceIpc.saveCatalogue(finalObjectToSave);
+    let result: CatalogueSaveResult;
+    try {
+      result = await this.cataloguePersistenceIpc.saveCatalogue(finalObjectToSave, this.catalogueDeliveryRevision);
+    } catch (error) {
+      result = { status: 'error', error: error instanceof Error ? error.message : String(error) };
+    }
+
+    if (this.catalogueSessionGeneration !== session) {
+      return;
+    }
+    this.catalogueEditorSaving = false;
+    this.catalogueOpenCoordinator.setSaving(false);
+    const close = this.closeAfterSave;
+    this.closeAfterSave = false;
+    if (result.status === 'saved') {
+      acknowledge();
+      this.catalogueEditorSaveStatus = 'Saved';
+    } else {
+      this.catalogueEditorSaveStatus = result.status === 'read-only' ? 'Read only' : 'Save failed: ' + result.error;
+    }
+    this.cd.detectChanges();
+    if (close && result.status === 'saved') {
+      this.initiateClose();
+    }
   }
 
   public selectSourceDirectory(): void {
@@ -2401,7 +2454,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     // The old catalogue remains active until main confirms the new document.
     // In particular, capture its source paths before any wizard state is applied.
     const finalObjectToSave = this.getFinalObjectForSaving();
-    this.electronService.ipcRenderer.send('start-the-import', this.wizard, finalObjectToSave);
+    this.electronService.ipcRenderer.send(
+      'start-the-import', this.wizard, finalObjectToSave, this.catalogueDeliveryRevision,
+    );
   }
 
   public cancelCurrentImport(): void {
@@ -2427,13 +2482,32 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public initiateClose(): void {
+    if (this.isClosing || this.catalogueOpenCoordinator.isOpening()) {
+      return;
+    }
+    if (this.catalogueEditorSaving) {
+      // Capture the latest settings and any newer edits only after the
+      // current write has finished. A failed save leaves the window open.
+      this.closeAfterSave = true;
+      return;
+    }
+    if (!this.prepareEditorForSave()) {
+      return;
+    }
     this.isClosing = true;
-    this.savePreviousViewSize();
-    this.appState.imgsPerRow = this.imgsPerRow;
-    this.cataloguePersistenceIpc.requestClose(
-      this.getSettingsForSave(),
-      this.getFinalObjectForSaving(),
-    );
+    try {
+      this.savePreviousViewSize();
+      this.appState.imgsPerRow = this.imgsPerRow;
+      this.cataloguePersistenceIpc.requestClose(
+        this.getSettingsForSave(),
+        this.getFinalObjectForSaving(),
+        this.catalogueDeliveryRevision,
+      );
+    } catch (error) {
+      this.isClosing = false;
+      this.catalogueEditorSaveStatus = 'Save failed: ' + (error instanceof Error ? error.message : String(error));
+    }
+    this.cd.detectChanges();
   }
 
   /**
@@ -3611,11 +3685,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (channel === 'regenerate-folder-thumbnails') {
       this.clearFolderThumbnailRegenerationRequest();
-    }
-
-    if (channel === 'save-current-vha-file') {
-      this.catalogueEditorSaving = false;
-      this.catalogueEditorSaveStatus = 'Read only';
     }
 
     this.cd.detectChanges();

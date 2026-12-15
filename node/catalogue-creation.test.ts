@@ -71,6 +71,7 @@ function createHarness(options: {
     authorizedCatalogueImageHashes: oldImageHashes,
     authorizedCatalogueMediaLocations: oldMediaAuthority,
     catalogueAccessMode: options.accessMode || 'read-write',
+    catalogueDeliveryRevision: 1,
     cataloguePersistenceActive: false,
     catalogueSessionGeneration: 4,
     catalogueTransitionActive: false,
@@ -107,7 +108,7 @@ function createHarness(options: {
   const finished: number[] = [];
   let activeGeneration: number | undefined;
   let reconcileCalls = 0;
-  let listener: (event: unknown, wizard: unknown, document?: FinalObject | null) => void;
+  let listener: (event: unknown, wizard: unknown, document: FinalObject | null, deliveryRevision: number) => void;
   const isCurrent = (generation: number): boolean => globals.catalogueTransitionActive
     && generation === activeGeneration
     && generation === globals.catalogueSessionGeneration;
@@ -200,7 +201,7 @@ function createHarness(options: {
     globals,
     messages,
     start(document: FinalObject | null = currentDocument()): void {
-      listener({ sender: { send: (...args: unknown[]): void => { messages.push(args); } } }, wizard, document);
+      listener({ sender: { send: (...args: unknown[]): void => { messages.push(args); } } }, wizard, document, 1);
     },
     writes,
   };
@@ -269,6 +270,24 @@ test('media-authority validation fails before either catalogue is written', () =
   ]);
 });
 
+test('in-flight scanner deliveries keep the old catalogue active during creation', () => {
+  for (const beforeRequest of [true, false]) {
+    const harness = createHarness();
+    if (beforeRequest) { harness.globals.catalogueDeliveryRevision++; }
+    harness.start();
+    assert.equal(harness.writes.length, beforeRequest ? 0 : 1);
+    if (!beforeRequest) {
+      harness.globals.catalogueDeliveryRevision++;
+      harness.writes[0].complete();
+    }
+    harness.assertOriginalSession();
+    assert.equal(harness.globals.catalogueTransitionActive, false);
+    assert.equal(harness.folders.length, 0);
+    assert.equal(harness.creations.length, 0);
+    assert.equal(harness.messages[0][0], 'current-vha-file-save-failed');
+  }
+});
+
 test('a superseded save callback cannot start creation or replace catalogue authority', () => {
   const harness = createHarness();
   harness.start();
@@ -317,6 +336,7 @@ RendererCreation.prototype.importFresh;`,
   let resets = 0;
   const renderer = {
     appState: { selectedOutputFolder: originalOutput },
+    catalogueDeliveryRevision: 1,
     blockActionDuringFolderThumbnailRegeneration: (): boolean => blocked,
     electronService: {
       ipcRenderer: {
@@ -361,6 +381,7 @@ test('the renderer sends its dirty document while retaining the current source a
   assert.equal(harness.sent[0][0], 'start-the-import');
   assert.equal(harness.sent[0][1], harness.renderer.wizard);
   assert.equal(harness.sent[0][2], harness.document);
+  assert.equal(harness.sent[0][3], 1);
   harness.assertOriginalState();
 });
 

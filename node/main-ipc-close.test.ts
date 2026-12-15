@@ -4,6 +4,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 
+import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
+import { NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
+import {
+  addCatalogueMediaLocationAuthority,
+  buildCatalogueMediaLocationAuthority,
+} from './catalogue-media-authority';
+import { readVhaFileWithBackup } from './vha-file-persistence';
+
 type IpcListener = (event: any, ...args: any[]) => void;
 
 /**
@@ -174,4 +182,138 @@ test('close-window saves settings and closes before a catalogue has committed', 
     Object.assign(GLOBALS, previousGlobals);
     fs.rmSync(temporaryDirectory, { force: true, recursive: true });
   }
+});
+
+test('a manual save preserves incoming scanner authority and close persists the newer snapshot', {
+  timeout: 5_000,
+}, async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'theatrum-save-and-close-'));
+  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
+  const { GLOBALS, setUpIpcMessages } = loadMainIpcWithElectronStub();
+  const previousGlobals = { ...GLOBALS };
+  t.after(() => { Object.assign(GLOBALS, previousGlobals); });
+
+  const cataloguePath = path.join(directory, 'Synthetic.scaena');
+  const first = { ...NewImageElement(), fileName: 'a.mp4', cleanName: 'a', hash: 'first' };
+  const incoming = { ...NewImageElement(), fileName: 'b.mp4', cleanName: 'b', hash: 'second' };
+  const original: FinalObject = {
+    addTags: [],
+    hubName: 'Synthetic',
+    images: [first],
+    inputDirs: { 0: { path: directory, watch: false } },
+    numOfFolders: 0,
+    removeTags: [],
+    screenshotSettings: GLOBALS.screenshotSettings,
+    version: 3,
+  };
+  fs.writeFileSync(cataloguePath, JSON.stringify(original));
+  const edited = { ...first, notes: 'First edit' };
+  const manual = { ...original, images: [edited] };
+  const latest = { ...original, images: [{ ...edited, notes: 'Later edit' }, incoming] };
+
+  let resolveClosed: () => void;
+  const closed = new Promise<void>((resolve) => { resolveClosed = resolve; });
+  const messages: string[] = [];
+  let closeRejected: () => void;
+  const rejected = new Promise<void>((resolve) => { closeRejected = resolve; });
+  const sender = {
+    id: 1,
+    isDestroyed: () => false,
+    send: (channel: string) => {
+      messages.push(channel);
+      if (channel === 'close-window-save-failed') { closeRejected(); }
+    },
+  };
+  const event = { sender };
+  const windowStub = { close: resolveClosed, isDestroyed: () => false, webContents: sender };
+  Object.assign(GLOBALS, {
+    authorizedCatalogueImageHashes: new Set([first.hash]),
+    authorizedCatalogueMediaLocations: buildCatalogueMediaLocationAuthority(original.images),
+    authorizedCataloguePaths: new Set([cataloguePath]),
+    catalogueAccessMode: 'read-write',
+    catalogueDeliveryRevision: 1,
+    cataloguePersistenceActive: false,
+    catalogueSessionGeneration: 1,
+    catalogueTransitionActive: false,
+    currentlyOpenVhaFile: cataloguePath,
+    hubName: original.hubName,
+    readyToQuit: false,
+    requestCatalogueOpenDispatch: undefined,
+    selectedSourceFolders: original.inputDirs,
+    settingsPath: directory,
+    winRef: windowStub,
+  });
+
+  const listeners = new Map<string, IpcListener>();
+  const handlers = new Map<string, (...args: unknown[]) => Promise<CatalogueSaveResult>>();
+  setUpIpcMessages({
+    handle: (channel, handler) => handlers.set(channel, handler),
+    on: (channel, listener) => listeners.set(channel, listener),
+  }, windowStub, directory, {});
+  const save = handlers.get('save-current-vha-file');
+  const close = listeners.get('close-window');
+  assert.ok(save);
+  assert.ok(close);
+  const settings = () => ({ appState: { currentVhaFile: cataloguePath }, shortcuts: new Map() });
+
+  GLOBALS.catalogueAccessMode = 'read-only';
+  assert.equal((await save(event, manual, 1)).status, 'read-only');
+  GLOBALS.catalogueAccessMode = 'read-write';
+  GLOBALS.catalogueTransitionActive = true;
+  assert.equal((await save(event, manual, 1)).status, 'busy');
+  GLOBALS.catalogueTransitionActive = false;
+
+  // The real writer queues the disk operation. Deliver a scan synchronously after
+  // the handler captured its baseline, before any queued file operation can run.
+  const pending = save(event, manual, 1);
+  assert.equal(GLOBALS.cataloguePersistenceActive, true);
+  addCatalogueMediaLocationAuthority(GLOBALS.authorizedCatalogueMediaLocations, incoming);
+  GLOBALS.authorizedCatalogueImageHashes.add(incoming.hash);
+  GLOBALS.catalogueDeliveryRevision++;
+  assert.equal((await save(event, latest, 2)).status, 'busy');
+  assert.deepEqual(await pending, { status: 'saved' });
+  assert.equal(GLOBALS.cataloguePersistenceActive, false);
+  assert.deepEqual(GLOBALS.authorizedCatalogueMediaLocations, buildCatalogueMediaLocationAuthority(latest.images));
+  assert.deepEqual(GLOBALS.authorizedCatalogueImageHashes, new Set([first.hash, incoming.hash]));
+
+  const saved = await readVhaFileWithBackup(cataloguePath);
+  assert.equal(saved.source, 'primary');
+  assert.deepEqual(saved.finalObject.images.map(item => item.notes), ['First edit']);
+  const unauthorized = { ...latest, images: [{ ...incoming, hash: 'unknown' }] };
+  assert.equal((await save(event, unauthorized, 2)).status, 'error');
+  assert.equal(GLOBALS.cataloguePersistenceActive, false);
+  // Even a clean close must stay open if a scanner delivery races the
+  // asynchronous settings write. A retry can include the latest document.
+  messages.length = 0;
+  close(event, settings(), null, 2);
+  GLOBALS.catalogueDeliveryRevision++;
+  await rejected;
+  assert.deepEqual(messages, ['close-window-save-failed']);
+  assert.equal(GLOBALS.readyToQuit, false);
+  assert.equal(GLOBALS.cataloguePersistenceActive, false);
+
+  for (const revision of [1, undefined]) {
+    assert.equal((await save(event, original, revision)).status, 'busy');
+    messages.length = 0;
+    close(event, settings(), null, revision);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(messages, ['close-window-save-failed']);
+    assert.equal(GLOBALS.readyToQuit, false);
+    assert.equal(GLOBALS.cataloguePersistenceActive, false);
+  }
+  assert.equal(fs.readFileSync(cataloguePath, 'utf8'), saved.raw);
+
+  messages.length = 0;
+  close(event, settings(), latest, 3);
+  await closed;
+  assert.deepEqual(messages, []);
+  assert.equal(GLOBALS.readyToQuit, true);
+  assert.equal(GLOBALS.cataloguePersistenceActive, false);
+  const reopened = await readVhaFileWithBackup(cataloguePath);
+  assert.equal(reopened.source, 'primary');
+  assert.deepEqual(reopened.finalObject.images.map(item => [item.hash, item.notes]), [
+    [first.hash, 'Later edit'],
+    [incoming.hash, undefined],
+  ]);
+  assert.equal(fs.readFileSync(cataloguePath + '.bak', 'utf8'), saved.raw);
 });

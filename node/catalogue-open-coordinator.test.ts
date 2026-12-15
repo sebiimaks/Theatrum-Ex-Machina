@@ -76,6 +76,7 @@ function createHarness(options: {
     canBeginOpen: options.canBeginOpen || (() => true),
     chooseLegacyCatalogueOpen: options.chooseLegacyCatalogueOpen || (async () => undefined),
     getCurrentCatalogueForSave: () => snapshot,
+    getDeliveryRevision: () => 2,
     legacyOpenCancelled: options.legacyOpenCancelled,
   });
 
@@ -226,6 +227,7 @@ test('disconnect cancels queued drains and ignores stale legacy decisions', asyn
       resolveChoice = resolve;
     }),
     getCurrentCatalogueForSave: () => harness.snapshot,
+    getDeliveryRevision: () => 2,
   });
   harness.coordinator.requestOpen('/catalogues/stale.vha2', true);
   harness.coordinator.disconnect();

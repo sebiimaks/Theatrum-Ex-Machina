@@ -905,15 +905,23 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
     setTimeout(() => this.focusSearchCriterion(remainingCriteria[focusIndex].id), 0);
   }
 
-  requestSave(): void {
-    if (this.isSaving || this.metadataTransferBusy) {
-      return;
+  /** Native window close and hub changes can arrive before a row loses focus. */
+  prepareForSave(): boolean {
+    if (this.metadataTransferBusy) {
+      return false;
     }
     if (!this.commitAllTagDrafts()) {
       this.setMetadataTransferStatus(
         'The catalogue was not saved because one or more tag fields contain an invalid path. Clear the search filters to reveal and correct the highlighted field.',
         true,
       );
+      return false;
+    }
+    return true;
+  }
+
+  requestSave(): void {
+    if (this.isSaving || !this.prepareForSave()) {
       return;
     }
     this.captureBusyFocus();

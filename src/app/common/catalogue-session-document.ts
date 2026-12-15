@@ -6,6 +6,34 @@ import type {
   ScreenshotSettings,
 } from '../../../interfaces/final-object.interface';
 
+/** A second edit during an outstanding save must count even when already dirty. */
+export class CatalogueChanges {
+  private revision = 0;
+  private savedRevision = 0;
+
+  get dirty(): boolean {
+    return this.revision !== this.savedRevision;
+  }
+
+  markChanged(): void {
+    this.revision++;
+  }
+
+  reset(): void {
+    this.savedRevision = ++this.revision;
+  }
+
+  /** Keep only the revision while IPC owns the actual document snapshot. */
+  capture(): () => void {
+    const revision = this.revision;
+    return () => {
+      if (this.revision === revision) {
+        this.savedRevision = revision;
+      }
+    };
+  }
+}
+
 export interface CatalogueDocumentContent {
   addTags: string[];
   hubName: string;
