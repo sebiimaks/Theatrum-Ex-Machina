@@ -1,4 +1,5 @@
 import * as assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -46,6 +47,24 @@ test('each player handoff is private for one minute and removed independently', 
   assert.ok(fs.existsSync(second.filePath));
   t.mock.timers.tick(1);
   assert.deepEqual(fs.readdirSync(support), []);
+});
+
+test('cleanup uses file timestamps finalised on close and preserves subsequent edits', async t => {
+  const { support, playlists } = fixture(t);
+  // Simulate a filesystem that reports an earlier modification time to the writer.
+  const stat = fs.fstatSync;
+  const writer = t.mock.method(fs, 'fstatSync', (fd: number) => {
+    const stats = stat(fd);
+    stats.mtimeMs -= 2000;
+    return stats;
+  });
+  const first = await playlists.create(support, contents);
+  const edited = await playlists.create(support, contents);
+  writer.mock.restore();
+  fs.appendFileSync(edited.filePath, 'changed');
+  playlists.cleanupOnExit();
+  assert.equal(fs.existsSync(first.filePath), false);
+  assert.equal(fs.readFileSync(edited.filePath, 'utf8'), contents + 'changed');
 });
 
 test('quit cleans up immediately, including during a write, and prevents new handoffs', async t => {
@@ -203,11 +222,7 @@ test('playlist IPC accepts only authorised locations, rechecks the hub and handl
       return 'Native error including ' + file;
     },
   };
-  let playerFailed: () => void;
-  const player = {
-    once(name: string, fn: () => void) { if (name === 'error') { playerFailed = fn; } },
-    unref() { /* No actual player is launched by this test. */ },
-  };
+  const player = Object.assign(new EventEmitter(), { unref() { /* No actual player is launched. */ } });
   const modules = require('node:module');
   const load = modules._load;
   const stub = t.mock.method(modules, '_load', function(request: string, ...args: unknown[]) {
@@ -255,12 +270,33 @@ test('playlist IPC accepts only authorised locations, rechecks the hub and handl
   const errors = t.mock.method(console, 'error', () => undefined);
   play({ sender }, [item]);
   await create.mock.calls[3].result;
-  assert.ok(playerFailed);
+  assert.equal(player.listenerCount('exit'), 0, 'ordinary players may exit after starting playback');
   assert.equal(fs.readdirSync(support).length, 1);
   sender.isDestroyed = () => true;
-  playerFailed();
+  player.emit('error', new Error('failed to spawn'));
   assert.equal(errors.mock.callCount(), 1);
   assert.equal(send.mock.callCount(), 2);
   assert.deepEqual(fs.readdirSync(support), []);
+  if (process.platform === 'darwin') {
+    // The system launcher can start but fail to find the preferred application.
+    sender.isDestroyed = () => false;
+    GLOBALS.preferredVideoPlayer = path.join(root, 'synthetic-player.app');
+    play({ sender }, [item]);
+    await create.mock.calls[4].result;
+    assert.equal(fs.readdirSync(support).length, 1);
+    player.emit('exit', 1);
+    assert.deepEqual(fs.readdirSync(support), []);
+    assert.equal(send.mock.callCount(), 3);
+    player.emit('error', new Error('duplicate failure'));
+    assert.equal(send.mock.callCount(), 3);
+    assert.equal(errors.mock.callCount(), 2);
+
+    play({ sender }, [item]);
+    const accepted = await create.mock.calls[5].result;
+    player.emit('exit', 0);
+    assert.ok(fs.existsSync(accepted.filePath), 'keep the playlist available for the player');
+    assert.equal(send.mock.callCount(), 3);
+    accepted.remove();
+  }
   assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /Native error|private\.mp4|theatrum-playlist-/);
 });

@@ -119,13 +119,15 @@ export class TemporaryPlaylists {
         item.file = fs.fstatSync(fd);
         if (!sameFile(item.file, fs.lstatSync(filePath))) { throw new Error('Unsafe playlist file.'); }
         await writeFile(fd, contents);
-        item.file = fs.fstatSync(fd);
       } finally {
         fs.closeSync(fd);
       }
-      if (this.closing || !sameFolder(item) || !sameFile(item.file, fs.lstatSync(filePath))) {
-        throw new Error('The playlist is no longer available.');
-      }
+      if (this.closing || !sameFolder(item)) { throw new Error('The playlist is no longer available.'); }
+      // Some filesystems finalise timestamps only when the writer closes.
+      // Check identity against the open descriptor before recording those times.
+      const closed = fs.lstatSync(filePath);
+      if (!sameFile(item.file, closed)) { throw new Error('The playlist is no longer available.'); }
+      item.file = closed;
       item.timer = setTimeout(remove, playerGraceMs);
       item.timer.unref();
       return { filePath, remove };
