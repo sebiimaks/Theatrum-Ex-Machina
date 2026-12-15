@@ -12,11 +12,34 @@ Run `npm run media:ensure` before the first test or development session and afte
 
 Review [LICENSE](./LICENSE), [third-party notices](./legal/THIRD_PARTY_NOTICES.txt), and [media-tool licensing](./legal/MEDIA-TOOLS.md) before distributing a package.
 
-Run `npm run check` for TypeScript and lint checks, and `npm test` for the automated test suites. `npm start` starts the development app.
+## Validation
+
+From a fresh Git checkout, run the following commands in order. On a headless Linux host with Xvfb installed, use `xvfb-run --auto-servernum npm test` for the test step.
+
+```sh
+npm ci
+npm run check
+./node_modules/.bin/install-electron
+npm run media:ensure
+npm test
+npm run build:prod
+```
+
+`npm run check` checks the desktop, renderer, worker, Angular templates and TypeScript tests, then runs lint. `npm run build:prod` compiles the app without packaging it. Use `npm start` for development.
+
+The [validation workflow](./.github/workflows/validation.yml) runs these checks on pushes to `main` and on pull requests targeting `main` in the fork. It has read-only repository permissions and does not package, upload or publish the app. Debian package testing remains a separate manual workflow.
+
+When adding a test under `node/`, give it a `.test.ts` or `.test.mjs` suffix and register a `test:` script in `package.json`. Run TypeScript tests with `ts-node --preferTsExts --project tsconfig.persistence-tests.json` so local JavaScript from an earlier build cannot mask source changes.
+
+## Identifying a test package
+
+Run test packaging from a Git checkout. The macOS and Linux test commands embed the full commit and clean or dirty status in the packaged `package.json` under `theatrumBuild`. After verification, `release-test/TEST-BUILD.json` lists the commit, working tree status, version and platform. A dirty build includes local changes that cannot be reconstructed from the commit alone. Keep the record with the test package and use only packages marked `verified`. The manual Debian workflow requires a clean checkout matching the workflow commit.
 
 ## Production preflight
 
-Production package commands run the tracked `release:preflight`. They require a clean, designated `main` release worktree, the canonical `Theatrum-Ex-Machina` repository directory, the fork origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and the worktree-specific Git setting `vha.releaseWorktree=true`. Development and test worktrees are not production release worktrees.
+Production package commands use `release:prepare` to run `release:preflight` before compilation and again immediately before packaging. Both checks must see the same commit. Use a clean `main` checkout in the canonical `Theatrum-Ex-Machina` directory. Both fetch and push for `origin` must point exclusively to `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`. Git must have `extensions.worktreeConfig` enabled and `vha.releaseWorktree=true` set for the designated worktree.
+
+`npm run electron` selects `electron:mac:release` on Apple Silicon or `electron:linux:release` on Linux AMD64. Each command disables publishing, creates the matching media source archive and runs the platform verifier.
 
 Use the test package commands below for development builds. Do not bypass the release preflight.
 
@@ -46,9 +69,18 @@ The manual [Linux Debian package workflow](https://github.com/sebiimaks/Theatrum
 
 The workflow also installs the package in fresh Debian 12 (Bookworm) and Debian 13 (Trixie) containers. It checks library linkage using only the package’s declared dependencies before adding Xvfb for a startup check. These container startup checks disable Chromium sandboxing and GPU acceleration; they do not replace normal desktop testing.
 
-The expiring Actions artifact contains the `.deb`, its platform-qualified media-source archive, and `SHA256SUMS-linux-amd64`. The workflow has read-only repository permissions and cannot publish a GitHub release. Its output is a CI test build, not an official release. Desktop installation, catalogue opening, scanning, playback, Trash, network volumes, and `.scaena` file association still require testing on a normal Debian/Ubuntu desktop before public distribution.
+The expiring Actions artifact includes the commit in its name. It contains the `.deb`, its platform-qualified media-source archive, `TEST-BUILD.json` and `SHA256SUMS-linux-amd64`. The workflow has read-only repository permissions and cannot publish a GitHub release.
 
 For a local development package, run `npm run electron:linux:test` on an AMD64 Linux host. A designated native Linux AMD64 production worktree can run `npm run electron:linux:release` for the release package and verification path.
+
+## Desktop checks before distribution
+
+Use a disposable catalogue and sample videos on a normal desktop. Record the test build commit, operating system and desktop environment.
+
+- On Debian 13 XFCE, check the sort, view and settings dropdowns in light and dark themes. Check readability at rest, on hover and with keyboard selection.
+- Open multiple `.scaena` files from the file manager with the app closed, then repeat with it running. Include spaces and non-ASCII characters in filenames. Confirm each selection opens once in order.
+- Open a catalogue with an offline removable drive or network volume. Reconnect it, grant access when prompted, rescan and verify playback, thumbnails and saved metadata.
+- Verify installation, file associations, catalogue saving and moving a disposable video to the Trash.
 
 ## Distribution contents
 
