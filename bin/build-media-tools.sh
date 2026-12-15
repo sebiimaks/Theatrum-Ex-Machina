@@ -12,10 +12,10 @@ media_source_dir=${MEDIA_SOURCE_OUTPUT_DIR:-"$media_project_dir/build/media-sour
 media_legal_dir=${MEDIA_LEGAL_OUTPUT_DIR:-"$media_project_dir/build/media-legal"}
 media_cache_dir=${MEDIA_SOURCE_CACHE_DIR:-"$media_project_dir/build/media-source-cache"}
 
-ffmpeg_version=8.1.2
+ffmpeg_version=8.1.4
 ffmpeg_archive="ffmpeg-$ffmpeg_version.tar.xz"
 ffmpeg_url="https://ffmpeg.org/releases/$ffmpeg_archive"
-ffmpeg_sha256=464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
+ffmpeg_sha256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
 
 x264_commit=b35605ace3ddf7c1a5d67a2eb553f034aef41d55
 x264_archive="x264-$x264_commit.tar.gz"

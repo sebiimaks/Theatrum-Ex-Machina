@@ -84,11 +84,16 @@ export class ElectronService {
     return this.bridge?.platform || '';
   }
 
-  copyText(text: string): void {
-    if (!this.bridge) {
-      unavailableElectronApi();
+  async copyText(text: string): Promise<boolean> {
+    try {
+      if (this.bridge) {
+        return await this.bridge.clipboard.writeText(text);
+      }
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
     }
-    this.bridge.clipboard.writeText(text);
   }
 
   getPathForFile(file: File): string {

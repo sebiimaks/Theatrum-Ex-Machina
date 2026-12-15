@@ -13,6 +13,7 @@ import {
 import { readVhaFileWithBackup } from './vha-file-persistence';
 
 type IpcListener = (event: any, ...args: any[]) => void;
+const clipboardStub = { writeText: async (_text: string): Promise<void> => undefined };
 
 /**
  * `main-ipc.ts` imports Electron at module load time. The production close
@@ -34,6 +35,7 @@ function loadMainIpcWithElectronStub(): {
   };
   const electronStub = {
     app: {},
+    clipboard: clipboardStub,
     BrowserWindow: {
       getFocusedWindow: () => undefined,
     },
@@ -65,6 +67,42 @@ function loadMainIpcWithElectronStub(): {
     NodeModule._load = originalLoad;
   }
 }
+
+test('clipboard writes require a trusted caller and acknowledge only completed native writes', async t => {
+  const { setUpIpcMessages } = loadMainIpcWithElectronStub();
+  const trusted = {};
+  const channel = 'write-clipboard-text';
+  let write: (event: object, text: unknown) => Promise<boolean>;
+  setUpIpcMessages({
+    handle(name, handler) { if (name === channel) { write = handler; } },
+    on(name) { assert.notEqual(name, channel); },
+  }, undefined, '', {}, event => event === trusted);
+  assert.ok(write);
+
+  let complete: () => void;
+  const pending = new Promise<void>(resolve => { complete = resolve; });
+  const native = t.mock.method(clipboardStub, 'writeText', async (text: string) => {
+    if (text === 'failed') { throw new Error('private native details'); }
+    await pending;
+  });
+  const warnings = t.mock.method(console, 'warn', () => undefined);
+  const errors = t.mock.method(console, 'error', () => undefined);
+  assert.throws(() => write({}, 'unauthorized'), /active application window/);
+  assert.equal(await write(trusted, null), false);
+  assert.equal(await write(trusted, 'x'.repeat(1024 * 1024 + 1)), false);
+  assert.equal(native.mock.callCount(), 0);
+
+  let acknowledged = false;
+  const result = write(trusted, 'hash').then(ok => { acknowledged = true; return ok; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(acknowledged, false);
+  assert.deepEqual(native.mock.calls[0].arguments, ['hash']);
+  complete();
+  assert.equal(await result, true);
+  assert.equal(await write(trusted, 'failed'), false);
+  assert.equal(warnings.mock.callCount(), 1); // Only the rejected sender is logged.
+  assert.equal(errors.mock.callCount(), 0);
+});
 
 test('close-window saves settings and closes before a catalogue has committed', async () => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'theatrum-no-catalogue-close-'));

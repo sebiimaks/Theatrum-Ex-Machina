@@ -64,6 +64,7 @@
     ]
   },
   "mac": {
+    "minimumSystemVersion": "13.0.0",
     "category": "public.app-category.video",
     "artifactName": "theatrum-ex-machina-v${version}-${arch}.${ext}",
     "target": {
