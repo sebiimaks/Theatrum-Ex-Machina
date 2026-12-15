@@ -55,15 +55,31 @@ function nonRootAbsolutePath(value: unknown, label: string): string {
 }
 
 /** Check only the user-selected directory; never enumerate or read its media. */
-export async function resolveReconnectSourceRoot(selectedPath: string): Promise<string> {
+export async function resolveReconnectSourceRoot(
+  selectedPath: string,
+  isCurrent: () => boolean = () => true,
+): Promise<string> {
+  const checkCurrent = () => {
+    if (!isCurrent()) { throw new Error('The source check was cancelled.'); }
+  };
   const normalized = nonRootAbsolutePath(selectedPath, 'Source folder');
+  checkCurrent();
   const canonical = nonRootAbsolutePath(await fs.promises.realpath(normalized), 'Source folder');
+  checkCurrent();
   const stats = await fs.promises.stat(canonical);
   if (!stats.isDirectory()) {
     throw new Error('The source folder is not a directory.');
   }
+  checkCurrent();
   await fs.promises.access(canonical, fs.constants.R_OK);
-  return canonical;
+  checkCurrent();
+  // A volume or directory link may have changed while checking readability.
+  const confirmed = nonRootAbsolutePath(await fs.promises.realpath(normalized), 'Source folder');
+  checkCurrent();
+  if (!samePath(canonical, confirmed)) {
+    throw new Error('The source folder location changed.');
+  }
+  return confirmed;
 }
 
 /**

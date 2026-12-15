@@ -654,9 +654,8 @@ export function upgradeToVersion3(finalObject: FinalObject): void {
 }
 
 /**
- * Only called when creating a new hub OR opening a hub
- * Notify Angular that a folder is 'connected'
- * If user wants continuous watching, watching directories with `chokidar`
+ * Start the first scan for a newly created catalogue. Reopening an existing
+ * catalogue uses SourceFolderConnections to avoid blocking on offline roots.
  * @param inputDirs
  * @param currentImages currently saved catalogue entries, used to seed known paths
  * @param scanNonWatchingSources true only when a brand-new catalogue needs its first scan
@@ -669,6 +668,12 @@ export function setUpDirectoryWatchers(
 ): void {
 
   resetWatchers(currentImages);
+  // Only a committed open replaces the root map, even for a same-path reload.
+  // An attempted switch can advance the generation and save a copy of inputDirs
+  // while leaving this new catalogue responsible for its first scan.
+  const sourceAuthority = GLOBALS.authorizedSourceFolderRealPaths;
+  const catalogue = GLOBALS.currentlyOpenVhaFile;
+  const sender = GLOBALS.angularApp?.sender;
 
   Object.keys(inputDirs).forEach((key: string) => {
 
@@ -693,10 +698,16 @@ export function setUpDirectoryWatchers(
     // check if directory connected
     // Reading is sufficient for catalogue scans and playback. A read-only
     // external or network volume should still be treated as connected.
-    fs.access(pathToDir, fs.constants.R_OK, (err: any) => {
+    fs.access(pathToDir, fs.constants.R_OK, (err: NodeJS.ErrnoException | null) => {
 
+      if (!sender || sender !== GLOBALS.angularApp?.sender || sender.isDestroyed()
+        || sourceAuthority !== GLOBALS.authorizedSourceFolderRealPaths
+        || catalogue !== GLOBALS.currentlyOpenVhaFile
+        || GLOBALS.selectedSourceFolders[key]?.path !== pathToDir || GLOBALS.readyToQuit) {
+        return;
+      }
       if (!err) {
-        GLOBALS.angularApp.sender.send('directory-now-connected', parseInt(key, 10), pathToDir);
+        sender.send('directory-now-connected', parseInt(key, 10), pathToDir);
 
         if (
           allowWatchingAndScanning
@@ -704,7 +715,11 @@ export function setUpDirectoryWatchers(
           && (!shouldWatch || GLOBALS.authorizedSourceWatchPaths.has(pathToDir))
         ) {
 
-          startFileSystemWatching(pathToDir, parseInt(key, 10), shouldWatch);
+          try {
+            startFileSystemWatching(pathToDir, parseInt(key, 10), shouldWatch);
+          } catch {
+            sender.send('directory-now-disconnected', parseInt(key, 10), pathToDir);
+          }
         }
 
       }

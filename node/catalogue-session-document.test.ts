@@ -2,11 +2,11 @@ import '@angular/compiler';
 import { NEVER } from 'rxjs';
 import { strict as assert } from 'assert';
 import { readFileSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { test } from 'node:test';
 
 import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
-import { NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
+import { IMPORT_ERROR_TAG, NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
 import { CatalogueEditorComponent } from '../src/app/components/catalogue-editor/catalogue-editor.component';
 import { SourceFolderService } from '../src/app/components/statistics/source-folder.service';
 import { AutoTagsSaveService } from '../src/app/components/tags-auto/tags-save.service';
@@ -220,6 +220,8 @@ function renderer() {
     starFilterService: { finalStarMapBehaviorSubject: NEVER },
     thumbnailRegenerationIpc: { connect: noop },
     translate: { setDefaultLang: noop },
+    renameFileResponseBehaviorSubject: { next: noop },
+    zone: { run: (work: () => void) => work() },
     wizard: {},
     wordFrequencyService: { computeFrequencyArray: noop, finalMapBehaviorSubject: NEVER },
     blockActionDuringFolderThumbnailRegeneration: () => false,
@@ -244,7 +246,7 @@ function renderer() {
     editor.images = images.imageElements;
   }
   load(1);
-  return { autoTags, closes, editor, emit, entry, home, images, load, opens, saves };
+  return { autoTags, closes, editor, emit, entry, home, images, load, manualTags, opens, saves, sources };
 }
 
 test('hash copy feedback waits for confirmation and ignores older results', async () => {
@@ -410,4 +412,241 @@ test('an external open waits for a manual save and receives the latest snapshot'
   assert.equal(opens.length, 1);
   assert.equal(opens[0].revision, 2);
   assert.deepEqual(opens[0].document.images.map(item => item.hash), ['first', 'new']);
+});
+
+test('metadata arrivals reuse the index across shallow gallery refreshes and reloads discard pending work', t => {
+  const { emit, entry, home, images, load } = renderer();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  delete home.debounceImport; // Exercise the real batched gallery refresh.
+  let reads = 0;
+  const initial = Array.from({ length: 1000 }, (_, index) => ({ ...entry('base-' + index), index }));
+  initial[0] = {
+    ...initial[0],
+    get deleted() { reads++; return false; },
+    get metadataImportFailed() { reads++; return false; },
+    get fileName() { reads++; return 'base-0.mp4'; },
+  };
+  images.imageElements = initial;
+  emit('new-video-meta', entry('new-0'), '/media', 2);
+  assert.ok(reads > 0);
+  reads = 0;
+  for (let i = 1; i <= 200; i++) {
+    emit('new-video-meta', entry('new-' + i), '/media', i + 2);
+  }
+  assert.notEqual(images.imageElements, initial);
+  assert.equal(images.imageElements.length, 1201);
+  assert.equal(reads, 0, 'later imports must not revisit unrelated paths after a gallery refresh');
+
+  load(203);
+  const reloaded = images.imageElements;
+  t.mock.timers.tick(3000);
+  assert.equal(images.imageElements, reloaded, 'the old refresh must not run against the new hub');
+  emit('new-video-meta', entry('base-0'), '/media', 204);
+  assert.deepEqual(images.imageElements.map(item => item.hash), ['first', 'base-0']);
+});
+
+test('a watcher attaches aliases, marks the shared path missing and recovers moved metadata only once', () => {
+  const { emit, entry, home, images, sources } = renderer();
+  sources.selectedSourceFolder[1] = { path: '/media/sub', watch: true };
+  const video = { ...entry('shared'), partialPath: '/sub', notes: 'original', dateAdded: 123 };
+  emit('new-video-meta', video, '/media', 2);
+  home.selectedVideo = video;
+  emit('known-source-location-found', 1, resolve('/media/sub/shared.mp4'), '/media/sub');
+  assert.deepEqual(images.imageElements[1].locations.map(location => location.inputSource), [0, 1]);
+  emit('new-video-meta', { ...entry('shared'), inputSource: 1 }, '/media/sub', 3);
+  assert.equal(images.imageElements.length, 2);
+  assert.equal(images.imageElements[1].locations.length, 2, 'watcher echoes cannot duplicate an alias');
+
+  emit('single-file-deleted', 1, 'shared.mp4');
+  assert.ok(images.imageElements[1].locations.every(location => location.missing));
+  assert.equal(images.imageElements[1].missing, true);
+  // When a location goes missing the surviving alias can become preferred.
+  const preferred = images.imageElements[1].inputSource;
+  const moved = { ...entry('moved'), hash: 'shared', inputSource: preferred };
+  emit('new-video-meta', moved, sources.selectedSourceFolder[preferred].path, 4);
+  assert.equal(home.selectedVideo, moved);
+  assert.equal(images.imageElements[1], moved);
+  assert.equal(images.imageElements[1].index, 1);
+  assert.equal(images.imageElements[1].notes, 'original');
+  assert.equal(images.imageElements[1].dateAdded, 123);
+  assert.equal(images.imageElements[1].missing, undefined);
+  emit('new-video-meta', { ...entry('shared'), inputSource: 1 }, '/media/sub', 5);
+  assert.equal(images.imageElements.length, 3, 'an identical copy at the old path is a separate video');
+  assert.equal(images.imageElements[2].notes, undefined);
+});
+
+test('rename echoes are harmless while changed contents and reuse of the old name are imported', () => {
+  const { emit, entry, images } = renderer();
+  const original = images.imageElements[0];
+  original.notes = 'keep';
+  emit('new-video-meta', entry('first'), '/media', 2);
+  emit('rename-file-response', 0, true, 'renamed.mp4', 'first.mp4');
+  emit('new-video-meta', { ...entry('renamed'), hash: original.hash }, '/media', 3);
+  assert.equal(images.imageElements[0], original);
+  assert.equal(original.fileName, 'renamed.mp4');
+  emit('new-video-meta', { ...entry('renamed'), hash: 'changed' }, '/media', 4);
+  emit('new-video-meta', { ...entry('first'), hash: 'other' }, '/media', 5);
+  assert.deepEqual(images.imageElements.map(item => [item.hash, item.notes]), [
+    ['changed', 'keep'], ['other', undefined],
+  ]);
+});
+
+test('relink rejects late metadata from the old root and refreshes the same entry at the new root', () => {
+  const { emit, entry, images, sources } = renderer();
+  emit('new-video-meta', entry('first'), '/media', 2);
+  emit('old-folder-reconnected', 0, '/new-root', '/media', 'same.scaena');
+  assert.equal(sources.selectedSourceFolder[0].path, '/new-root');
+  emit('new-video-meta', entry('late'), '/media', 3);
+  emit('new-video-meta', { ...entry('first'), hash: 'updated' }, '/new-root', 4);
+  assert.deepEqual(images.imageElements.map(item => item.hash), ['updated']);
+});
+
+test('editor path edits, deletion and restoration change which rows can receive new metadata', () => {
+  const { editor, emit, entry, home, images } = renderer();
+  editor.entriesChanged.subscribe(() => home.handleCatalogueEntriesChanged());
+  const original = images.imageElements[0];
+  emit('new-video-meta', entry('first'), '/media', 2);
+  editor.updateStringField(original, 'partialPath', 'other');
+  emit('new-video-meta', entry('first'), '/media', 3);
+  assert.equal(images.imageElements.length, 2);
+  editor.deleteEntry(original);
+  emit('new-video-meta', { ...entry('new'), partialPath: '/other', fileName: 'first.mp4' }, '/media', 4);
+  assert.equal(images.imageElements.length, 3);
+  assert.equal(original.deleted, true);
+  editor.deleteEntry(images.imageElements[2]);
+  editor.restoreEntry(original);
+  emit('new-video-meta', { ...entry('first'), partialPath: '/other', hash: 'changed' }, '/media', 5);
+  assert.equal(images.imageElements[0].hash, 'changed');
+  assert.equal(images.imageElements.length, 3);
+});
+
+test('the editor receives replacement rows before the next edit, while appends stay batched', t => {
+  const { editor, emit, entry, home, images } = renderer();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  delete home.debounceImport;
+  home.catalogueEditorOpen = true;
+  for (let i = 1; i < 20; i++) {
+    images.imageElements.push({ ...entry('extra-' + i), index: i });
+  }
+  editor.refreshFilteredEntries();
+  editor.entriesChanged.subscribe(() => home.handleCatalogueEntriesChanged());
+  // Model the editor's [images] input, which only changes on a new array reference.
+  home.cd.detectChanges = () => {
+    if (editor.images !== images.imageElements) {
+      editor.images = images.imageElements;
+      editor.refreshFilteredEntries();
+    }
+  };
+
+  const initial = images.imageElements;
+  emit('new-video-meta', { ...entry('extra'), metadataImportFailed: true }, '/media', 2);
+  assert.equal(images.imageElements, initial);
+  emit('single-file-deleted', 0, 'first.mp4');
+  emit('new-video-meta', { ...entry('moved'), hash: 'first' }, '/media', 3);
+  editor.updateNotes(editor.filteredEntries[0], 'after move');
+  assert.equal(images.imageElements[0].notes, 'after move');
+  assert.equal(home.newVideoImportTimeout, null);
+
+  emit('new-video-meta', { ...entry('moved'), hash: 'changed' }, '/media', 4);
+  editor.updateNotes(editor.filteredEntries[0], 'after replacement');
+  assert.equal(home.getFinalObjectForSaving().images[0].notes, 'after replacement');
+
+  editor.deleteEntry(editor.filteredEntries[20]);
+  emit('new-video-meta', entry('extra'), '/media', 5);
+  assert.equal(editor.filteredEntries[20], images.imageElements[20], 'exact-path retry is editable immediately');
+
+  home.catalogueEditorOpen = false;
+  const previous = images.imageElements;
+  emit('new-video-meta', { ...entry('moved'), hash: 'again' }, '/media', 6);
+  assert.equal(images.imageElements, previous);
+  t.mock.timers.tick(3000);
+  assert.notEqual(images.imageElements, previous);
+});
+
+test('recovering a deleted failure counts only live tags and leaves unrelated failures intact', () => {
+  const { editor, emit, entry, home, images, manualTags } = renderer();
+  editor.entriesChanged.subscribe(() => home.handleCatalogueEntriesChanged());
+  const failed = (name: string) => ({
+    ...entry(name), metadataImportFailed: true, tags: [IMPORT_ERROR_TAG],
+  });
+  emit('new-video-meta', failed('unrelated'), '/media', 2);
+  emit('new-video-meta', failed('old'), '/media', 3);
+  editor.updateTagDraft(images.imageElements[2], IMPORT_ERROR_TAG + ', camera');
+
+  editor.deleteEntry(images.imageElements[2]);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', failed('moved'), '/media', 4);
+  assert.equal(images.imageElements.length, 3);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 2);
+  assert.equal(manualTags.tagsFrequencyMap.get('camera'), 1);
+
+  editor.deleteEntry(images.imageElements[2]);
+  emit('new-video-meta', entry('moved'), '/media', 5);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  assert.equal(manualTags.tagsFrequencyMap.get('camera'), 1);
+});
+
+test('trash and source removal exclude deleted rows from tag counts until recovery', () => {
+  const { emit, entry, home, images, manualTags, sources } = renderer();
+  sources.selectedSourceFolder[1] = { path: '/second', watch: false };
+  const failed = { ...entry('failed'), metadataImportFailed: true, tags: [IMPORT_ERROR_TAG] };
+  emit('new-video-meta', { ...failed, inputSource: 1 }, '/second', 2);
+  emit('new-video-meta', { ...failed }, '/media', 3);
+  const trashed = images.imageElements[2];
+  emit('file-deleted', trashed);
+  emit('file-deleted', trashed);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', { ...failed }, '/media', 4);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 2);
+  home.deleteInputSourceFiles(1);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', { ...entry('other'), hash: failed.hash }, '/media', 5);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+});
+
+test('successful metadata retries remove just the recovered videos from the import error count', () => {
+  const { emit, entry, images, manualTags } = renderer();
+  for (const [i, name] of ['one', 'two'].entries()) {
+    emit('new-video-meta', {
+      ...entry(name), hash: 'failed-' + name, metadataImportFailed: true, tags: [IMPORT_ERROR_TAG],
+    }, '/media', i + 2);
+  }
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 2);
+  const failed = images.imageElements[1];
+  const originalDate = failed.dateAdded;
+  failed.notes = 'keep these notes';
+  failed.tags.push('camera');
+  emit('new-video-meta', entry('one'), '/media', 4);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  const recovered = images.imageElements[1];
+  assert.equal(recovered.metadataImportFailed, undefined);
+  assert.deepEqual(recovered.tags, ['camera']);
+  assert.equal(recovered.notes, 'keep these notes');
+  assert.equal(recovered.dateAdded, originalDate);
+  emit('new-video-meta', { ...entry('one'), hash: 'replaced' }, '/media', 5);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', entry('two'), '/media', 6);
+  assert.equal(manualTags.tagsFrequencyMap.has(IMPORT_ERROR_TAG), false);
+  assert.equal(images.imageElements.length, 3);
+});
+
+test('steady arrivals cannot postpone the gallery update and completion flushes the last batch', t => {
+  const { emit, entry, home, images } = renderer();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  delete home.debounceImport;
+  home.filePathService = { refreshGeneratedPreviews: () => undefined };
+  const initial = Array.from({ length: 100 }, (_, index) => ({ ...entry('base-' + index), index }));
+  images.imageElements = initial;
+  emit('new-video-meta', entry('first-batch'), '/media', 2);
+  t.mock.timers.tick(2000);
+  emit('new-video-meta', entry('same-batch'), '/media', 3);
+  assert.equal(images.imageElements, initial);
+  t.mock.timers.tick(1000);
+  const refreshed = images.imageElements;
+  assert.notEqual(refreshed, initial);
+  emit('new-video-meta', entry('last-batch'), '/media', 4);
+  emit('import-progress-update', 1, 1, 'done');
+  assert.notEqual(images.imageElements, refreshed);
+  assert.equal(images.imageElements.length, 103);
+  assert.equal(home.newVideoImportTimeout, null);
 });
