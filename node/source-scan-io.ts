@@ -4,6 +4,13 @@ export interface SourceScanOperationGuard {
   readonly operationTimeoutMs?: number;
 }
 
+export class SourceScanTimeoutError extends Error {
+  constructor() {
+    super('The source filesystem operation timed out.');
+    this.name = 'SourceScanTimeoutError';
+  }
+}
+
 interface PendingOperation {
   started: boolean;
   settled: boolean;
@@ -57,7 +64,7 @@ export class SourceScanIoGate {
         started: false, settled: false, guard, operation,
         resolve: value => resolve(value as T), reject,
       };
-      task.timeout = setTimeout(() => this.fail(task, new Error('The source filesystem operation timed out.')), timeoutMs);
+      task.timeout = setTimeout(() => this.fail(task, new SourceScanTimeoutError()), timeoutMs);
       task.onAbort = () => this.fail(task, cancelled());
       guard.signal?.addEventListener('abort', task.onAbort, { once: true });
       this.pending.push(task);

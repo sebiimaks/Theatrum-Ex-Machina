@@ -108,7 +108,7 @@ test('upgrades and normalizes an exclusive sibling before opening it read-write'
   assert.match(mainSource, /function prepareLegacyCatalogueDuplicate[\s\S]*upgradeToVersion3\(duplicateObject\)/);
   assert.match(mainSource, /function prepareLegacyCatalogueDuplicate[\s\S]*insertTemporaryFields\(initializationProbe\.images\)/);
   assert.match(duplicateFunction, /writeVhaJsonExclusively\(destination, duplicateJson\)/);
-  assert.match(mainSource, /openCatalogueFile\([\s\S]*duplicateResult\.destinationPath,[\s\S]*'read-write'/);
+  assert.match(mainSource, /canonicalDuplicate = rememberCataloguePath\(duplicateResult\.destinationPath,[\s\S]*?openCatalogueFile\(\s*canonicalDuplicate,\s*'read-write'/);
   assert.match(mainSource, /catalogueOpenFailureSuffix\(publishedDuplicatePath/);
   assert.match(mainSource, /'legacy-catalogue-duplicated'/);
   assert.match(mainSource, /'catalogue-loaded-from-backup'/);
@@ -120,7 +120,8 @@ test('read-only opening never recovers catalogue or preview files and starts no 
     mainSource,
     /if \(accessMode === 'read-write'\) \{\s*try \{[\s\S]*?const assetDirectory = resolveTheatrumAssetDirectory\([\s\S]*?const recovery = await recoverInterruptedPreviewTransactions/,
   );
-  assert.match(mainSource, /accessMode === 'read-write',\s*\);/);
+  assert.match(mainSource, /const shouldWatch = GLOBALS\.catalogueAccessMode === 'read-write'[\s\S]*?if \(shouldWatch\)[\s\S]*?startConfirmedSourceWatcher\(/);
+  assert.match(mainSource, /resetWatchers\(finalObject\.images\);\s*return \{ loadedFromBackup, opened: true/);
   assert.match(mainSource, /finalObjectToSave !== null && GLOBALS\.catalogueAccessMode === 'read-write'/);
 });
 
