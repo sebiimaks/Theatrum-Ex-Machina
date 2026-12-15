@@ -667,7 +667,10 @@ export function setUpIpcMessages(
   };
 
   const launchDetachedProcess = (launch: ProcessLaunch, event, onFailure?: () => void): void => {
+    let failureReported = false;
     const failed = (): void => {
+      if (failureReported) { return; }
+      failureReported = true;
       onFailure?.();
       console.error('Unable to launch external video player.');
       if (!event.sender.isDestroyed()) { event.sender.send('file-not-found'); }
@@ -680,6 +683,11 @@ export function setUpIpcMessages(
         windowsHide: true,
       });
       child.once('error', failed);
+      // macOS open reports a rejected handoff through its exit status.
+      // A player launched directly can exit long after playback has started.
+      if (onFailure && launch.command === '/usr/bin/open' && launch.args[0] === '-a') {
+        child.once('exit', code => { if (code !== 0) { failed(); } });
+      }
       child.unref();
     } catch {
       failed();
