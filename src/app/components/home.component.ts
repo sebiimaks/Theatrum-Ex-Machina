@@ -1406,7 +1406,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
       if (settingsObject.shortcuts) {
-        this.shortcutService.initializeFromSaved(settingsObject.shortcuts);
+        this.shortcutService.initializeFromSaved(settingsObject.shortcuts, settingsObject.settingsSchemaVersion);
       }
     }));
 
