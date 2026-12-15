@@ -217,7 +217,6 @@ function markDuplicatesAsDeleted(imagesArray: ImageElement[]): ImageElement[] {
       && element.inputSource === currentElement.inputSource
     ) {
       element.deleted = true;
-      console.log('DUPE FOUND: ' + element.fileName);
     }
     currentElement = element;
   });
@@ -314,18 +313,10 @@ function stripOutTemporaryFields(imagesArray: ImageElement[]): ImageElement[] {
   return imagesArray;
 }
 
-/**
- * Format .pls file and write to hard drive
- * @param savePath -- location to save the temp.pls file
- * @param playlist -- main-resolved canonical media paths and display names
- * @param done     -- callback
- */
-export function createDotPlsFile(
-  savePath: string,
+/* Only main-resolved media paths and display names can become playlist entries. */
+export function serializeDotPlsFile(
   playlist: { cleanName: string; fullPath: string }[],
-  done: (error?: Error) => void,
-): void {
-
+): string {
   if (playlist.some(entry => (
     !entry
     || typeof entry.cleanName !== 'string'
@@ -334,8 +325,7 @@ export function createDotPlsFile(
     || /[\0\r\n]/.test(entry.fullPath)
     || /[\0\r\n]/.test(entry.cleanName)
   ))) {
-    done(new Error('The playlist contains an invalid media entry.'));
-    return;
+    throw new Error('The playlist contains an invalid media entry.');
   }
 
   const writeArray: string[] = [];
@@ -351,13 +341,7 @@ export function createDotPlsFile(
 
   writeArray.push(''); // empty line at the end requested by VLC Wiki
 
-  const singleString: string = writeArray.join('\n');
-
-  fs.writeFile(savePath, singleString, {
-    encoding: 'utf8',
-    flag: 'wx',
-    mode: 0o600,
-  }, done);
+  return writeArray.join('\n');
 }
 
 /**
@@ -684,18 +668,12 @@ export function setUpDirectoryWatchers(
   allowWatchingAndScanning = true,
 ): void {
 
-  console.log('---------------------------------');
-  console.log(' SETTING UP FILE SYSTEM WATCHERS' );
-  console.log('---------------------------------');
-
   resetWatchers(currentImages);
 
   Object.keys(inputDirs).forEach((key: string) => {
 
     const pathToDir: string =    inputDirs[key].path;
     const shouldWatch: boolean = inputDirs[key].watch;
-
-    console.log(key, 'watch =', shouldWatch, ':', pathToDir);
 
     if (!isUsablePersistedSourcePath(pathToDir)) {
       console.warn('Skipping an invalid persisted source-folder path.');
@@ -725,13 +703,6 @@ export function setUpDirectoryWatchers(
           && shouldStartSourceOnCatalogueSetup(shouldWatch, scanNonWatchingSources)
           && (!shouldWatch || GLOBALS.authorizedSourceWatchPaths.has(pathToDir))
         ) {
-
-          // Temp logging
-          if (!shouldWatch) {
-            console.log('FIRST SCAN');
-          } else {
-            console.log('PERSISTENT WATCHING !!!');
-          }
 
           startFileSystemWatching(pathToDir, parseInt(key, 10), shouldWatch);
         }

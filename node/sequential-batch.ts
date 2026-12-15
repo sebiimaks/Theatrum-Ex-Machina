@@ -62,9 +62,9 @@ export async function runSequentialBatch<TItem, TResult>(
         succeeded,
         total: items.length,
       });
-    } catch (error) {
+    } catch {
       // Progress reporting is observational and must never abort media work.
-      console.warn('Sequential batch progress callback failed:', error);
+      console.warn('Sequential batch progress callback failed.');
     }
   }
 

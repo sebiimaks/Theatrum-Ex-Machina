@@ -75,6 +75,8 @@ import {
 } from './node/path-authority-store';
 import { configuredMediaFileExtensions } from './node/main-filenames';
 import { prepareApplicationSupport } from './node/application-support';
+import { temporaryPlaylists } from './node/temporary-playlists';
+import { systemPrivacy } from './node/system-privacy';
 
 // Variables
 const pathToAppData = app.getPath('appData');
@@ -573,7 +575,7 @@ const sourceFolderConnections = new SourceFolderConnections({
   },
   reportError: (error) => {
     if (!(error instanceof CatalogueOpenSupersededError)) {
-      console.warn('Unable to refresh source-folder connection:', error);
+      console.warn('Unable to refresh source-folder connection.');
     }
   },
 });
@@ -766,8 +768,8 @@ function requestCatalogueOpenFromSystem(filePath: string): void {
   }
   try {
     catalogueOpenQueue.enqueue(rememberCataloguePath(filePath, 'Catalogue file'));
-  } catch (error) {
-    console.warn('Ignored unsupported catalogue open request:', error);
+  } catch {
+    console.warn('Ignored unsupported catalogue open request.');
     return;
   }
   dispatchNextCatalogueOpenRequest();
@@ -854,6 +856,13 @@ const gotTheLock = packagedSmokeTest || app.requestSingleInstanceLock(); // Open
 if (!gotTheLock) {
   app.quit();
 } else {
+
+  systemPrivacy.load(GLOBALS.settingsPath);
+  // Only the primary instance owns cleanup. Portable directories can contain unrelated files.
+  if (!pathToPortableApp) {
+    void temporaryPlaylists.cleanupStale(GLOBALS.settingsPath);
+  }
+  app.on('will-quit', () => temporaryPlaylists.cleanupOnExit());
 
   app.on('second-instance', (event, argv: string[], workingDirectory: string) => {
 
@@ -984,8 +993,8 @@ function rememberUserSelectedFilePath(value: unknown): void {
       }
       GLOBALS.pendingUserFileSelections.delete(oldestPath);
     }
-  } catch (error) {
-    console.warn('Ignored invalid user-selected file path:', error);
+  } catch {
+    console.warn('Ignored invalid user-selected file path.');
   }
 }
 
@@ -1511,14 +1520,14 @@ async function openCatalogueFile(
         );
         assertCurrentCatalogueOpenOperation(operationGeneration);
         if (recovery.rolledBack > 0 || recovery.committedCleaned > 0) {
-          console.warn('Recovered interrupted thumbnail transactions:', recovery);
+          console.warn('Recovered interrupted thumbnail transactions.');
         }
       } catch (error) {
         if (error instanceof CatalogueOpenSupersededError) {
           throw error;
         }
         const recoveryError = error instanceof Error ? error.message : String(error);
-        console.error('Unable to recover an interrupted thumbnail transaction:', error);
+        console.error('Unable to recover an interrupted thumbnail transaction.');
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
           detail: recoveryError,
@@ -1574,7 +1583,7 @@ async function openCatalogueFile(
       GLOBALS.authorizedCatalogueMediaLocations,
     );
 
-    app.addRecentDocument(pathToVhaFile);
+    systemPrivacy.recordCatalogue(pathToVhaFile, file => app.addRecentDocument(file));
     const suppressedWatchSourceKeys = Object.keys(finalObject.inputDirs)
       .map(Number)
       .filter((sourceKey: number): boolean => {
@@ -2096,7 +2105,8 @@ trustedIpcOn('system-open-file-through-modal', (event, somethingElse) => {  // T
         extensions: [...CATALOGUE_PICKER_EXTENSIONS]
       }],
     }),
-    properties: ['openFile']
+    // Only register successful opens through the explicit recent-documents preference.
+    properties: process.platform === 'win32' ? ['openFile', 'dontAddToRecent'] : ['openFile']
   }).then(result => {
     const chosenFile: string = result.filePaths[0];
 
@@ -2104,8 +2114,8 @@ trustedIpcOn('system-open-file-through-modal', (event, somethingElse) => {  // T
       try {
         const authorizedPath = rememberCataloguePath(chosenFile, 'Catalogue file');
         event.sender.send('open-catalogue-from-system', authorizedPath);
-      } catch (error) {
-        console.warn('Unable to authorize the selected catalogue:', error);
+      } catch {
+        console.warn('Unable to authorize the selected catalogue.');
       }
     } else if (chosenFile) {
       void dialog.showMessageBox(win, {
@@ -2293,8 +2303,8 @@ trustedIpcOn('system-messages-updated', (event, newSystemMessages): void => {
       throw new Error('The localized system messages are invalid.');
     }
     systemMessages = JSON.parse(serializedMessages);
-  } catch (error) {
-    console.warn('Ignored invalid localized system messages:', error);
+  } catch {
+    console.warn('Ignored invalid localized system messages.');
   }
 });
 

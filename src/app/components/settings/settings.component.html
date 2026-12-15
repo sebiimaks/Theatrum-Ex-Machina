@@ -82,6 +82,36 @@
       }
 
       @switch (section.kind) {
+        @case ('privacy') {
+          @if (privacy(); as state) {
+            @for (key of privacyKeys; track key) {
+              <div class="settings-row settings-row--privacy">
+                <div class="settings-row__copy">
+                  <label [id]="'setting-label-' + key" [for]="'setting-control-' + key">{{ ('SETTINGS.' + key) | translate }}</label>
+                  <p [id]="'setting-help-' + key">{{ ('SETTINGS.' + key + 'Help') | translate }}</p>
+                </div>
+                <div class="settings-row__value">
+                  <button type="button" role="switch" class="settings-switch"
+                    [id]="'setting-control-' + key" [attr.aria-labelledby]="'setting-label-' + key"
+                    [attr.aria-describedby]="'setting-help-' + key" [attr.aria-checked]="state[key]"
+                    [attr.aria-disabled]="privacyBusy()" (click)="setPrivacy(key, !state[key])">
+                    <span class="settings-switch__thumb"></span>
+                  </button>
+                </div>
+              </div>
+            }
+            @if (state.unsaved) {
+              <div class="settings-detail" role="alert">
+                <p>{{ 'SETTINGS.privacySessionOnly' | translate }}</p>
+                <button type="button" class="settings-action" [disabled]="privacyBusy()"
+                  (click)="setPrivacy(state.unsaved, false)">{{ 'SETTINGS.privacyRetry' | translate }}</button>
+              </div>
+            }
+          }
+          @if (privacyError()) {
+            <div class="settings-detail" role="alert"><p>{{ privacyError() | translate }}</p></div>
+          }
+        }
         @case ('player') {
           <div class="settings-detail">
             <div class="settings-detail__copy">

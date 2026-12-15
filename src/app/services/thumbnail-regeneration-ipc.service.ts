@@ -142,8 +142,8 @@ export class ThumbnailRegenerationIpcService implements OnDestroy {
   disconnect(): void {
     try {
       this.coordinator.disconnect();
-    } catch (error) {
-      console.error('Unable to remove a thumbnail-regeneration listener cleanly:', error);
+    } catch {
+      console.error('Unable to remove a thumbnail-regeneration listener cleanly.');
     }
   }
 
