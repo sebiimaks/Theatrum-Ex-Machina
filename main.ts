@@ -16,6 +16,7 @@ import { createTouchBar, updateTouchBarFromApp } from './node/main-touch-bar';
 import { setUpIpcMessages } from './node/main-ipc';
 import { insertTemporaryFields, sendFinalObjectToAngular, setUpDirectoryWatchers, upgradeToVersion3, writeVhaFileToDisk, parseAdditionalExtensions } from './node/main-support';
 import {
+  CatalogueRecoveryChangedError,
   parseVhaJson,
   readVhaFileWithBackup,
   recoverVhaFileFromBackup,
@@ -702,7 +703,7 @@ function prepareLegacyCatalogueDuplicate(finalObject: FinalObject): string {
 }
 
 async function duplicateLegacyCatalogue(sourcePath: string): Promise<DuplicateLegacyCatalogueResult> {
-  const readResult = await readVhaFileWithBackup(sourcePath);
+  const readResult = await readVhaFileWithBackup(sourcePath, 'read-only');
   if (!readResult.finalObject) {
     const primaryError = readResult.primaryError?.message || systemMessages.catalogueLoadedFromBackupUnknownError;
     const backupError = readResult.backupError?.message || systemMessages.noBackup;
@@ -1362,7 +1363,7 @@ async function openCatalogueFile(
   let recoveredCatalogue = false;
 
   try {
-    const readResult = await readVhaFileWithBackup(pathToVhaFile);
+    const readResult = await readVhaFileWithBackup(pathToVhaFile, accessMode);
     assertCurrentCatalogueOpenOperation(operationGeneration);
     let finalObject: FinalObject;
 
@@ -1387,11 +1388,12 @@ async function openCatalogueFile(
       loadedFromBackup = true;
       primaryError = readResult.primaryError?.message;
     } else if (readResult.source === 'backup') {
+      const cataloguePath = pathForNativeDialog(pathToVhaFile);
       const recoveryChoice = await dialog.showMessageBox(win, {
         buttons: [systemMessages.recoverAction, systemMessages.cancel],
         cancelId: 1,
         defaultId: 0,
-        detail: systemMessages.recoverHelp,
+        detail: `${cataloguePath}\n\n${systemMessages.recoverHelp}`,
         message: systemMessages.recoverQuestion,
         noLink: true,
         title: systemMessages.recoverTitle,
@@ -1410,7 +1412,7 @@ async function openCatalogueFile(
 
       try {
         assertCurrentCatalogueOpenOperation(operationGeneration);
-        const recoveryResult = await recoverVhaFileFromBackup(pathToVhaFile);
+        const recoveryResult = await recoverVhaFileFromBackup(pathToVhaFile, readResult);
         assertCurrentCatalogueOpenOperation(operationGeneration);
         finalObject = recoveryResult.finalObject;
         loadedFromBackup = true;
@@ -1418,7 +1420,7 @@ async function openCatalogueFile(
         recoveredCatalogue = true;
 
         const preservationDetail = recoveryResult.corruptPath
-          ? systemMessages.recoveredPath + '\n' + recoveryResult.corruptPath
+          ? systemMessages.recoveredPath + '\n' + pathForNativeDialog(recoveryResult.corruptPath)
           : systemMessages.recoveredEmpty;
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
@@ -1432,11 +1434,15 @@ async function openCatalogueFile(
         if (error instanceof CatalogueOpenSupersededError) {
           throw error;
         }
+        const changed = error instanceof CatalogueRecoveryChangedError;
         const recoveryError = error instanceof Error ? error.message : String(error);
+        const preserved = changed && error.corruptPath
+          ? '\n\n' + systemMessages.recoveredPath + '\n' + pathForNativeDialog(error.corruptPath)
+          : '';
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
-          detail: recoveryError,
-          message: systemMessages.recoverFailed,
+          detail: changed ? cataloguePath + preserved : recoveryError,
+          message: changed ? systemMessages.recoveryChanged : systemMessages.recoverFailed,
           title: systemMessages.recoverFailedTitle,
           type: 'error',
         });
