@@ -44,7 +44,6 @@ const sendChannels = new Set<string>([
   'try-to-rename-this-file',
   'un-maximize-window',
   'update-additional-extensions',
-  'write-clipboard-text',
 ]);
 
 const invokeChannels = new Set<string>([
@@ -110,11 +109,15 @@ function rejectUnknownChannel(channel: string): never {
 
 contextBridge.exposeInMainWorld('theatrum', {
   clipboard: {
-    writeText(text: string): void {
+    async writeText(text: string): Promise<boolean> {
       if (typeof text !== 'string' || text.length > 1024 * 1024) {
-        throw new Error('Clipboard text must be a string shorter than 1 MB.');
+        return false;
       }
-      ipcRenderer.send('write-clipboard-text', text);
+      try {
+        return (await ipcRenderer.invoke('write-clipboard-text', text)) === true;
+      } catch {
+        return false;
+      }
     },
   },
   files: {

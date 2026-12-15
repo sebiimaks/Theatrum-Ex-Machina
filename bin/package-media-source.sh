@@ -42,7 +42,7 @@ source_stage_dir="$source_work_dir/theatrum-ex-machina-media-source-v$source_ver
 trap 'rm -rf "$source_work_dir"' EXIT HUP INT TERM
 
 for source_required_file in \
-  "$source_input_dir/ffmpeg-8.1.2.tar.xz" \
+  "$source_input_dir/ffmpeg-8.1.4.tar.xz" \
   "$source_input_dir/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz" \
   "$source_input_dir/BUILD-MANIFEST.txt" \
   "$source_legal_dir/GPL-2.0-or-later.txt" \
@@ -56,7 +56,7 @@ for source_required_file in \
 done
 
 mkdir -p "$source_stage_dir/sources" "$source_stage_dir/licenses" "$source_stage_dir/build-scripts"
-cp "$source_input_dir/ffmpeg-8.1.2.tar.xz" "$source_stage_dir/sources/"
+cp "$source_input_dir/ffmpeg-8.1.4.tar.xz" "$source_stage_dir/sources/"
 cp "$source_input_dir/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz" "$source_stage_dir/sources/"
 cp "$source_input_dir/BUILD-MANIFEST.txt" "$source_stage_dir/"
 cp "$source_legal_dir/GPL-2.0-or-later.txt" "$source_stage_dir/licenses/"

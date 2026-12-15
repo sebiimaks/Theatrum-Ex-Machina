@@ -77,7 +77,15 @@ test('the renderer has a restrictive CSP and no inline event handlers', () => {
   assert.doesNotMatch(document, /unsafe-eval/);
   assert.doesNotMatch(document, /file:/);
   assert.doesNotMatch(templates, /\son[a-z]+\s*=/i);
-  assert.match(source('angular.json'), /"inlineCritical": false/);
+  const { build } = JSON.parse(source('angular.json')).projects['video-hub-app'].architect;
+  assert.equal(build.options.aot, true, 'Development must not require unsafe-eval for template compilation.');
+  assert.notEqual(build.configurations.production.aot, false);
+  assert.equal(build.configurations.production.optimization.styles.inlineCritical, false);
+  // Angular defaults to /media/ when this setting is omitted. That route only serves authorised previews.
+  for (const config of [build.options, build.configurations.dev, build.configurations.production]) {
+    const outputPath = config.outputPath ?? build.options.outputPath;
+    assert.equal(outputPath.media, 'resources', 'Keep renderer assets outside the reserved /media/ route.');
+  }
 });
 
 test('preload allowlists stay exactly aligned with the reviewed bridge contract', () => {

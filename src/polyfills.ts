@@ -45,9 +45,9 @@ if (rendererGlobal.process === undefined) {
 
 
 /***************************************************************************************************
- * Zone JS is required by Angular itself.
+ * Keep Angular change detection connected to timers and Electron callbacks.
  */
-import 'zone.js'; // Included with Angular CLI.
+import 'zone.js';
 
 
 /***************************************************************************************************

@@ -7,7 +7,9 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 `v1.0.0` begins the independent Theatrum Ex Machina version line. Earlier entries preserve the fork's pre-1.0 development history.
 
 <details>
-<summary><strong>Unreleased — catalogue saves, source reconnection and network scanning</strong></summary>
+<summary><strong>Unreleased — runtime updates, catalogue saves and source scanning</strong></summary>
+<p>New Mac builds require macOS 13 Ventura or later on Apple Silicon. The app now uses Electron 45.7.0 and Angular 21.2.27. FFmpeg and FFprobe have been updated to 8.1.4 with networking disabled.</p>
+<p>The catalogue editor now waits for the system clipboard to confirm a copy before showing “Copied”.</p>
 <p>New videos and edits that arrive during a save stay marked as unsaved. Closing the app waits for the current save and includes any newer changes. If a scan updates the catalogue while you close or switch hubs, you may be asked to try again when scanning finishes.</p>
 <p>Catalogue saves and copies now enforce the same 256 MiB limit as opening a hub. If a save exceeds the limit, the existing catalogue and its backup stay intact.</p>
 <p>On filesystems that support Unix permissions, new catalogues, backups, settings and metadata exports are created with owner-only access. Saving an existing shared catalogue keeps its read and write permissions when the owner and group match.</p>

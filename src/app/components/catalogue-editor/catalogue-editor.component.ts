@@ -159,6 +159,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
     Partial<Record<CatalogueLocationField, string>>
   >();
   private destroyed = false;
+  private hashCopyRequest = 0;
   private busyFocusOrigin: HTMLElement | null = null;
   private metadataImportJson = '';
   private metadataImportPreviews = new WeakMap<ImageElement, MetadataChangePreview[]>();
@@ -177,6 +178,9 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes.images) {
+      this.hashCopyRequest++;
+      this.hashCopiedIndex = undefined;
+      this.hashCopyFailedIndex = undefined;
       const importScopeIsCurrent = this.metadataImportScope.every(
         (item: ImageElement) => this.images.includes(item)
       );
@@ -630,19 +634,18 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
       return;
     }
 
+    const request = ++this.hashCopyRequest;
     this.hashCopiedIndex = undefined;
     this.hashCopyFailedIndex = undefined;
 
-    try {
-      await navigator.clipboard.writeText(hash);
+    const copied = await this.electronService.copyText(hash);
+    if (this.destroyed || request !== this.hashCopyRequest) {
+      return;
+    }
+    if (copied) {
       this.hashCopiedIndex = item.index;
-    } catch {
-      try {
-        this.electronService.copyText(hash);
-        this.hashCopiedIndex = item.index;
-      } catch {
-        this.hashCopyFailedIndex = item.index;
-      }
+    } else {
+      this.hashCopyFailedIndex = item.index;
     }
   }
 
