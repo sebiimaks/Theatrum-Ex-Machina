@@ -29,6 +29,12 @@ export class WordFrequencyService { // Word Cloud
     this.wordMap = new Map();
   }
 
+  /** Drop both leftover counts and the rendered list before replacing a hub. */
+  public clear(): void {
+    this.resetMap();
+    this.finalMapBehaviorSubject.next([]);
+  }
+
   /**
    * Add each word from the file name to the wordMap via the `addWord` method
    * Ignore all words less than 3 characters long and any words in the hiddenTags list
@@ -103,6 +109,7 @@ export class WordFrequencyService { // Word Cloud
   public computeFrequencyArray(elementsInHub: number, maximumToShow: number): void {
 
     if (this.wordMap.size === 0) {
+      this.finalMapBehaviorSubject.next([]);
       return;
     }
 

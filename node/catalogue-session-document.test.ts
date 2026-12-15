@@ -11,6 +11,8 @@ import { CatalogueEditorComponent } from '../src/app/components/catalogue-editor
 import { SourceFolderService } from '../src/app/components/statistics/source-folder.service';
 import { AutoTagsSaveService } from '../src/app/components/tags-auto/tags-save.service';
 import { ManualTagsService } from '../src/app/components/tags-manual/manual-tags.service';
+import { WordFrequencyPipe } from '../src/app/pipes/word-frequency.pipe';
+import { WordFrequencyService } from '../src/app/pipes/word-frequency.service';
 import { ElectronService } from '../src/app/providers/electron.service';
 import { CatalogueOpenCoordinatorService } from '../src/app/services/catalogue-open-coordinator.service';
 import { CataloguePersistenceIpcService } from '../src/app/services/catalogue-persistence-ipc.service';
@@ -223,7 +225,7 @@ function renderer() {
     renameFileResponseBehaviorSubject: { next: noop },
     zone: { run: (work: () => void) => work() },
     wizard: {},
-    wordFrequencyService: { computeFrequencyArray: noop, finalMapBehaviorSubject: NEVER },
+    wordFrequencyService: new WordFrequencyService(autoTags),
     blockActionDuringFolderThumbnailRegeneration: () => false,
     cancelIndividualThumbnailRegenerationForCatalogueLoad: noop,
     changeLanguage: noop, clearVideoSelection: noop, debounceImport: noop,
@@ -248,6 +250,53 @@ function renderer() {
   load(1);
   return { autoTags, closes, editor, emit, entry, home, images, load, manualTags, opens, saves, sources };
 }
+
+test('an explicit launch skips saved catalogue restoration and the wizard while retaining settings', () => {
+  const { emit, home, opens } = renderer();
+  const settings = { appState: { currentZoomLevel: 1, currentVhaFile: 'previous.scaena' } };
+  let restored = 0;
+  let wizard = 0;
+  home.restoreSettingsFromBefore = () => { restored++; };
+  home.showOpeningWizard = () => { wizard++; };
+  home.syncAppIconTheme = () => undefined;
+  home.settingsButtons = { darkMode: {} };
+  emit('settings-returning', settings, 'en', true, 4);
+  assert.equal(restored, 1);
+  assert.equal(opens.length, 0);
+  assert.equal(wizard, 0);
+  emit('open-catalogue-from-system', 'selected.scaena');
+  assert.equal(opens.length, 1);
+  assert.equal(opens[0].revision, 4);
+  emit('catalogue-open-request-finished');
+  settings.appState.currentVhaFile = '';
+  emit('settings-returning', settings, 'en', true, 5);
+  assert.equal(wizard, 0);
+  emit('settings-returning', settings, 'en', false, 5);
+  assert.equal(wizard, 1);
+  settings.appState.currentVhaFile = 'previous.scaena';
+  emit('settings-returning', settings, 'en', false, 6);
+  assert.equal(opens.length, 2);
+  assert.equal(opens[1].revision, 6);
+});
+
+test('Word cloud clears previous automatic tags on a new session and on empty or excluded results', () => {
+  const { home, load, entry, autoTags } = renderer();
+  const service: WordFrequencyService = home.wordFrequencyService;
+  const pipe = new WordFrequencyPipe(service);
+  const cloud = () => service.finalMapBehaviorSubject.value.map(word => word.word);
+  const showOrchard = () => pipe.transform([entry('orchard')], true, false, true, false, '');
+  showOrchard();
+  assert.deepEqual(cloud(), ['orchard']);
+  load(2);
+  assert.deepEqual(cloud(), []);
+  showOrchard();
+  pipe.transform([], true, false, true, false, '');
+  assert.deepEqual(cloud(), []);
+  showOrchard();
+  autoTags.addRemoveTag('orchard');
+  showOrchard();
+  assert.deepEqual(cloud(), []);
+});
 
 test('hash copy feedback waits for confirmation and ignores older results', async () => {
   const electron = new ElectronService();

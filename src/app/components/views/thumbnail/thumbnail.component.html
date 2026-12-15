@@ -19,7 +19,6 @@
     <!-- (A) div -->
     <div
       class="video-box folder"
-      (mousemove)="mouseIsMoving($event)"
       (click)="   videoClick.emit($event)"
       (dblclick)="videoClick.emit($event)"
       [ngStyle]="{ height: imgHeight() + 'px' }"
@@ -122,14 +121,13 @@
 
   <!-- (B) div -->
   <div
-    #filmstripHolder
     class="video-box"
     (mousemove)="mouseIsMoving($event)"
     (mouseenter)="mouseEntered()"
     (mouseleave)="mouseLeft()"
 
-    (click)="   videoClick.emit({ mouseEvent: $event, thumbIndex: indexToShow })"
-    (dblclick)="videoClick.emit({ mouseEvent: $event, thumbIndex: indexToShow, doubleClick: true })"
+    (click)="clickVideo($event)"
+    (dblclick)="clickVideo($event, true)"
 
     (contextmenu)="rightClick.emit({ mouseEvent: $event, item: video })"
 

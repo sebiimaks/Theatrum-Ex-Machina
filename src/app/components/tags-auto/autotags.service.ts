@@ -1,8 +1,9 @@
-import { Injectable } from '@angular/core';
+import { Inject, Injectable } from '@angular/core';
+import type { OnDestroy } from '@angular/core';
+import type { Subscription } from 'rxjs';
 
+import { ImageElementService } from '../../services/image-element.service';
 import { AutoTagsSaveService } from './tags-save.service';
-
-import type { ImageElement } from '../../../../interfaces/final-object.interface';
 
 export interface WordAndFreq {
   word: string;
@@ -10,372 +11,181 @@ export interface WordAndFreq {
   prefix: string; // filled in inside alphabetPrefixPipe
 }
 
-// Used to select words, allows for non-english characters
-// thank you to https://stackoverflow.com/a/48902765/5017391
 export const autoFileTagsRegex = /[\p{L}\d]+/ug;
 
+type GenerationResult = 'ready' | 'failed' | 'stale';
+
+interface Generation {
+  revision: number;
+  names: string[];
+  result: Promise<GenerationResult>;
+  cancel?: () => void;
+}
+
 @Injectable()
-export class AutoTagsService {
-
-  oneWordFreqMap: Map<string, number> = new Map();
-  twoWordFreqMap: Map<string, number> = new Map();
-
-  onlyFileNames: string[] = [];         // array with just clean file names toLowerCase
-
-  minWordLength = 3; // minimum, inclusive 3 => 3 letters or more for a word to be considered
-  oneWordMinInstances = 2; // runs after 2-word-instances created
-  twoWordMinInstances = 2; // items show up if 3 or more exist
-
-  cachedHub: string;
+export class AutoTagsService implements OnDestroy {
+  private generation?: Generation;
+  private readonly sessionReset: Subscription;
+  private oneWordFreqMap = new Map<string, number>();
+  private twoWordFreqMap = new Map<string, number>();
+  private onlyFileNames: string[] = [];
 
   constructor(
-    public autoTagsSaveService: AutoTagsSaveService
-  ) { }
-
-  /**
-   * Go through the whole process of generating the 1-word and 2-word arrays
-   * @param finalArray - ImageElement[] of all files from app
-   */
-  public generateAllTags(finalArray: ImageElement[], hubName: string): Promise<boolean> {
-
-    return new Promise((resolve, reject) => {
-
-      if (this.cachedHub !== hubName) {
-
-        this.resetState();
-
-        this.cachedHub = hubName;
-
-        this.storeFinalArrayInMemory(finalArray);
-
-        this.cleanOneWordFreqMap(); // only to have items Math.max(oneWordMinInstances, twoWordMinInstances)
-
-        this.getPotentialTwoWordMap(this.onlyFileNames, this.oneWordFreqMap).then((potentialTwoWordMap) => {
-
-          this.getTwoWordFreqMap(potentialTwoWordMap).then((twoWordFreqMap) => {
-
-            this.twoWordFreqMap = twoWordFreqMap;
-
-            this.cleanTwoWordMapBelowCutoff();
-            this.cleanOneWordMapUsingTwoWordMap();
-
-            this.trimMap(this.oneWordFreqMap, 5);
-            this.trimMap(this.twoWordFreqMap, 3);
-
-            this.loadAddTags();
-            this.loadRemoveTags();
-
-            resolve(true);
-          });
-
-        });
-
-      } else {
-        resolve(true);
-      }
-
-    });
-
+    @Inject(AutoTagsSaveService) private readonly autoTagsSaveService: AutoTagsSaveService,
+    @Inject(ImageElementService) private readonly images: ImageElementService,
+  ) {
+    // A hub can be replaced while the dialog is closed, even at the same path.
+    this.sessionReset = autoTagsSaveService.sessionChanged.subscribe(() => this.resetState());
   }
 
-  /**
-   * Reset all variables so we can recalculate things for the new hub
-   */
+  ngOnDestroy(): void {
+    this.sessionReset.unsubscribe();
+    this.resetState();
+  }
+
   private resetState(): void {
-    this.oneWordFreqMap = new Map();
-    this.twoWordFreqMap = new Map();
+    this.generation?.cancel?.();
+    this.generation = undefined;
+    this.oneWordFreqMap.clear();
+    this.twoWordFreqMap.clear();
     this.onlyFileNames = [];
   }
 
-  /**
-   * Generate `onlyFileNames` which is string[] of just file names in lower case
-   * Calls method that populates the `wordMap`
-   * @param finalArray - the whole initial ImageElement[]
-   */
-  private storeFinalArrayInMemory(finalArray: ImageElement[]): void {
-    finalArray.forEach((element) => {
-      const cleanedFileName: string = (element.cleanName.toLowerCase().match(autoFileTagsRegex) || []).join(' ');
-
-      this.onlyFileNames.push(cleanedFileName);
-      this.addString(cleanedFileName);
-    });
+  public isReady(): boolean {
+    return this.generation?.revision === this.images.changes.currentRevision && !this.generation.cancel;
   }
 
-  /**
-   * Add each word from the file name to the wordMap via the `addWord` method
-   * Ignore all words with 3 or fewer characters
-   * Strip out all parantheses, brackets, and a few other words
-   * @param filename
-   */
-  private addString(filename: string): void {
-    const wordArray = filename.split(' ');
-    wordArray.forEach(word => {
-      if (word.length >= this.minWordLength) {
-        this.addWord(word);
-      }
-    });
-  }
-
-  /**
-   * Populate the frequency map
-   * @param word
-   */
-  private addWord(word: string): void {
-    if (this.oneWordFreqMap.has(word)) {
-      this.oneWordFreqMap.set(word, this.oneWordFreqMap.get(word) + 1);
-    } else {
-      this.oneWordFreqMap.set(word, 1);
+  /** Notes and playback history also advance the revision. Reuse work if the input is identical. */
+  private matchesCatalogue(generation: Generation): boolean {
+    if (this.generation !== generation) { return false; }
+    if (generation.revision === this.images.changes.currentRevision) { return true; }
+    let index = 0;
+    for (const item of this.images.imageElements) {
+      if (!item.deleted && generation.names[index++] !== item.cleanName) { return false; }
     }
+    if (index !== generation.names.length) { return false; }
+    generation.revision = this.images.changes.currentRevision;
+    return true;
   }
 
-  /**
-   * Remove all elements with 3 or fewer occurences
-   */
-  private cleanOneWordFreqMap(): void {
-    this.oneWordFreqMap.forEach((value, key) => {
-      if (value <= Math.max(this.twoWordMinInstances, this.oneWordMinInstances)) {
-        this.oneWordFreqMap.delete(key);
+  /** Share a calculation across rapid closes and reopens. Never expose partial results. */
+  public generateAllTags(createWorker: () => Worker): Promise<GenerationResult> {
+    if (this.generation && this.matchesCatalogue(this.generation)) {
+      return this.generation.result;
+    }
+
+    this.resetState();
+    const names = this.images.imageElements.filter(item => !item.deleted).map(item => item.cleanName);
+    let resolve: (result: GenerationResult) => void;
+    const generation: Generation = {
+      names,
+      revision: this.images.changes.currentRevision,
+      result: new Promise<GenerationResult>(done => { resolve = done; }),
+    };
+    this.generation = generation;
+
+    let worker: Worker;
+    const finish = (result: GenerationResult): void => {
+      if (!generation.cancel) { return; }
+      generation.cancel = undefined;
+      if (worker) {
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+        worker.terminate();
       }
-    });
-  }
+      if (result !== 'ready') { this.generation = undefined; }
+      resolve(result);
+    };
+    generation.cancel = () => finish('stale');
 
-  /**
-   * Remove any elements from the map below the cutoff
-   */
-  private cleanTwoWordMapBelowCutoff(): void {
-    this.twoWordFreqMap.forEach((val: number, key: string) => {
-      if (val <= this.twoWordMinInstances) {
-        this.twoWordFreqMap.delete(key);
+    try {
+      const cleaned = names.map(name => (name.toLowerCase().match(autoFileTagsRegex) || []).join(' '));
+      const singles = new Map<string, number>();
+      for (const name of cleaned) {
+        for (const word of name.split(' ')) {
+          if (word.length >= 3) { singles.set(word, (singles.get(word) || 0) + 1); }
+        }
       }
-    });
+      // Include less frequent words while finding candidate pairs.
+      singles.forEach((count, word) => { if (count < 3) { singles.delete(word); } });
+
+      worker = createWorker();
+      worker.onerror = worker.onmessageerror = () => finish('failed');
+      worker.onmessage = ({ data }: MessageEvent<Map<string, number>>) => {
+        if (!generation.cancel) { return; }
+        if (!this.matchesCatalogue(generation)) { return finish('stale'); }
+        if (!(data instanceof Map)) { return finish('failed'); }
+
+        try {
+          this.publish(cleaned, singles, data);
+          finish('ready');
+        } catch {
+          finish('failed');
+        }
+      };
+      worker.postMessage({ onlyFileNames: cleaned, oneWordFreqMap: singles });
+    } catch {
+      finish('failed');
+    }
+    return generation.result;
   }
 
-  /**
-   * clean up the one word map to not include anything that is in the list of two-word tags
-   */
-  private cleanOneWordMapUsingTwoWordMap(): void {
-
-    const allWordsFromTwoWordArray: string[] = [];
-
-    // fill in `allWordsFromTwoWordArray` based on what is currently in the `twoWordsFreqMap`
-    this.twoWordFreqMap.forEach((val: number, key: string) => {
-      const twoWords: string[] = key.split(' ');
-      twoWords.forEach((word: string) => {
-        allWordsFromTwoWordArray.push(word);
-      });
-    });
-
-    this.oneWordFreqMap.forEach((val: number, key: string) => {
-      if (allWordsFromTwoWordArray.includes(key)) {
-        this.oneWordFreqMap.delete(key);
+  /** Apply the latest user overrides before publishing either column. */
+  private publish(names: string[], singles: Map<string, number>, pairs: Map<string, number>): void {
+    singles.forEach((count, word) => { if (count < 5) { singles.delete(word); } });
+    pairs.forEach((count, pair) => {
+      if (typeof pair !== 'string' || !Number.isSafeInteger(count)) {
+        throw new Error('Invalid automatic tag result');
       }
+      if (count < 3) { pairs.delete(pair); }
+      else { pair.split(' ').forEach(word => singles.delete(word)); }
     });
+    for (const tag of this.autoTagsSaveService.getAddTags()) {
+      const tags = tag.includes(' ') ? pairs : singles;
+      tags.set(tag, this.countMatches(names, tag));
+    }
+    for (const tag of this.autoTagsSaveService.getRemoveTags()) {
+      const tags = tag.includes(' ') ? pairs : singles;
+      tags.delete(tag);
+    }
+    this.onlyFileNames = names;
+    this.oneWordFreqMap = singles;
+    this.twoWordFreqMap = pairs;
   }
 
-  /**
-   * Convert a Map<string, number> to WordAndFreq[] containing objects { word: string, freq: number }
-   * @param someMap
-   * @param minCutoff -- minimum number of elements a tag must have before it is returned
-   */
-  private convertMapToWordAndFreqArray(someMap: Map<string, number>): WordAndFreq[] {
-    const returnArray: WordAndFreq[] = [];
-
-    someMap.forEach((val: number, key: string) => {
-      returnArray.push({
-        word: key,
-        freq: val,
-        prefix: undefined, // to be filled in by alphabetPrefixPipe
-      });
-    });
-
-    return returnArray;
+  private alphabetize(tags: Map<string, number>): WordAndFreq[] {
+    return Array.from(tags, ([word, freq]) => ({ word, freq, prefix: undefined }))
+      .sort((a, b) => a.word < b.word ? -1 : 1);
   }
 
-  /**
-   * Return alphabetized the one-word tags with their frequencies
-   */
   public getOneWordTags(): WordAndFreq[] {
-    return this.alphabetizeResults(this.convertMapToWordAndFreqArray(this.oneWordFreqMap));
+    return this.isReady() ? this.alphabetize(this.oneWordFreqMap) : [];
   }
 
-  /**
-   * Return alphabetized the two-word tags with their freqeuencies
-   */
   public getTwoWordTags(): WordAndFreq[] {
-    return this.alphabetizeResults(this.convertMapToWordAndFreqArray(this.twoWordFreqMap));
+    return this.isReady() ? this.alphabetize(this.twoWordFreqMap) : [];
   }
 
-  /**
-   * Trim a given map to only have elements with `minCutoff` instances
-   * @param givenMap
-   * @param minCutoff
-   */
-  private trimMap(givenMap: Map<string, number>, minCutoff: number): void {
-    givenMap.forEach((val: number, key: string) => {
-      if (val < minCutoff) {
-        givenMap.delete(key);
-      }
-    });
-  }
-
-  /**
-   * Alphabetize any WordAndFreq[]
-   * @param wordAndFreq
-   */
-  private alphabetizeResults(wordAndFreq: WordAndFreq[]): WordAndFreq[] {
-    wordAndFreq.sort((x: any, y: any) => {
-      const first = x.word;
-      const second = y.word;
-
-      if (first < second) {
-        return -1;
-      } else {
-        return 1;
-      }
-    });
-
-    return wordAndFreq;
-  }
-
-  /**
-   * Decide how many files contain current query
-   * used by tag-match.pipe and tags.component
-   * @param query
-   */
   public findMatches(query: string): number {
-    return this.onlyFileNames.filter((element) => {
-      return element.toLowerCase().includes(query.toLowerCase());
-    }).length;
+    return this.isReady() ? this.countMatches(this.onlyFileNames, query) : 0;
   }
 
-  /**
-   * Attempt to add tag to the list
-   * @param tag
-   */
+  private countMatches(names: string[], query: string): number {
+    const lowerCase = query.toLowerCase();
+    return names.reduce((total, name) => total + Number(name.includes(lowerCase)), 0);
+  }
+
+  private mapForTag(tag: string): Map<string, number> {
+    return tag.includes(' ') ? this.twoWordFreqMap : this.oneWordFreqMap;
+  }
+
   public canWeAdd(tag: string): boolean {
-    if (tag.includes(' ')) {
-      if (this.twoWordFreqMap.has(tag)) {
-        return false;
-      } else {
-        this.twoWordFreqMap.set(tag, this.findMatches(tag));
-        return true;
-      }
-    } else {
-      if (this.oneWordFreqMap.has(tag)) {
-        return false;
-      } else {
-        this.oneWordFreqMap.set(tag, this.findMatches(tag));
-        return true;
-      }
-    }
+    const tags = this.mapForTag(tag);
+    if (!this.isReady() || tags.has(tag)) { return false; }
+    tags.set(tag, this.findMatches(tag));
+    return true;
   }
 
-  /**
-   * Add to the map all tags present in the `addTags` array
-   * from the `autoTagsSaveService`
-   */
-  private loadAddTags(): void {
-    const allAddTags = this.autoTagsSaveService.getAddTags();
-
-    allAddTags.forEach((tag) => {
-      if (tag.includes(' ')) {
-        this.twoWordFreqMap.set(tag, this.findMatches(tag));
-      } else {
-        this.oneWordFreqMap.set(tag, this.findMatches(tag));
-      }
-    });
-
-  }
-
-  /**
-   * Remove from map any tags present in the `removeTags` array
-   * from the `autoTagsSaveService`
-   */
-  private loadRemoveTags(): void {
-    const allRemoveTags = this.autoTagsSaveService.getRemoveTags();
-
-    allRemoveTags.forEach((tag) => {
-      if (tag.includes(' ')) {
-        this.twoWordFreqMap.delete(tag);
-      } else {
-        this.oneWordFreqMap.delete(tag);
-      }
-    });
-
-  }
-
-
-  /**
-   * Remove a tag from the map
-   * @param tag
-   */
   public removeTag(tag: string): void {
-    if (tag.includes(' ')) {
-      this.twoWordFreqMap.delete(tag);
-    } else {
-      this.oneWordFreqMap.delete(tag);
-    }
+    if (this.isReady()) { this.mapForTag(tag).delete(tag); }
   }
-
-  // ===============================================================================================
-  //                                        web worker section
-  // -----------------------------------------------------------------------------------------------
-
-  /**
-   * Outsource the CPU-intensive work to a web worker to prevent locking up the UI
-   * With 10,000 videos takes about 4 seconds
-   *
-   * return `potentialTwoWordMap` -- requires further cleaning
-   *
-   * @param onlyFileNames
-   * @param oneWordFreqMap
-   */
-  private getPotentialTwoWordMap(
-    onlyFileNames: string[],
-    oneWordFreqMap: Map<string, number>
-  ): Promise<Map<string, number>> {
-
-    return new Promise((resolve, reject) => {
-      // it is implied that `Worker` is supported
-      const worker = new Worker(new URL('./tags.worker', import.meta.url), { type: 'module' });
-
-      worker.onmessage = (message) => {
-        resolve(message.data);
-      };
-
-      worker.postMessage({
-        task: 1,
-        onlyFileNames: onlyFileNames,
-        oneWordFreqMap: oneWordFreqMap,
-      });
-
-    });
-
-  }
-
-  /**
-   * Outsource the CPU-intensive work to a web worker to prevent locking up the UI
-   * With 10,000 videos takes about 4 seconds
-   * performs `cleanTwoWordMap`
-   * @param potentialTwoWordMap
-   */
-  private getTwoWordFreqMap(potentialTwoWordMap: Map<string, number>): Promise<Map<string, number>> {
-
-    return new Promise((resolve, reject) => {
-      // it is implied that `Worker` is supported
-      const worker = new Worker(new URL('./tags.worker', import.meta.url), { type: 'module' });
-
-      worker.onmessage = (message) => {
-        resolve(message.data);
-      };
-
-      worker.postMessage({
-        task: 2,
-        potentialTwoWordMap: potentialTwoWordMap,
-        onlyFileNames: this.onlyFileNames,
-      });
-    });
-
-  }
-
 }

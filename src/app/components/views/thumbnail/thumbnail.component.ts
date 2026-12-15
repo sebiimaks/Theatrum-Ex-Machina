@@ -1,6 +1,7 @@
-import type { OnInit, ElementRef, OnDestroy } from '@angular/core';
-import { Component, Input, computed, input, output, viewChild } from '@angular/core';
+import type { OnDestroy } from '@angular/core';
+import { Component, Input, computed, input, output, signal } from '@angular/core';
 
+import { calculateFilmstripHoverPosition } from '../../../../../node/thumbnail-count';
 import { FilePathService } from '../file-path.service';
 
 import { metaAppear, textAppear } from '../../../common/animations';
@@ -22,9 +23,7 @@ import type { VideoClickEmit, RightClickEmit } from '../../../../../interfaces/s
   ],
   animations: [textAppear, metaAppear]
 })
-export class ThumbnailComponent implements OnInit, OnDestroy {
-
-  readonly filmstripHolder = viewChild<ElementRef>('filmstripHolder');
+export class ThumbnailComponent implements OnDestroy {
 
   readonly refreshPlaylist = output<void>();
   readonly rightClick = output<RightClickEmit>();
@@ -33,7 +32,19 @@ export class ThumbnailComponent implements OnInit, OnDestroy {
 
   readonly heartPressed = output<void>();
 
-  @Input() video: ImageElement;
+  // A reused card must update its computed preview URLs as well as its frame.
+  private readonly currentVideo = signal<ImageElement>(undefined);
+
+  @Input()
+  set video(item: ImageElement) {
+    this.stopCycling();
+    this.previewFrame = undefined;
+    this.currentVideo.set(item);
+  }
+
+  get video(): ImageElement {
+    return this.currentVideo();
+  }
 
   readonly compactView = input<boolean>();
   readonly connected = input<boolean>();
@@ -51,7 +62,6 @@ export class ThumbnailComponent implements OnInit, OnDestroy {
   readonly showMeta = input<boolean>();
   readonly thumbAutoAdvance = input<boolean>();
 
-  containerWidth = 100; // arbitrary rather than undefined
   readonly firstFilePath = computed(() => this.filePathService.createFilePath(
     this.folderPath(), this.hubName(), 'thumbnails', this.video.hash, false, this.video.uuid,
   ));
@@ -63,71 +73,82 @@ export class ThumbnailComponent implements OnInit, OnDestroy {
   readonly fullFilePath = computed(() => this.filePathService.createFilePath(
     this.folderPath(), this.hubName(), 'filmstrips', this.video.hash,
   ));
-  hover = false;
-  indexToShow = 1;
-  percentOffset = 0;
-  scrollInterval: any = null;
+  private previewFrame?: number;
+  private scrollInterval?: ReturnType<typeof setInterval>;
 
   constructor(
     public filePathService: FilePathService,
     public imageElementService: ImageElementService,
   ) { }
 
-  ngOnInit() {
-    if (this.video.defaultScreen) {
-      this.hover = true;
-      this.percentOffset = this.defaultScreenOffset(this.video);
-    }
+  private get frameCount(): number {
+    const { screens, metadataImportFailed } = this.video;
+    return !metadataImportFailed && Number.isSafeInteger(screens) && screens > 0 ? screens : 0;
   }
 
-  defaultScreenOffset(video: ImageElement): number {
-    return 100 * video.defaultScreen / video.screens;
+  // An absent frame means the standalone cover. Read the saved default live
+  // because the Inspector can change it without replacing the catalogue row.
+  private get displayedFrame(): number | undefined {
+    const frame = this.previewFrame ?? this.video.defaultScreen;
+    return Number.isInteger(frame) && frame >= 0 && frame < this.frameCount ? frame : undefined;
   }
 
-  mouseEntered() {
-    if (this.video.screens <= 0) {
+  get hover(): boolean {
+    return this.displayedFrame !== undefined;
+  }
+
+  get percentOffset(): number {
+    const frame = this.displayedFrame;
+    return frame ? 100 * frame / this.frameCount : 0;
+  }
+
+  mouseEntered(): void {
+    this.stopCycling();
+    if (!this.frameCount || (!this.thumbAutoAdvance() && !this.hoverScrub())) {
       return;
     }
-    this.containerWidth = this.filmstripHolder().nativeElement.getBoundingClientRect().width;
-
-    if (this.thumbAutoAdvance()) {
-      this.hover = true;
-
+    this.previewFrame = this.displayedFrame ?? 0;
+    if (this.thumbAutoAdvance() && this.frameCount > 1) {
       this.scrollInterval = setInterval(() => {
-        this.percentOffset = this.indexToShow * (100 / this.video.screens);
-        this.indexToShow++;
+        if (!this.thumbAutoAdvance() || this.frameCount <= 1) {
+          this.stopCycling();
+          return;
+        }
+        this.previewFrame = ((this.displayedFrame ?? 0) + 1) % this.frameCount;
       }, 750);
-
-    } else if (this.hoverScrub()) {
-      this.hover = true;
     }
   }
 
-  mouseLeft() {
-    if (this.thumbAutoAdvance()) {
-      clearInterval(this.scrollInterval);
-    }
-
+  mouseLeft(): void {
+    this.stopCycling();
     if (this.returnToFirstScreenshot()) {
-      if (this.video.defaultScreen !== undefined) {
-        this.percentOffset = this.defaultScreenOffset(this.video);
-      } else {
-        this.hover = false;
-        this.percentOffset = 0;
-      }
+      this.previewFrame = undefined;
     }
   }
 
-  mouseIsMoving($event: any) {
-    if (this.hoverScrub() && this.video.screens > 0) {
-      const cursorX = $event.layerX;
-      this.indexToShow = Math.floor(cursorX * (this.video.screens / this.containerWidth));
-      this.percentOffset = this.indexToShow * (100 / this.video.screens);
+  mouseIsMoving(event: MouseEvent): void {
+    if (this.hoverScrub() && this.frameCount) {
+      const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      this.previewFrame = calculateFilmstripHoverPosition(
+        this.frameCount, bounds.width, bounds.width, event.clientX - bounds.left,
+      ).frameIndex;
     }
   }
 
-  ngOnDestroy() {
-    clearInterval(this.scrollInterval);
+  clickVideo(mouseEvent: PointerEvent, doubleClick = false): void {
+    const thumbIndex = this.frameCount ? this.displayedFrame ?? 0 : undefined;
+    this.videoClick.emit({ mouseEvent, thumbIndex, doubleClick });
+  }
+
+  private stopCycling(): void {
+    if (this.scrollInterval !== undefined) {
+      clearInterval(this.scrollInterval);
+      this.scrollInterval = undefined;
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.stopCycling();
   }
 
   openDetailsView(leftClick: PointerEvent): void {
