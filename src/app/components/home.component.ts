@@ -1503,7 +1503,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       // just in case the message comes back after user has switched to view another hub
       const currentElement = this.imageElementService.imageElements[element.index];
       if (currentElement && element.fileName === currentElement.fileName) {
-        currentElement.deleted = true;
+        this.setEntryDeleted(currentElement, true);
         this.importIndex.invalidate();
         this.reconcileVideoSelection();
         this.deletePipeTrigger = !this.deletePipeTrigger;
@@ -1550,17 +1550,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         if (!probeStillFailed) {
           delete element.metadataImportFailed;
-          if (existingFailure.tags?.includes(IMPORT_ERROR_TAG) && this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
-            this.manualTagsService.removeTag(IMPORT_ERROR_TAG);
-          }
         }
 
         element.index = existingFailureIndex;
         catalogue[existingFailureIndex] = element;
-        this.importIndex.update(existingFailureIndex);
-        this.replaceSelectedVideo(existingFailure, element);
-        this.imageElementService.finalArrayNeedsSaving = true;
-        this.debounceImport();
+        this.finishImportedEntry(element, existingFailure);
         return;
       }
 
@@ -1582,30 +1576,45 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!element.tags.includes(IMPORT_ERROR_TAG)) {
           element.tags.push(IMPORT_ERROR_TAG);
         }
-        if (!deletedOrigin?.tags?.includes(IMPORT_ERROR_TAG)) {
-          this.manualTagsService.addTag(IMPORT_ERROR_TAG);
-        }
       } else if (element.tags?.includes(IMPORT_ERROR_TAG)) {
         delete element.metadataImportFailed;
         element.tags = element.tags.filter((tag: string) => tag !== IMPORT_ERROR_TAG);
-        if (this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
-          this.manualTagsService.removeTag(IMPORT_ERROR_TAG);
-        }
       }
 
       if (deletedOrigin && replaceRecoveredFolderEntry(catalogue, element, deletedOrigin, originIndex) !== undefined) {
-        this.importIndex.update(originIndex);
-        this.replaceSelectedVideo(deletedOrigin, element);
+        this.finishImportedEntry(element, deletedOrigin);
       } else {
         element.index = catalogue.length;
         catalogue.push(element);
-        this.importIndex.update(element.index);
+        this.finishImportedEntry(element);
       }
-      this.imageElementService.finalArrayNeedsSaving = true;
-      this.debounceImport();
     });
 
     this.justStarted();
+  }
+
+  private finishImportedEntry(entry: ImageElement, previous?: ImageElement): void {
+    this.importIndex.update(entry.index);
+    if (!previous || previous.deleted) {
+      // Deleted entries, unlike temporarily missing ones, no longer count.
+      entry.tags?.forEach(tag => this.manualTagsService.addTag(tag));
+    } else {
+      // A live replacement inherits the same manual tags. Only the probe
+      // result can add or remove the import error marker.
+      const hadError = previous.tags?.includes(IMPORT_ERROR_TAG) === true;
+      const hasError = entry.tags?.includes(IMPORT_ERROR_TAG) === true;
+      if (hadError && !hasError) { this.manualTagsService.removeTag(IMPORT_ERROR_TAG); }
+      if (!hadError && hasError) { this.manualTagsService.addTag(IMPORT_ERROR_TAG); }
+    }
+    if (previous) { this.replaceSelectedVideo(previous, entry); }
+    this.imageElementService.finalArrayNeedsSaving = true;
+
+    // The editor's filtered rows hold object references until its input changes.
+    if (previous && this.catalogueEditorOpen) {
+      this.resetFinalArrayRef();
+    } else {
+      this.debounceImport();
+    }
   }
 
   private finishFolderScan(sourceIndex: number, expectedScope?: string): void {
@@ -1673,15 +1682,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         tag !== IMPORT_ERROR_TAG
       ));
       delete incomingElement.metadataImportFailed;
-      if (target.tags?.includes(IMPORT_ERROR_TAG) && this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
-        this.manualTagsService.removeTag(IMPORT_ERROR_TAG);
-      }
       incomingElement.index = targetIndex;
       this.imageElementService.imageElements[targetIndex] = incomingElement;
-      this.importIndex.update(targetIndex);
-      this.replaceSelectedVideo(target, incomingElement);
-      this.imageElementService.finalArrayNeedsSaving = true;
-      this.debounceImport();
+      this.finishImportedEntry(incomingElement, target);
       return true;
     }
 
@@ -1833,6 +1836,18 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cd.detectChanges();
   }
 
+  /** Match the editor's live tag counts without rescanning the catalogue. */
+  private setEntryDeleted(entry: ImageElement, deleted: boolean): void {
+    if (Boolean(entry.deleted) === deleted) { return; }
+    if (deleted) {
+      entry.deleted = true;
+      entry.tags?.forEach(tag => this.manualTagsService.removeTag(tag));
+    } else {
+      delete entry.deleted;
+      entry.tags?.forEach(tag => this.manualTagsService.addTag(tag));
+    }
+  }
+
   /**
    * Delete from finalArray all the video files with particular source index
    * @param sourceIndex
@@ -1845,11 +1860,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!result.changed) {
           return;
         }
-        if (result.survivingLocationCount === 0) {
-          element.deleted = true;
-        } else {
-          delete element.deleted;
-        }
+        this.setEntryDeleted(element, result.survivingLocationCount === 0);
         this.imageElementService.finalArrayNeedsSaving = true;
       } catch (error) {
         console.warn('Unable to detach an invalid media location safely.');

@@ -520,6 +520,90 @@ test('editor path edits, deletion and restoration change which rows can receive 
   assert.equal(images.imageElements.length, 3);
 });
 
+test('the editor receives replacement rows before the next edit, while appends stay batched', t => {
+  const { editor, emit, entry, home, images } = renderer();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  delete home.debounceImport;
+  home.catalogueEditorOpen = true;
+  for (let i = 1; i < 20; i++) {
+    images.imageElements.push({ ...entry('extra-' + i), index: i });
+  }
+  editor.refreshFilteredEntries();
+  editor.entriesChanged.subscribe(() => home.handleCatalogueEntriesChanged());
+  // Model the editor's [images] input, which only changes on a new array reference.
+  home.cd.detectChanges = () => {
+    if (editor.images !== images.imageElements) {
+      editor.images = images.imageElements;
+      editor.refreshFilteredEntries();
+    }
+  };
+
+  const initial = images.imageElements;
+  emit('new-video-meta', { ...entry('extra'), metadataImportFailed: true }, '/media', 2);
+  assert.equal(images.imageElements, initial);
+  emit('single-file-deleted', 0, 'first.mp4');
+  emit('new-video-meta', { ...entry('moved'), hash: 'first' }, '/media', 3);
+  editor.updateNotes(editor.filteredEntries[0], 'after move');
+  assert.equal(images.imageElements[0].notes, 'after move');
+  assert.equal(home.newVideoImportTimeout, null);
+
+  emit('new-video-meta', { ...entry('moved'), hash: 'changed' }, '/media', 4);
+  editor.updateNotes(editor.filteredEntries[0], 'after replacement');
+  assert.equal(home.getFinalObjectForSaving().images[0].notes, 'after replacement');
+
+  editor.deleteEntry(editor.filteredEntries[20]);
+  emit('new-video-meta', entry('extra'), '/media', 5);
+  assert.equal(editor.filteredEntries[20], images.imageElements[20], 'exact-path retry is editable immediately');
+
+  home.catalogueEditorOpen = false;
+  const previous = images.imageElements;
+  emit('new-video-meta', { ...entry('moved'), hash: 'again' }, '/media', 6);
+  assert.equal(images.imageElements, previous);
+  t.mock.timers.tick(3000);
+  assert.notEqual(images.imageElements, previous);
+});
+
+test('recovering a deleted failure counts only live tags and leaves unrelated failures intact', () => {
+  const { editor, emit, entry, home, images, manualTags } = renderer();
+  editor.entriesChanged.subscribe(() => home.handleCatalogueEntriesChanged());
+  const failed = (name: string) => ({
+    ...entry(name), metadataImportFailed: true, tags: [IMPORT_ERROR_TAG],
+  });
+  emit('new-video-meta', failed('unrelated'), '/media', 2);
+  emit('new-video-meta', failed('old'), '/media', 3);
+  editor.updateTagDraft(images.imageElements[2], IMPORT_ERROR_TAG + ', camera');
+
+  editor.deleteEntry(images.imageElements[2]);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', failed('moved'), '/media', 4);
+  assert.equal(images.imageElements.length, 3);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 2);
+  assert.equal(manualTags.tagsFrequencyMap.get('camera'), 1);
+
+  editor.deleteEntry(images.imageElements[2]);
+  emit('new-video-meta', entry('moved'), '/media', 5);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  assert.equal(manualTags.tagsFrequencyMap.get('camera'), 1);
+});
+
+test('trash and source removal exclude deleted rows from tag counts until recovery', () => {
+  const { emit, entry, home, images, manualTags, sources } = renderer();
+  sources.selectedSourceFolder[1] = { path: '/second', watch: false };
+  const failed = { ...entry('failed'), metadataImportFailed: true, tags: [IMPORT_ERROR_TAG] };
+  emit('new-video-meta', { ...failed, inputSource: 1 }, '/second', 2);
+  emit('new-video-meta', { ...failed }, '/media', 3);
+  const trashed = images.imageElements[2];
+  emit('file-deleted', trashed);
+  emit('file-deleted', trashed);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', { ...failed }, '/media', 4);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 2);
+  home.deleteInputSourceFiles(1);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+  emit('new-video-meta', { ...entry('other'), hash: failed.hash }, '/media', 5);
+  assert.equal(manualTags.tagsFrequencyMap.get(IMPORT_ERROR_TAG), 1);
+});
+
 test('successful metadata retries remove just the recovered videos from the import error count', () => {
   const { emit, entry, images, manualTags } = renderer();
   for (const [i, name] of ['one', 'two'].entries()) {
