@@ -437,9 +437,9 @@ export function replaceRecoveredFolderEntry(
   catalogue: ImageElement[],
   incoming: ImageElement,
   origin: ImageElement,
+  originIndex = catalogue.indexOf(origin),
 ): number | undefined {
-  const originIndex = catalogue.indexOf(origin);
-  if (originIndex === -1) {
+  if (originIndex < 0 || catalogue[originIndex] !== origin) {
     return undefined;
   }
 

@@ -487,6 +487,8 @@ let pendingMetadataPaths: Set<string> = new Set();
 const activeMetadataFiles = new Map<TempMetadataQueueObject, number>();
 
 const watcherMap: Map<number, FSWatcher> = new Map();
+// A watcher closed before 'ready' may emit neither 'ready' nor 'error'.
+const initialWatcherPauses = new WeakMap<FSWatcher, () => void>();
 const folderScanCoordinator = new FolderScanCoordinator();
 const activeCrawlerScans = new Map<number, FolderScanSession>();
 const activeCrawlerScopes = new Map<number, string>();
@@ -1824,10 +1826,32 @@ export function startFileSystemWatching(
     return;
   }
 
+  startPersistentWatcher(authorizedInputDir, inputSource, generateAutomaticPreviews);
+}
+
+/** Called synchronously from the completed async root check, before any other event can run. */
+export function startConfirmedSourceWatcher(inputDir: string, inputSource: number, confirmedRoot: string): void {
+  const source = GLOBALS.selectedSourceFolders[inputSource];
+  if (!Number.isSafeInteger(inputSource) || inputSource < 0 || !source?.watch
+    || GLOBALS.catalogueAccessMode !== 'read-write'
+    || !configuredSourceRootsEqual(source.path, inputDir)
+    || !GLOBALS.authorizedSourceFolderPaths.has(inputDir)
+    || !GLOBALS.authorizedSourceWatchPaths.has(inputDir)
+    || !configuredSourceRootsEqual(GLOBALS.authorizedSourceFolderRealPaths.get(inputDir), confirmedRoot)) {
+    throw new Error('The source folder has no current watching grant.');
+  }
+  startPersistentWatcher(inputDir, inputSource, true);
+}
+
+function startPersistentWatcher(
+  authorizedInputDir: string,
+  inputSource: number,
+  generateAutomaticPreviews: boolean,
+): void {
   const t0 = performance.now();
 
   const ignoredSubdirectories = compileIgnoredSubdirectories(
-    sourceFolder.ignoredSubdirectories,
+    GLOBALS.selectedSourceFolders[inputSource].ignoredSubdirectories,
   );
   const scanSession = folderScanCoordinator.begin(
     inputSource,
@@ -1897,13 +1921,18 @@ export function startFileSystemWatching(
   watcherMap.set(inputSource, watcher);
 
   const releaseScanQueues = pauseQueuesForInitialScan();
+  initialWatcherPauses.set(watcher, releaseScanQueues);
+  const initialRoot = GLOBALS.authorizedSourceFolderRealPaths.get(authorizedInputDir);
   const discoveredRelativeFolders = new Set<string>();
   let initialScanReady = false;
   let initialScanFailed = false;
   let authorizationFailureReported = false;
   const sourceStillAuthorized = (): boolean => {
     const currentSourceFolder = GLOBALS.selectedSourceFolders[inputSource];
-    if (!currentSourceFolder || !configuredSourceRootsEqual(currentSourceFolder.path, authorizedInputDir)) {
+    if (!currentSourceFolder?.watch || GLOBALS.catalogueAccessMode !== 'read-write'
+      || !GLOBALS.authorizedSourceWatchPaths.has(authorizedInputDir)
+      || !configuredSourceRootsEqual(initialRoot, GLOBALS.authorizedSourceFolderRealPaths.get(authorizedInputDir))
+      || !configuredSourceRootsEqual(currentSourceFolder.path, authorizedInputDir)) {
       return false;
     }
     try {
@@ -2096,6 +2125,7 @@ export function startFileSystemWatching(
       if (failClosedForUnauthorizedSource()) {
         return;
       }
+      initialWatcherPauses.delete(watcher);
       initialScanReady = true;
       console.log('Finished scanning', inputSource);
       const scanSnapshot = folderScanCoordinator.complete(scanSession);
@@ -2117,19 +2147,16 @@ export function startFileSystemWatching(
       }
       finishInitialFolderScan(releaseScanQueues);
 
-      if (!persistent) {
-        // Some watcher backends keep a non-persistent watcher running.
-        watcher.close().catch(() => console.warn('Unable to close folder watcher.'));
-      }
-
       logPerformance('Chokidar took ', t0);
     })
     .on('error', (error: Error) => {
+      if (watcherMap.get(inputSource) !== watcher) { return; }
       if (!initialScanReady) {
         if (initialScanFailed) {
           return;
         }
         initialScanFailed = true;
+        initialWatcherPauses.delete(watcher);
         reportFolderScanFailure(scanSession, error);
         finishInitialFolderScan(releaseScanQueues);
         if (watcherMap.get(inputSource) === watcher) {
@@ -2420,6 +2447,8 @@ export function closeWatcher(inputSource: number): void {
   const watcher = watcherMap.get(inputSource);
   watcherMap.delete(inputSource);
   if (watcher) {
+    initialWatcherPauses.get(watcher)?.();
+    initialWatcherPauses.delete(watcher);
     watcher.close()
       .catch(() => console.warn('Unable to close folder watcher.'));
   }

@@ -21,8 +21,10 @@ import {
   recoverVhaFileFromBackup,
   writeVhaJsonExclusively,
 } from './node/vha-file-persistence';
+import { configuredSourceRootsEqual } from './interfaces/source-folder-path';
+import { resolveReconnectSourceRoot } from './node/source-folder-relink';
 import { CatalogueOpenQueue } from './node/catalogue-open-queue';
-import { SourceFolderConnections, type SourceConnectionSession, type SourceConnectionSource } from './node/source-folder-connections';
+import { SourceFolderConnections, sourceProbeTimeoutMs, type SourceConnectionSession, type SourceConnectionSource } from './node/source-folder-connections';
 import { prepareAuthorizedCatalogueWrite } from './node/catalogue-write-authority';
 import {
   buildCatalogueMediaLocationAuthority,
@@ -43,7 +45,8 @@ import {
   closeWatcher,
   isThumbnailRegenerationActive,
   hasSourceWatcher,
-  startFileSystemWatching,
+  resetWatchers,
+  startConfirmedSourceWatcher,
   resetAllQueues,
   setThumbnailRegenerationBlocked,
 } from './node/main-extract-async';
@@ -59,7 +62,6 @@ import {
 import {
   normalizeAbsolutePath,
   requireAuthorizedSourceRoot,
-  resolveAuthorizedSourceDirectory,
   resolveExistingMediaPath,
   resolveExistingSourceSubfolder,
   reviewPersistedSourceAccessRequests,
@@ -176,6 +178,7 @@ function beginCatalogueOpenOperation(): number | undefined {
   ) {
     return undefined;
   }
+  sourceFolderConnections.reset();
   catalogueOpenOperationActive = true;
   GLOBALS.catalogueTransitionActive = true;
   // Advancing this public main-owned epoch invalidates pending renderer-originated
@@ -205,6 +208,8 @@ function finishCatalogueOpenOperation(generation: number): void {
   GLOBALS.catalogueTransitionActive = false;
   activeCatalogueOpenGeneration = undefined;
   dispatchNextCatalogueOpenRequest();
+  // Reuse the bounded availability checks for startup, including deferred roots.
+  if (GLOBALS.currentlyOpenVhaFile) { void sourceFolderConnections.refresh(); }
 }
 
 function invalidateActiveCatalogueOpenOperation(): void {
@@ -229,34 +234,40 @@ function pathForNativeDialog(value: string): string {
   }).join('');
 }
 
+// An old hub's native sheet can still be open after its session was cancelled.
+// Serialize the actual sheets across both foreground and reconnect reviews.
+let sourceDialogDone = Promise.resolve();
+
+function showSourceDialog(assertCurrent: () => void, options: Electron.MessageBoxOptions) {
+  const result = sourceDialogDone.then(() => {
+    assertCurrent();
+    return dialog.showMessageBox(win, options);
+  });
+  sourceDialogDone = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 async function authorizePersistedSourceAccess(
   finalObject: Pick<FinalObject, 'inputDirs'>,
-  cataloguePath: string,
-  operationGeneration: number | (() => void),
+  catalogueAuthorityPath: string,
+  isCurrent: () => boolean,
+  probedPaths?: ReadonlyMap<string, string>,
 ): Promise<SourceAccessAuthorization> {
-  const assertCurrent = typeof operationGeneration === 'function'
-    ? operationGeneration
-    : () => assertCurrentCatalogueOpenOperation(operationGeneration);
+  const assertCurrent = () => {
+    if (!isCurrent()) { throw new CatalogueOpenSupersededError(); }
+  };
   assertCurrent();
-  const catalogueAuthorityPath = fs.realpathSync.native(cataloguePath);
   const review = reviewPersistedSourceAccessRequests(finalObject.inputDirs);
   const unknownPaths: string[] = [];
-  const reviewedRealPaths = new Map<string, string>();
+  const reviewedRealPaths = probedPaths
+    ?? await sourceFolderConnections.probePaths(review.requestedPaths, isCurrent);
+  assertCurrent();
   const authorizedPaths = new Set<string>();
   const authorizedRealPaths = new Map<string, string>();
 
   review.requestedPaths.forEach((sourcePath: string) => {
-    assertCurrent();
-    let canonicalSourcePath: string;
-    try {
-      resolveAuthorizedSourceDirectory(sourcePath);
-      canonicalSourcePath = fs.realpathSync.native(sourcePath);
-      reviewedRealPaths.set(sourcePath, canonicalSourcePath);
-    } catch {
-      // Disconnected and unsafe roots remain visible but receive no capability.
-      return;
-    }
-
+    const canonicalSourcePath = reviewedRealPaths.get(sourcePath);
+    if (!canonicalSourcePath) { return; }
     const decision = sourceAccessDecision(
       GLOBALS.settingsPath,
       catalogueAuthorityPath,
@@ -288,7 +299,7 @@ async function authorizePersistedSourceAccess(
     assertCurrent();
     const batch = unknownPaths.slice(start, start + batchSize);
     const batchNumber = Math.floor(start / batchSize) + 1;
-    const choice = await dialog.showMessageBox(win, {
+    const choice = await showSourceDialog(assertCurrent, {
       buttons: ['Allow These Folders', 'Open Without These Folders'],
       cancelId: 1,
       defaultId: 1,
@@ -313,20 +324,16 @@ async function authorizePersistedSourceAccess(
     // An affirmative choice grants only the paths displayed in this dialog.
     // A denial can safely cover all remaining paths because it confers no capability.
     const pathsToRecord = allow ? batch : unknownPaths.slice(start);
+    // Use the full reconnect deadline after approval. A slow but readable
+    // source must not repeatedly prompt because it missed the startup budget.
+    const confirmedPaths = allow
+      ? await sourceFolderConnections.probePaths(pathsToRecord, isCurrent, sourceProbeTimeoutMs)
+      : reviewedRealPaths;
+    assertCurrent();
     pathsToRecord.forEach((sourcePath: string) => {
-      assertCurrent();
-      const reviewedRealPath = reviewedRealPaths.get(sourcePath);
-      let canonicalSourcePath: string;
-      try {
-        resolveAuthorizedSourceDirectory(sourcePath);
-        canonicalSourcePath = fs.realpathSync.native(sourcePath);
-      } catch {
-        return;
-      }
-      const sameIdentity = process.platform === 'win32'
-        ? canonicalSourcePath.toLocaleLowerCase('en-US') === reviewedRealPath?.toLocaleLowerCase('en-US')
-        : canonicalSourcePath === reviewedRealPath;
-      if (!sameIdentity) {
+      const canonicalSourcePath = confirmedPaths.get(sourcePath);
+      if (!canonicalSourcePath) { return; }
+      if (!configuredSourceRootsEqual(canonicalSourcePath, reviewedRealPaths.get(sourcePath))) {
         console.warn('Source-folder identity changed while access confirmation was open.');
         return;
       }
@@ -355,12 +362,13 @@ async function authorizePersistedSourceAccess(
 
 async function authorizePersistedSourceWatches(
   finalObject: FinalObject,
-  cataloguePath: string,
+  catalogueAuthorityPath: string,
   sourceAccess: SourceAccessAuthorization,
   operationGeneration: number,
 ): Promise<Set<string>> {
-  assertCurrentCatalogueOpenOperation(operationGeneration);
-  const catalogueAuthorityPath = fs.realpathSync.native(cataloguePath);
+  const isCurrent = () => isCurrentCatalogueOpenOperation(operationGeneration);
+  const assertCurrent = () => assertCurrentCatalogueOpenOperation(operationGeneration);
+  assertCurrent();
   const authorizedWatchPaths = new Set<string>();
   const unknownWatchPaths: string[] = [];
 
@@ -400,7 +408,7 @@ async function authorizePersistedSourceWatches(
     assertCurrentCatalogueOpenOperation(operationGeneration);
     const batch = unknownWatchPaths.slice(start, start + batchSize);
     const batchNumber = Math.floor(start / batchSize) + 1;
-    const choice = await dialog.showMessageBox(win, {
+    const choice = await showSourceDialog(assertCurrent, {
       buttons: ['Allow Watching These Folders', 'Open Without Watching'],
       cancelId: 1,
       defaultId: 1,
@@ -419,23 +427,13 @@ async function authorizePersistedSourceWatches(
     assertCurrentCatalogueOpenOperation(operationGeneration);
     const allow = choice.response === 0;
     const pathsToRecord = allow ? batch : unknownWatchPaths.slice(start);
+    const confirmedPaths = allow
+      ? await sourceFolderConnections.probePaths(pathsToRecord, isCurrent, sourceProbeTimeoutMs)
+      : sourceAccess.realPaths;
+    assertCurrent();
     pathsToRecord.forEach((sourcePath: string) => {
-      assertCurrentCatalogueOpenOperation(operationGeneration);
-      const expectedRealPath = sourceAccess.realPaths.get(sourcePath);
-      if (!expectedRealPath) {
-        return;
-      }
-      let currentRealPath: string;
-      try {
-        resolveAuthorizedSourceDirectory(sourcePath);
-        currentRealPath = fs.realpathSync.native(sourcePath);
-      } catch {
-        return;
-      }
-      const sameIdentity = process.platform === 'win32'
-        ? currentRealPath.toLocaleLowerCase('en-US') === expectedRealPath.toLocaleLowerCase('en-US')
-        : currentRealPath === expectedRealPath;
-      if (!sameIdentity) {
+      const currentRealPath = confirmedPaths.get(sourcePath);
+      if (!currentRealPath || !configuredSourceRootsEqual(currentRealPath, sourceAccess.realPaths.get(sourcePath))) {
         return;
       }
       rememberSourceWatchDecision(
@@ -497,78 +495,63 @@ const sourceFolderConnections = new SourceFolderConnections({
     };
   },
   isCurrent: sourceConnectionSessionIsCurrent,
-  probe: async (source) => {
+  probe: async (source, isCurrent) => {
     try {
-      // Check only the configured root, never crawl an unapproved directory.
-      const canonicalPath: string = await fs.promises.realpath(source.path);
-      if (canonicalPath === path.parse(canonicalPath).root) {
-        return undefined;
-      }
-      const stats = await fs.promises.stat(source.path);
-      if (!stats.isDirectory()) {
-        return undefined;
-      }
-      await fs.promises.access(source.path, fs.constants.R_OK);
-      return canonicalPath;
+      return await resolveReconnectSourceRoot(source.path, isCurrent);
     } catch {
-      // Offline or OS-denied sources remain unavailable and are checked again.
+      // Only probe the root. Offline or OS-denied sources can be retried later.
       return undefined;
     }
   },
-  authorize: async (session, source, canonicalPath) => {
+  authorize: async (session, source, canonicalPath, isCurrent) => {
     const sourcePath = path.normalize(source.path);
     if (
       GLOBALS.authorizedSourceFolderPaths.has(sourcePath)
-      && GLOBALS.authorizedSourceFolderRealPaths.get(sourcePath) === canonicalPath
+      && configuredSourceRootsEqual(GLOBALS.authorizedSourceFolderRealPaths.get(sourcePath), canonicalPath)
     ) {
       return true;
     }
-    const assertCurrent = (): void => {
-      if (!sourceConnectionSessionIsCurrent(session, source)) {
-        throw new CatalogueOpenSupersededError();
-      }
-    };
     const access = await authorizePersistedSourceAccess(
       { inputDirs: { [source.index]: { ...GLOBALS.selectedSourceFolders[source.index] } } },
       session.cataloguePath,
-      assertCurrent,
+      isCurrent,
+      new Map([[sourcePath, canonicalPath]]),
     );
-    assertCurrent();
-    if (!access.paths.has(sourcePath) || access.realPaths.get(sourcePath) !== canonicalPath) {
-      return false;
-    }
-    GLOBALS.authorizedSourceFolderPaths.add(sourcePath);
-    GLOBALS.authorizedSourceFolderRealPaths.set(sourcePath, canonicalPath);
-    return true;
+    // Only publish authority after the coordinator's final identity check.
+    return isCurrent() && access.paths.has(sourcePath)
+      && configuredSourceRootsEqual(access.realPaths.get(sourcePath), canonicalPath);
   },
   connectionChanged: (session, source, connected, canonicalPath) => {
     const sender = GLOBALS.angularApp?.sender;
     if (!sourceConnectionSessionIsCurrent(session, source) || !sender || sender.isDestroyed()) {
       return;
     }
-    if (!connected) {
+    if (!connected || !canonicalPath) {
       closeWatcher(source.index);
       sender.send('directory-now-disconnected', source.index, source.path);
       return;
     }
     const sourcePath = path.normalize(source.path);
+    const previousRoot = GLOBALS.authorizedSourceFolderRealPaths.get(sourcePath);
+    if (previousRoot && !configuredSourceRootsEqual(previousRoot, canonicalPath)) {
+      // A lexical root can be shared by several saved source entries.
+      for (const alias of session.sources) {
+        if (configuredSourceRootsEqual(alias.path, sourcePath) && sourceConnectionSessionIsCurrent(session, alias)) {
+          closeWatcher(alias.index);
+        }
+      }
+      GLOBALS.authorizedSourceWatchPaths.delete(sourcePath);
+    }
+    GLOBALS.authorizedSourceFolderPaths.add(sourcePath);
+    GLOBALS.authorizedSourceFolderRealPaths.set(sourcePath, canonicalPath);
+    // Watching always needs its own grant for this exact canonical root.
     const shouldWatch = GLOBALS.catalogueAccessMode === 'read-write'
       && GLOBALS.selectedSourceFolders[source.index]?.watch === true
-      && sourceWatchDecision(
-        GLOBALS.settingsPath,
-        fs.realpathSync.native(session.cataloguePath),
-        canonicalPath,
-      ) === true;
-    // A reconnect restores a separately saved watching grant, never creates one.
+      && sourceWatchDecision(GLOBALS.settingsPath, session.cataloguePath, canonicalPath) === true;
     if (shouldWatch) {
-      requireAuthorizedSourceRoot(
-        sourcePath,
-        Array.from(GLOBALS.authorizedSourceFolderPaths),
-        GLOBALS.authorizedSourceFolderRealPaths,
-      );
       GLOBALS.authorizedSourceWatchPaths.add(sourcePath);
       if (!hasSourceWatcher(source.index)) {
-        startFileSystemWatching(sourcePath, source.index, true);
+        startConfirmedSourceWatcher(sourcePath, source.index, canonicalPath);
       }
     }
     sender.send('directory-now-connected', source.index, source.path, shouldWatch);
@@ -1298,9 +1281,9 @@ async function openThisDamnFile(
       const duplicateResult = await duplicateLegacyCatalogue(pathToVhaFile);
       assertCurrentCatalogueOpenOperation(operationGeneration);
       publishedDuplicatePath = duplicateResult.destinationPath;
-      rememberCataloguePath(duplicateResult.destinationPath, 'Duplicated catalogue file');
+      const canonicalDuplicate = rememberCataloguePath(duplicateResult.destinationPath, 'Duplicated catalogue file');
       const openResult = await openCatalogueFile(
-        duplicateResult.destinationPath,
+        canonicalDuplicate,
         'read-write',
         operationGeneration,
         deliveryRevision,
@@ -1486,7 +1469,7 @@ async function openCatalogueFile(
     const sourceAccess = await authorizePersistedSourceAccess(
       finalObject,
       pathToVhaFile,
-      operationGeneration,
+      () => isCurrentCatalogueOpenOperation(operationGeneration),
     );
     assertCurrentCatalogueOpenOperation(operationGeneration);
     catalogueSettingsNormalized = sourceAccess.changed || catalogueSettingsNormalized;
@@ -1613,12 +1596,7 @@ async function openCatalogueFile(
       });
     }
     assertCurrentCatalogueOpenOperation(operationGeneration);
-    setUpDirectoryWatchers(
-      finalObject.inputDirs,
-      finalObject.images,
-      false,
-      accessMode === 'read-write',
-    );
+    resetWatchers(finalObject.images);
     return { loadedFromBackup, opened: true, primaryError };
   } catch (error) {
     if (error instanceof CatalogueOpenSupersededError) {
@@ -2044,10 +2022,10 @@ function writeVhaFileAndStartExtraction(
 
     try {
       assertCurrentCatalogueOpenOperation(operationGeneration);
-      rememberCataloguePath(pathToTheFile, 'New catalogue file');
+      const canonicalCatalogue = rememberCataloguePath(pathToTheFile, 'New catalogue file');
       rememberSourceAccessDecision(
         GLOBALS.settingsPath,
-        fs.realpathSync.native(pathToTheFile),
+        canonicalCatalogue,
         creation.sourceCanonicalPath,
         true,
       );
@@ -2060,7 +2038,7 @@ function writeVhaFileAndStartExtraction(
       resetAllQueues();
       GLOBALS.pendingInputDirectorySelections.delete(creation.sourceRoot);
       GLOBALS.pendingOutputDirectorySelections.delete(creation.outputDirectory);
-      GLOBALS.currentlyOpenVhaFile = pathToTheFile;
+      GLOBALS.currentlyOpenVhaFile = canonicalCatalogue;
       GLOBALS.hubName = finalObject.hubName;
       GLOBALS.selectedOutputFolder = creation.outputDirectory;
       GLOBALS.selectedSourceFolders = finalObject.inputDirs;

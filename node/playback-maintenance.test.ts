@@ -67,6 +67,7 @@ function renderer(options: { readOnly?: boolean; saving?: boolean; regenerating?
     blockActionDuringFolderThumbnailRegeneration: () => options.regenerating === true,
     showReadOnlyActionBlocked: () => { readOnlyBlocks++; },
     imageElementService: service(),
+    importIndex: { invalidate: () => undefined },
     playbackRevision: 4,
     showRecentlyPlayedOnly: true,
     sortType: 'lastPlayedDesc',

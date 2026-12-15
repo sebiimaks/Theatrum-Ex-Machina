@@ -65,7 +65,9 @@ Turning off either switch leaves existing history and cached images in place. Or
 
 ## Reconnect a video source
 
-Connect the external drive or network folder containing your videos. The app checks for returning source folders while the hub remains open; restarting is not required.
+Connect the external drive or network folder containing your videos. Leave the hub open and bring the app to the foreground to check for returning folders. It also checks periodically while the window is visible.
+
+In development builds, you can browse the saved catalogue while the app retries slow folders. A folder may briefly appear offline. You can switch hubs without waiting for the previous hub’s connection checks to finish.
 
 If this catalogue has not been granted access to a returning folder, an **Allow Catalogue Folder Access?** dialog appears. Review the listed paths and choose **Allow These Folders** to enable playback, scanning, and file operations. Choose **Open Without These Folders** to keep browsing the saved catalogue without accessing them.
 
