@@ -22,6 +22,7 @@
           height: imgHeight() + 'px'
       }"
     >
+      <app-gallery-preview [video]="video" />
       <!-- ========================== regular folder view ========================== -->
     @for (idx of [0, 1, 2, 3]; track idx) {
       @if (noError && !autoplay() && folderThumbPaths()[idx]) {
@@ -64,6 +65,7 @@
         (dblclick)="videoClick.emit({ mouseEvent: $event, doubleClick: true })"
         [ngStyle]="{ height: imgHeight() + 'px' }"
       >
+        <app-gallery-preview [video]="video" />
         <div class="up-icon">
           <app-icon [icon]="'icon-chevron-left'" />
         </div>
@@ -80,7 +82,7 @@
       {{ video.fileName }}
 
       <div class="file-size">
-        {{ video.fileSize | fileSizePipe }} [{{ video.fileSizeDisplay }} files]
+        {{ video.fileSize | fileSizePipe }} [{{ video.fileSizeDisplay }} {{ 'STATISTICS.files' | translate }}]
       </div>
 
     </span>
@@ -93,6 +95,7 @@
 
   <div class="video-box" [ngStyle]="{ height: imgHeight() + 'px' }">
 
+    <app-gallery-preview [video]="video" />
     @if (video.selected) { <app-icon class="selected" [icon]="'icon-show-more-info'" /> }
 
     @if (showMeta()) {
@@ -109,10 +112,10 @@
       (click)="videoClick.emit({ mouseEvent: $event })"
       (dblclick)="videoClick.emit({ mouseEvent: $event, doubleClick: true })"
       (contextmenu)="rightClick.emit({ mouseEvent: $event, item: video })"
-      title="import_error"
+      [title]="'SHORTCUTS.previewError' | translate"
     >
       <app-icon [icon]="'icon-video-x'" [size]="32" />
-      <span>import_error</span>
+      <span>{{ 'SHORTCUTS.previewError' | translate }}</span>
     </div>
   }
 

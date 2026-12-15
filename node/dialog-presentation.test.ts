@@ -22,7 +22,10 @@ test('renders confirmations with the progressive Option E hierarchy', () => {
   assert.match(template, /class="dialog-summary"/);
   assert.match(template, /class="dialog-supporting-text"/);
   assert.match(template, /<details class="dialog-disclosure">/);
-  assert.match(template, /data\.detailsLabel \|\| 'Show full impact'/);
+  assert.match(template, /data\.detailsLabel \|\| \('DIALOG\.impact' \| translate\)/);
+  assert.equal(service.match(/ariaDescribedBy: descriptionId/g)?.length, 3);
+  assert.match(template, /\[id\]="data.descriptionId"[\s\S]*data\.summary[\s\S]*data\.supportingText/);
+  assert.doesNotMatch(template, /id="app-dialog-description"/);
   assert.match(template, /class="dialog-fact"/);
   assert.ok(
     template.indexOf('close(false)') < template.indexOf('close(true)'),
@@ -70,18 +73,18 @@ test('uses structured data for every renderer confirmation family', () => {
   const structuredCalls = combined.match(/openConfirmationDialog\(\{/g) || [];
 
   assert.equal(structuredCalls.length, 9);
-  assert.match(catalogueEditor, /Imported records skipped/);
-  assert.match(catalogueEditor, /Matches outside displayed results/);
-  assert.match(catalogueEditor, /transition: \{[\s\S]*New value/);
-  assert.match(home, /Eligible videos/);
+  assert.match(catalogueEditor, /DIALOG\.importSkipped/);
+  assert.match(catalogueEditor, /DIALOG\.outsideScope/);
+  assert.match(catalogueEditor, /DIALOG\.newValue[\s\S]*transition: \{[\s\S]*toLabel: valueCaption/);
+  assert.match(home, /DIALOG\.eligible/);
   assert.match(home, /tone: dangerously \? 'destructive' : 'warning'/);
-  assert.match(home, /Metadata-bearing entries removed/);
+  assert.match(home, /DIALOG\.removedMetadata/);
   assert.match(home, /exportVha2CompatibilityWarning/);
   assert.match(home, /exportVha2ConfirmTitle/);
   assert.match(home, /currentPlan\.nextElements\.forEach\([\s\S]*element\.index = index/);
   assert.match(home, /ipcRenderer\.invoke\([\s\S]*update-source-folder-ignored-subdirectories/);
-  assert.match(tagTray, /Duplicate assignments consolidated/);
-  assert.match(tagTray, /Temporarily unavailable videos/);
+  assert.match(tagTray, /DIALOG\.duplicates/);
+  assert.match(tagTray, /DIALOG\.unavailable/);
   assert.match(tagTray, /transition: \{[\s\S]*from: plan\.sourcePath[\s\S]*to: plan\.destinationPath/);
 });
 
@@ -89,9 +92,12 @@ test('keeps startup and shutdown confirmations native', () => {
   const main = source('main.ts');
   const mainIpc = source('node/main-ipc.ts');
 
-  assert.match(main, /title: 'Recover Catalogue'/);
-  assert.match(mainIpc, /title: 'Cancel Thumbnail Generation\?'/);
+  assert.match(main, /title: systemMessages\.recoverTitle/);
+  assert.match(main, /buttons: \[systemMessages\.recoverAction, systemMessages\.cancel\]/);
+  assert.match(main, /intent === 'read-only' && openResult\.opened && openResult\.loadedFromBackup/);
+  assert.match(main, /message: systemMessages\.recoveredSummary/);
+  assert.match(mainIpc, /title: systemMessages\.cancelQuestion/);
   assert.match(mainIpc, /dialog\.showMessageBox/);
-  assert.match(mainIpc, /buttons: \['Keep Working', 'Quit Without Saving Catalogue Changes'\]/);
+  assert.match(mainIpc, /buttons: \[systemMessages\.keepWorking, systemMessages\.quitUnsaved\],\s*cancelId: 0,\s*defaultId: 0/);
   assert.match(mainIpc, /if \(result\.response === 1\) \{\s*closeWindow\(\);/);
 });

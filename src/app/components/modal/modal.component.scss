@@ -36,6 +36,12 @@ h1 {
   line-height: 1.3;
 }
 
+.dialog-description {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
 .dialog-summary {
   color: var(--app-text-primary);
   font-size: 15px;

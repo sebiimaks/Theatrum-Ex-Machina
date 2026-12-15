@@ -88,7 +88,7 @@ export class ThumbnailComponent implements OnDestroy {
 
   // An absent frame means the standalone cover. Read the saved default live
   // because the Inspector can change it without replacing the catalogue row.
-  private get displayedFrame(): number | undefined {
+  get displayedFrame(): number | undefined {
     const frame = this.previewFrame ?? this.video.defaultScreen;
     return Number.isInteger(frame) && frame >= 0 && frame < this.frameCount ? frame : undefined;
   }

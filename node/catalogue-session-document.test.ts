@@ -208,7 +208,7 @@ function renderer() {
   const images = new ImageElementService();
   const manualTags = new ManualTagsService();
   const sources = new SourceFolderService();
-  const editor = new CatalogueEditorComponent(electron, images, manualTags, undefined);
+  const editor = new CatalogueEditorComponent(electron, images, manualTags, undefined, undefined);
   const noop = () => undefined;
   // Load the same Angular component used by the app. Its type-only imports
   // reach a browser worker using import.meta, outside the CommonJS test target.
@@ -374,7 +374,7 @@ test('Word cloud clears previous automatic tags on a new session and on empty or
 
 test('hash copy feedback waits for confirmation and ignores older results', async () => {
   const electron = new ElectronService();
-  const editor = new CatalogueEditorComponent(electron, undefined, undefined, undefined);
+  const editor = new CatalogueEditorComponent(electron, undefined, undefined, undefined, undefined);
   const first = { ...NewImageElement(), hash: 'one' };
   const second = { ...NewImageElement(), hash: 'two', index: 1 };
   let confirm: (ok: boolean) => void;

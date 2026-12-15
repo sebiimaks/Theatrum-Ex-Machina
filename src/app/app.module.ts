@@ -43,6 +43,8 @@ import { DonutComponent } from './components/donut/donut.component';
 import { FileComponent } from './components/views/file/file.component';
 import { FilmstripComponent } from './components/views/filmstrip/filmstrip.component';
 import { FullViewComponent } from './components/views/full/full.component';
+import { GalleryKeyboardDirective } from './components/views/gallery-keyboard.directive';
+import { GalleryPreviewComponent } from './components/views/gallery-preview.component';
 import { HomeComponent } from './components/home.component';
 import { IconComponent } from './components/icon/icon.component';
 import { MetaComponent } from './components/meta/meta.component';
@@ -147,6 +149,8 @@ import { YearPipe } from './pipes/year.pipe';
     FullViewComponent,
     FuzzySearchPipe,
     HideOfflinePipe,
+    GalleryKeyboardDirective,
+    GalleryPreviewComponent,
     HomeComponent,
     IconComponent,
     LengthFilterPipe,
