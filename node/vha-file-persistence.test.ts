@@ -786,6 +786,80 @@ for (const change of ['repaired', 'replaced backup', 'altered damage', 'appeared
   });
 }
 
+test('does not offer a symbolic link as a writable recovery backup', posixOnly, async () => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'linked.scaena');
+  const target = path.join(directory, 'other.scaena');
+  fs.writeFileSync(file, '{');
+  fs.writeFileSync(target, JSON.stringify(createCatalogue('Other')));
+  fs.symlinkSync(target, file + '.bak');
+
+  const review = await readVhaFileWithBackup(file);
+  assert.equal(review.source, 'invalid');
+  assert.match(review.backupError?.message || '', /symbolic link/);
+  assert.equal(review.recoveryFiles, undefined);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+  assert.ok(fs.lstatSync(file + '.bak').isSymbolicLink());
+});
+
+test('legacy read-only access can use a linked backup without authorising recovery', posixOnly, async () => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'linked.vha2');
+  const target = path.join(directory, 'legacy-backup');
+  fs.writeFileSync(file, '{');
+  fs.writeFileSync(target, JSON.stringify(createCatalogue('Legacy')));
+  fs.symlinkSync(target, file + '.bak');
+
+  const read = await readVhaFileWithBackup(file, 'read-only');
+  assert.equal(read.source, 'backup');
+  assert.equal(read.finalObject?.hubName, 'Legacy');
+  assert.equal(read.recoveryFiles, undefined);
+  await assert.rejects(recoverVhaFileFromBackup(file, read), CatalogueRecoveryChangedError);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+  assert.ok(fs.lstatSync(file + '.bak').isSymbolicLink());
+});
+
+test('detects different damaged contents when file size and reported timestamps match', async () => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'coarse-time.scaena');
+  fs.writeFileSync(file, '{"v":1');
+  fs.writeFileSync(file + '.bak', JSON.stringify(createCatalogue('Backup')));
+  const review = await readVhaFileWithBackup(file);
+  assert.ok(review.recoveryFiles?.primary);
+  fs.writeFileSync(file, '{"v":2');
+  // A second edit in the same filesystem clock tick has identical stat fields.
+  review.recoveryFiles.primary = fs.statSync(file);
+  await assert.rejects(recoverVhaFileFromBackup(file, review), CatalogueRecoveryChangedError);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"v":2');
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['coarse-time.scaena', 'coarse-time.scaena.bak']);
+});
+
+test('failed exclusive recovery leaves a concurrent replacement intact on shares without links', posixOnly, async (t) => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'fallback.scaena');
+  const repair = JSON.stringify(createCatalogue('Repaired'));
+  fs.writeFileSync(file + '.bak', JSON.stringify(createCatalogue('Backup')));
+  const review = await readVhaFileWithBackup(file);
+  t.mock.method(fs.promises, 'link', async () => {
+    throw Object.assign(new Error('No hard links'), { code: 'ENOTSUP' });
+  });
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args: Parameters<typeof open>) => {
+    const handle = await open(...args);
+    if (args[0] === file) {
+      t.mock.method(handle, 'sync', async () => {
+        fs.writeFileSync(file + '.repair', repair);
+        fs.renameSync(file + '.repair', file);
+        throw new Error('Sync failed');
+      });
+    }
+    return handle;
+  });
+  await assert.rejects(recoverVhaFileFromBackup(file, review), /Sync failed|changed/);
+  assert.equal(fs.readFileSync(file, 'utf8'), repair);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['fallback.scaena', 'fallback.scaena.bak']);
+});
+
 test('rechecks the files before retrying a busy recovery rename', async (t) => {
   const directory = createTemporaryDirectory();
   const file = path.join(directory, 'busy.scaena');
