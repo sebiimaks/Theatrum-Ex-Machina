@@ -125,6 +125,13 @@ textarea {
   font-family: var(--app-font-sans);
 }
 
+// Linux can paint the popup on a different surface from the translucent control.
+select option,
+select optgroup {
+  background-color: var(--app-elevated-background);
+  color: var(--app-text-primary);
+}
+
 button:focus-visible,
 [role="button"]:focus-visible,
 a:focus-visible,
