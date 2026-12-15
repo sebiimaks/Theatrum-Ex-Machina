@@ -23,16 +23,23 @@ test('keeps Debian packaging native, AMD64-specific, verified, and non-publishin
     'theatrum-ex-machina-v${version}-linux-${arch}.${ext}',
   );
   assert.match(packageJson.scripts['electron:linux:release'], /--linux deb --x64 --publish never/);
-  assert.match(packageJson.scripts['electron:linux:test'], /--linux deb --x64 --publish never/);
+  assert.equal(packageJson.scripts['electron:linux:test'], 'node ./bin/package-app.mjs linux-test');
+  assert.match(packageJson.scripts['verify:linux:test'], /verify-packaged-linux\.mjs \.\/release-test\//);
   assert.match(packageJson.scripts['media:source:linux'], /linux-amd64/);
   assert.match(packageJson.scripts['verify:linux:release'], /verify-packaged-linux\.mjs/);
 
   assert.match(workflow, /runs-on:\s*ubuntu-22\.04/);
-  assert.match(workflow, /node-version:\s*24\.16\.0/);
+  assert.match(workflow, /node-version-file:\s*\.nvmrc/);
   assert.match(workflow, /npm run media:build/);
   assert.match(workflow, /npm run check/);
   assert.match(workflow, /npm test/);
-  assert.match(workflow, /--linux deb --x64 --publish never/);
+  assert.match(workflow, /npm run electron:linux:test/);
+  assert.doesNotMatch(workflow, /electron-builder|verify:linux:release|electron:linux:release/);
+  assert.match(workflow, /for suite in bookworm trixie/);
+  assert.match(workflow, /\$PWD\/release-test:\/packages:ro/);
+  assert.match(workflow, /sha256sum .* TEST-BUILD\.json >/);
+  assert.match(workflow, /release-test\/TEST-BUILD\.json/);
+  assert.match(workflow, /linux-amd64-\$\{\{ github\.sha \}\}/);
   assert.match(workflow, /THEATRUM_REQUIRE_XVFB_SMOKE:\s*'1'/);
   assert.match(workflow, /SHA256SUMS-linux-amd64/);
   assert.doesNotMatch(workflow, /gh release|--publish\s+(?:always|onTag)/);
@@ -45,6 +52,7 @@ test('keeps Debian packaging native, AMD64-specific, verified, and non-publishin
   assert.match(verifier, /Architecture'\), 'amd64'/);
   assert.match(verifier, /Target: linux-amd64/);
   assert.match(verifier, /THEATRUM_PACKAGED_SMOKE_READY/);
+  assert.match(verifier, /Cannot skip a required Linux startup smoke test/);
   assert.match(verifier, /THIRD_PARTY_NOTICES\.txt/);
   assert.match(verifier, /theatrum-ex-machina-media-source-v\$\{packageVersion\}-linux-amd64/);
 });
