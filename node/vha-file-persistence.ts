@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import type { CatalogueAccessMode } from '../interfaces/catalogue-session';
 import type { FinalObject } from '../interfaces/final-object.interface';
 import { isSafeCatalogueHubName } from '../interfaces/catalogue-file';
 import { normalizeIgnoredSubdirectories } from '../interfaces/source-folder-path';
@@ -14,7 +15,7 @@ import {
 export interface VhaFileReadResult {
   backupError?: Error;
   backupRaw?: string;
-  recoveryFiles?: { primary?: fs.Stats; backup: fs.Stats };
+  recoveryFiles?: { primary?: fs.Stats; primaryDigest?: string; backup: fs.Stats };
   finalObject?: FinalObject;
   primaryError?: Error;
   raw?: string;
@@ -198,11 +199,19 @@ export function parseVhaJson(raw: string | Buffer): FinalObject {
   return parsed as unknown as FinalObject;
 }
 
-async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
+async function readCandidate(filePath: string, accessMode: CatalogueAccessMode = 'read-write'): Promise<VhaFileCandidate> {
   let raw: string;
   let stats: fs.Stats;
   try {
-    stats = await fs.promises.stat(filePath);
+    // Only legacy readers may follow links. A writable recovery must review
+    // the same regular files that the pre-publication checks will accept.
+    stats = accessMode === 'read-only' ? await fs.promises.stat(filePath) : await fs.promises.lstat(filePath);
+    if (stats.isSymbolicLink()) {
+      return {
+        error: new Error('Catalogue recovery requires a regular file instead of a symbolic link.'),
+        failure: 'unreadable',
+      };
+    }
     if (!stats.isFile()) {
       return {
         error: new Error('The catalogue path is not a file.'),
@@ -254,8 +263,11 @@ async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
  * Read the primary catalogue and, only if it is invalid, inspect its backup.
  * This function never modifies either file.
  */
-export async function readVhaFileWithBackup(pathToTheFile: string): Promise<VhaFileReadResult> {
-  const primary = await readCandidate(pathToTheFile);
+export async function readVhaFileWithBackup(
+  pathToTheFile: string,
+  accessMode: CatalogueAccessMode = 'read-write',
+): Promise<VhaFileReadResult> {
+  const primary = await readCandidate(pathToTheFile, accessMode);
   if (primary.finalObject) {
     return {
       finalObject: primary.finalObject,
@@ -271,11 +283,16 @@ export async function readVhaFileWithBackup(pathToTheFile: string): Promise<VhaF
     };
   }
 
-  const backup = await readCandidate(pathToTheFile + '.bak');
+  const backup = await readCandidate(pathToTheFile + '.bak', accessMode);
   if (backup.finalObject) {
     return {
       backupRaw: backup.raw,
-      recoveryFiles: { primary: primary.stats, backup: backup.stats },
+      recoveryFiles: accessMode === 'read-only' ? undefined : {
+        primary: primary.stats,
+        // Don't retain the full damaged document while the prompt is open.
+        primaryDigest: primary.raw === undefined ? undefined : createHash('sha256').update(primary.raw).digest('hex'),
+        backup: backup.stats,
+      },
       finalObject: backup.finalObject,
       primaryError: primary.error,
       raw: backup.raw,
@@ -353,8 +370,14 @@ async function stageJson(
     await verifyJsonWrite(handle, contents);
     return handle;
   } catch (error) {
+    // On volumes without hard links this may be the public destination.
+    // Keep the descriptor open while checking that we still own its name.
+    const owned = await handle.stat({ bigint: true }).catch(() => undefined);
+    const current = await fs.promises.lstat(filePath, { bigint: true }).catch(() => undefined);
+    if (owned && owned.ino !== 0n && current?.isFile() && current.dev === owned.dev && current.ino === owned.ino) {
+      await removeTemporaryFile(filePath);
+    }
     await handle.close().catch(() => undefined);
-    await removeTemporaryFile(filePath);
     throw error;
   }
 }
@@ -631,7 +654,8 @@ export function recoverVhaFileFromBackup(
     await checkFiles();
     // Re-read the contents too. Some shares have coarse timestamp resolution.
     const current = await readVhaFileWithBackup(pathToTheFile);
-    if (current.source !== 'backup' || current.backupRaw !== review.backupRaw) {
+    if (current.source !== 'backup' || current.backupRaw !== review.backupRaw
+      || current.recoveryFiles?.primaryDigest !== review.recoveryFiles.primaryDigest) {
       throw new CatalogueRecoveryChangedError();
     }
 
