@@ -673,6 +673,7 @@ export function setUpDirectoryWatchers(
   // while leaving this new catalogue responsible for its first scan.
   const sourceAuthority = GLOBALS.authorizedSourceFolderRealPaths;
   const catalogue = GLOBALS.currentlyOpenVhaFile;
+  const sender = GLOBALS.angularApp?.sender;
 
   Object.keys(inputDirs).forEach((key: string) => {
 
@@ -699,13 +700,14 @@ export function setUpDirectoryWatchers(
     // external or network volume should still be treated as connected.
     fs.access(pathToDir, fs.constants.R_OK, (err: NodeJS.ErrnoException | null) => {
 
-      if (sourceAuthority !== GLOBALS.authorizedSourceFolderRealPaths
+      if (!sender || sender !== GLOBALS.angularApp?.sender || sender.isDestroyed()
+        || sourceAuthority !== GLOBALS.authorizedSourceFolderRealPaths
         || catalogue !== GLOBALS.currentlyOpenVhaFile
         || GLOBALS.selectedSourceFolders[key]?.path !== pathToDir || GLOBALS.readyToQuit) {
         return;
       }
       if (!err) {
-        GLOBALS.angularApp.sender.send('directory-now-connected', parseInt(key, 10), pathToDir);
+        sender.send('directory-now-connected', parseInt(key, 10), pathToDir);
 
         if (
           allowWatchingAndScanning
@@ -716,7 +718,7 @@ export function setUpDirectoryWatchers(
           try {
             startFileSystemWatching(pathToDir, parseInt(key, 10), shouldWatch);
           } catch {
-            GLOBALS.angularApp.sender.send('directory-now-disconnected', parseInt(key, 10), pathToDir);
+            sender.send('directory-now-disconnected', parseInt(key, 10), pathToDir);
           }
         }
 
