@@ -541,7 +541,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   regexSearchString = '';
   regexError = false; // handle pipe-side-effect BehaviorSubject
 
-  wordFreqArr: WordFreqAndHeight[];
+  wordFreqArr: WordFreqAndHeight[] = [];
   numberOfVideosFound: number; // after applying all search filters
 
   findMostSimilar: string; // for finding similar files to this one
@@ -852,6 +852,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             // Update the final array, close rename dialog if open
             // the error messaging is handled by `rename-file.component` or `meta.component` if it happens
             this.imageElementService.replaceFileNameInFinalArray(renameTo, oldFileName, index);
+            // Refresh pure filename filters and Word cloud while retaining the selected row.
+            this.imageElementService.imageElements = this.imageElementService.imageElements.slice();
             this.importIndex.invalidate();
             this.closeRename();
           }
@@ -1391,8 +1393,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.wizard.showWizard = false;
       this.flickerReduceOverlay = false;
 
-      // reset the Word Cloud
-      this.wordFrequencyService.computeFrequencyArray(this.imageElementService.imageElements.length, 165);
+      this.wordFrequencyService.clear();
 
       this.fixManualTagTrayBreakingBug(); // hack -- TODO: fix
 
@@ -1433,7 +1434,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       event,
       settingsObject: SettingsObject,
       locale: string,
-      requestedCataloguePath: string | null,
+      hasPendingSystemOpen: boolean,
       deliveryRevision: number,
     ) => {
       this.catalogueDeliveryRevision = deliveryRevision;
@@ -1453,12 +1454,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.electronService.webFrame.setZoomFactor(this.appState.currentZoomLevel);
         this.scheduleGalleryLayoutRefresh(GALLERY_LAYOUT_TRANSITION_MS);
       }
-      const cataloguePathToOpen = requestedCataloguePath || settingsObject.appState.currentVhaFile;
-      if (cataloguePathToOpen) {
-        this.loadThisVhaFile(cataloguePathToOpen);
-      } else {
-        this.showOpeningWizard(false);
-        this.catalogueOpenCoordinator.markRendererStartupComplete();
+      if (!hasPendingSystemOpen) {
+        if (settingsObject.appState.currentVhaFile) {
+          this.loadThisVhaFile(settingsObject.appState.currentVhaFile);
+        } else {
+          this.showOpeningWizard(false);
+          this.catalogueOpenCoordinator.markRendererStartupComplete();
+        }
       }
       if (settingsObject.shortcuts) {
         this.shortcutService.initializeFromSaved(settingsObject.shortcuts);
@@ -2169,7 +2171,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private refreshAfterIgnoredSubdirectoryRemoval(): void {
     this.deletePipeTrigger = !this.deletePipeTrigger;
     this.manualTagsService.rebuildFromImages(this.imageElementService.imageElements);
-    this.wordFrequencyService.computeFrequencyArray(this.imageElementService.imageElements.length, 165);
+    this.wordFrequencyService.clear();
     this.ifShowDetailsViewRefreshTags();
 
     this.reconcileVideoSelection();
@@ -2617,10 +2619,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // ctrl + shift => set thumbnail as favorite
     if (eventObject.mouseEvent.ctrlKey === true && eventObject.mouseEvent.shiftKey) {
-      this.imageElementService.HandleEmission({
-        index: item.index,
-        defaultScreen: eventObject.thumbIndex as number
-      });
+      if (eventObject.thumbIndex !== undefined && !this.catalogueReadOnly) {
+        this.imageElementService.HandleEmission({
+          index: item.index,
+          defaultScreen: eventObject.thumbIndex
+        });
+      }
 
       return;
     }
@@ -3037,12 +3041,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.wizard.showWizard = false;
   }
 
-  /**
-   * Handle auto-generated tag clicked: add it to file search filter
-   * @param event
-   */
-  autoTagClicked(event: string): void {
-    this.handleFileWordClicked(event);
+  /** Keep the selected phrase searchable across the separators removed during generation. */
+  autoTagClicked(word: string): void {
+    const filter = this.filters[filterKeyToIndex.fileIntersection];
+    if (!filter.autoTagTerms?.includes(word)) {
+      filter.autoTagTerms = [...(filter.autoTagTerms || []), word];
+    }
+    this.handleFileWordClicked(word);
     this.toggleButton('showTags'); // close the modal
   }
 
@@ -3242,6 +3247,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     } else if (FilterKeyNames.includes(uniqueKey)) {
       const filter = this.filters[filterKeyToIndex[uniqueKey]];
       filter.array = [];
+      filter.autoTagTerms = undefined;
       filter.branchPaths = [];
       filter.exactPaths = [];
       filter.bool = !filter.bool;
@@ -3541,15 +3547,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   onBackspace(value: string, origin: number): void {
     if (value === '' && this.filters[origin].array.length > 0) {
-      const filter = this.filters[origin];
-      const removed = filter.array.pop();
-      if (removed) {
-        filter.branchPaths = (filter.branchPaths || [])
-          .filter((branch: string) => !tagPathsEqual(branch, removed));
-        filter.exactPaths = (filter.exactPaths || [])
-          .filter((path: string) => !tagPathsEqual(path, removed));
-      }
-      filter.bool = !filter.bool;
+      this.removeThisFilter(this.filters[origin].array.length - 1, origin);
     }
   }
 
@@ -3563,6 +3561,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const filter = this.filters[origin];
     const [removed] = filter.array.splice(item, 1);
     if (removed) {
+      filter.autoTagTerms = filter.autoTagTerms?.filter(term => term !== removed);
       filter.branchPaths = (filter.branchPaths || [])
         .filter((branch: string) => !tagPathsEqual(branch, removed));
       filter.exactPaths = (filter.exactPaths || [])
@@ -3807,7 +3806,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     });
-    this.settingsButtons['showTags'].toggled = false; // never show tags on load (they don't load right anyway)
+    this.settingsButtons['showTags'].toggled = false; // Start with the automatic tags dialog closed.
 
     const reopenTagTray = this.settingsButtons['showTagTray'].toggled;
     if (reopenTagTray) {
@@ -3943,7 +3942,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   updateCurrentClickedItem(item: ImageElement): void {
     clearTimeout(this.currentClickedItemRefreshTimeout);
     const catalogueSession = this.catalogueSessionGeneration;
-    // Recreate the preview because its initial thumbnail is set in ngOnInit.
     this.pendingClickedItem = item;
     this.currentClickedItem = null;
     this.currentClickedItemRefreshTimeout = setTimeout(() => {
@@ -4828,6 +4826,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     // Clear all filter arrays and bools
     this.filters.forEach((filter) => {
       filter.array = [];
+      filter.autoTagTerms = undefined;
       filter.branchPaths = [];
       filter.exactPaths = [];
       filter.bool = false;

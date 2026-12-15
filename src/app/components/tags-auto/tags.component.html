@@ -4,6 +4,13 @@
   <div class="loading" @metaAppear>
     {{ 'TAGS.loading' | translate }} ...
   </div>
+} @else if (failed) {
+  <div class="loading" role="alert">
+    {{ 'TAGS.generationFailed' | translate }}
+    <button type="button" class="wizard-button wizard-button-small" (click)="refresh()">
+      {{ 'TAGS.retry' | translate }}
+    </button>
+  </div>
 }
 
   <!-- Below two elements are identical except for `oneWordTags` vs `twoWordTags` -->
@@ -92,7 +99,7 @@
 
 <!-- Bottom tray for edeting & searching tags -->
 
-@if (showEdit) {
+@if (showEdit && !failed) {
 
 <div
   class="edit-bar"
@@ -118,7 +125,7 @@
       (change)="selectMinFrequency(minFrequencyInput.value)"
       type="number"
       class="num-select"
-      value=0
+      [value]="minimumFrequency"
       min=0
       max=50
     >
@@ -128,57 +135,60 @@
     </span>
   </div>
 
-  <div class="break-point-hack"></div>
+  @if (!catalogueReadOnly()) {
+    <div class="break-point-hack"></div>
 
-  <!-- ADD TAGS -->
+    <!-- ADD TAGS -->
 
-  <div class="col3 small-rez-hidden">
-    <input
-      #addInput
-      (keyup.enter)="addThisTag()"
-      [(ngModel)]="currentAdding"
-      class="filter-general input-filter input-add"
-      type="text"
-    >
+    <div class="col3 small-rez-hidden">
+      <input
+        #addInput
+        (keyup.enter)="addThisTag()"
+        [(ngModel)]="currentAdding"
+        class="filter-general input-filter input-add"
+        type="text"
+      >
 
-    <button
-      (click)="addThisTag()"
-      class="wizard-button wizard-button-small"
-    >
-      {{ 'TAGS.add' | translate }}
-    </button>
+      <button
+        [disabled]="loading"
+        (click)="addThisTag()"
+        class="wizard-button wizard-button-small"
+      >
+        {{ 'TAGS.add' | translate }}
+      </button>
 
-  @if (!showingStatusMessage) {
-    <span
-      class="num-found align-left"
-      @donutAppear
-    >
-      {{ currentAdding | tagMatchPipe }}
-    </span>
+    @if (!loading && !showingStatusMessage) {
+      <span
+        class="num-found align-left"
+        @donutAppear
+      >
+        {{ currentAdding | tagMatchPipe : revision() }}
+      </span>
+    }
+
+    @if (showingStatusMessage) {
+      <span
+        class="num-found add-error align-left"
+        @donutAppear
+      >
+        {{ statusMessage | translate }}
+      </span>
+    }
+
+    </div>
+
+    <!-- DELETE TAGS -->
+
+    <div class="small-rez-hidden">
+      <button
+        class="wizard-button wizard-button-small"
+        [ngClass]="{ 'edit-mode-active': editMode }"
+        (click)="startEditMode()"
+      >
+        {{ 'TAGS.delete' | translate }}
+      </button>
+    </div>
   }
-
-  @if (showingStatusMessage) {
-    <span
-      class="num-found add-error align-left"
-      @donutAppear
-    >
-      {{ statusMessage | translate }}
-    </span>
-  }
-
-  </div>
-
-  <!-- DELETE TAGS -->
-
-  <div class="small-rez-hidden">
-    <button
-      class="wizard-button wizard-button-small"
-      [ngClass]="{ 'edit-mode-active': editMode }"
-      (click)="startEditMode()"
-    >
-      {{ 'TAGS.delete' | translate }}
-    </button>
-  </div>
 
 </div>
 

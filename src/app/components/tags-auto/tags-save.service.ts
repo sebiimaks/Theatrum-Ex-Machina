@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 
 import { CatalogueChanges } from '../../common/catalogue-session-document';
 
@@ -9,6 +10,8 @@ export class AutoTagsSaveService {
   removeTags: string[] = [];
 
   readonly changes = new CatalogueChanges();
+  readonly sessionChanged = new Subject<void>();
+  session = 0;
 
   /**
    * Return `true` if tags have been updated
@@ -80,6 +83,8 @@ export class AutoTagsSaveService {
     this.addTags = savedAddTags;
     this.removeTags = savedRemoveTags;
     this.changes.reset();
+    this.session++;
+    this.sessionChanged.next();
   }
 
 }

@@ -30,6 +30,8 @@ A *hub* is a saved video catalogue. New catalogues use the `.scaena` extension.
 - To create a hub, enter a catalogue name, select the folder containing your videos, and choose where to save the catalogue and previews. Adjust **Preview options** if needed, then select **Create catalogue**.
 - To add or manage source folders later, open **Settings → Library & sources**. This is also where you can rescan folders and regenerate their previews.
 
+In the upcoming Linux build, you can select several `.scaena` files in your file manager and choose **Open With → Theatrum Ex Machina**. The app opens them one at a time in the order the file manager supplies. If all selected files open successfully, the last hub stays on screen. If a catalogue cannot be read, the app displays an error and opens the catalogue chooser.
+
 Keep the catalogue and its generated previews together when moving or backing up a hub. Browsing saved previews does not require the original video drive to be connected; playback and file operations do.
 
 ## Browse and organise videos
@@ -37,6 +39,10 @@ Keep the catalogue and its generated previews together when moving or backing up
 Use the left sidebar to switch between **All videos**, **Folders**, **Favourites**, **Playlist**, and **Recently played**. Recently played contains only videos with playback history. Search from the top bar and use **Filters** to narrow the results.
 
 Choose a gallery layout from **View** and change preview size with the **−** and **+** controls beside the video count. **Compact view** reduces spacing in thumbnail and clip layouts.
+
+To cycle through a video’s screenshots while the pointer stays still, turn on **Settings → Gallery & previews → Cycle on hover**. Turn on **Reset thumbnail on leave** to return to the cover or your chosen default frame when you move away.
+
+Open **Settings → Tags & notes → Show auto-generated tags** to browse words and phrases from video filenames. Select a suggestion to search the current hub.
 
 The gallery toolbar provides **Word cloud**, **Similar**, **Recent**, **Details**, and **Tags**. Similar, Recent, and Details open along the bottom of the gallery. Tags opens the right-side panel, where you can expand and collapse tag branches, filter videos, and organise tags into hierarchies.
 

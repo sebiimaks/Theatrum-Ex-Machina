@@ -1,19 +1,13 @@
 /// <reference lib="webworker" />
 
-addEventListener('message', received);
-
-function received(message: any): void {
-
-  if (message.data.task === 1) {
-    // console.log('task1');
-    postMessage(getPotentialTwoWordTags(message.data.onlyFileNames, message.data.oneWordFreqMap));
-
-  } else if (message.data.task === 2) {
-    // console.log('task2');
-    postMessage(getCleanTwoWordMap(message.data.potentialTwoWordMap, message.data.onlyFileNames));
-
-  }
-}
+// Both steps belong to one immutable snapshot. Keep candidates in the worker.
+addEventListener('message', ({ data }: MessageEvent<{
+  onlyFileNames: string[];
+  oneWordFreqMap: Map<string, number>;
+}>) => {
+  const candidates = getPotentialTwoWordTags(data.onlyFileNames, data.oneWordFreqMap);
+  postMessage(getCleanTwoWordMap(candidates, data.onlyFileNames));
+});
 
 /**
  * Create the `twoWordFreqMap` by using the `potentialTwoWordMap` word map

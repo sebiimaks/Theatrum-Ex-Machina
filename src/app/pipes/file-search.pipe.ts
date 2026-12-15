@@ -1,6 +1,7 @@
 import type { PipeTransform } from '@angular/core';
 import { Pipe } from '@angular/core';
 
+import { automaticTagText } from '../components/tags-auto/autotags.service';
 import type { ImageElement } from '../../../interfaces/final-object.interface';
 import { matchesManualTagQuery, tagPathsEqual } from '../../../interfaces/tag-hierarchy';
 
@@ -36,6 +37,7 @@ export class FileSearchPipe implements PipeTransform {
     autoFolderTags?: boolean,
     manualTagBranches: string[] = [],
     exactManualTags: string[] = [],
+    autoTagTerms: readonly string[] = [],
   ): ImageElement[] {
 
     if (arrOfStrings.length === 0) {
@@ -50,6 +52,7 @@ export class FileSearchPipe implements PipeTransform {
         }
 
         let matchFound = 0;
+        let automaticName: string;
 
         arrOfStrings.forEach(element => {
 
@@ -60,6 +63,10 @@ export class FileSearchPipe implements PipeTransform {
 
           } else if (searchType === 'file') {
             searchString = item.fileName;
+            if (autoTagTerms.includes(element)) {
+              automaticName ??= automaticTagText(item.cleanName);
+              matched = automaticName.includes(element.toLowerCase());
+            }
 
           } else if (searchType === 'notes') {
             searchString = item.notes || '';

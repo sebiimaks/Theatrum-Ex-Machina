@@ -1,9 +1,8 @@
-import type { OnDestroy, ElementRef, OnInit } from '@angular/core';
-import { Component, input, output, viewChild } from '@angular/core';
+import type { OnDestroy, ElementRef, OnChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, input, output, viewChild } from '@angular/core';
 
 import { AutoTagsSaveService } from './tags-save.service';
-import { AutoTagsService, WordAndFreq } from './autotags.service';
-import { ImageElementService } from './../../services/image-element.service';
+import { AutoTagsService, type WordAndFreq } from './autotags.service';
 
 import { slowFadeIn, donutAppear, metaAppear } from '../../common/animations';
 
@@ -17,9 +16,10 @@ import { slowFadeIn, donutAppear, metaAppear } from '../../common/animations';
               'tags.component.scss'],
   animations: [slowFadeIn, donutAppear, metaAppear]
 })
-export class TagsComponent implements OnInit, OnDestroy {
+export class TagsComponent implements OnChanges, OnDestroy {
 
-  readonly hubName = input<string>(); // if hubName changes, tagsService will recalculate, otherwise it will show cached
+  readonly revision = input.required<number>();
+  readonly catalogueReadOnly = input(false);
 
   readonly tagClicked = output<string>();
 
@@ -33,6 +33,12 @@ export class TagsComponent implements OnInit, OnDestroy {
   showEdit = false;
 
   loading = true;
+  failed = false;
+  private session = -1;
+  private request = 0;
+  private refreshTimer: ReturnType<typeof setTimeout>;
+  private focusTimer: ReturnType<typeof setTimeout>;
+  private statusTimer: ReturnType<typeof setTimeout>;
 
   currentAdding = '';
   currentFiltering = '';
@@ -42,31 +48,56 @@ export class TagsComponent implements OnInit, OnDestroy {
 
   minimumFrequency = 0;
 
-  constructor(
-    public autoTagsSaveService: AutoTagsSaveService,
-    public imageElemetService: ImageElementService,
-    public tagsService: AutoTagsService,
-  ) {}
+  private readonly autoTagsSaveService = inject(AutoTagsSaveService);
+  private readonly cd = inject(ChangeDetectorRef);
+  private readonly tagsService = inject(AutoTagsService);
 
-  ngOnInit(): void {
+  ngOnChanges(): void {
+    const newSession = this.session !== this.autoTagsSaveService.session;
+    if (newSession) {
+      this.session = this.autoTagsSaveService.session;
+      this.editMode = this.showEdit = this.showingStatusMessage = false;
+      this.currentAdding = this.currentFiltering = '';
+      this.minimumFrequency = 0;
+    }
+    this.refresh(newSession);
+  }
 
-    this.tagsService.generateAllTags(this.imageElemetService.imageElements, this.hubName()).then(() => {
-      setTimeout(() => {
-        this.showEdit = true;
-      }, 300);
+  refresh(immediate = true): void {
+    const request = ++this.request;
+    clearTimeout(this.refreshTimer);
+    clearTimeout(this.focusTimer);
+    this.oneWordTags = [];
+    this.twoWordTags = [];
+    this.failed = false;
+    this.loading = true;
 
-      setTimeout(() => {
-        const filterInput = this.filterInput();
-        if (filterInput) { // in case user already closed the modal
-          filterInput.nativeElement.focus();
+    const start = () => {
+      if (request !== this.request || this.session !== this.autoTagsSaveService.session) { return; }
+      this.tagsService.generateAllTags(() =>
+        new Worker(new URL('./tags.worker', import.meta.url), { type: 'module' }),
+      ).then(result => {
+        if (request !== this.request || this.session !== this.autoTagsSaveService.session) { return; }
+        if (result === 'stale' || (result === 'ready' && !this.tagsService.isReady())) {
+          this.refresh(false);
+          return;
         }
-      }, 350);
-
-      this.loading = false;
-      this.oneWordTags = this.tagsService.getOneWordTags();
-      this.twoWordTags = this.tagsService.getTwoWordTags();
-    });
-
+        this.loading = false;
+        this.failed = result === 'failed';
+        if (!this.failed) {
+          this.oneWordTags = this.tagsService.getOneWordTags();
+          this.twoWordTags = this.tagsService.getTwoWordTags();
+          if (!this.showEdit) {
+            this.showEdit = true;
+            this.focusTimer = setTimeout(() => this.filterInput()?.nativeElement.focus(), 350);
+          }
+        }
+        this.cd.markForCheck();
+      });
+    };
+    // An active scan can deliver hundreds of revisions in quick succession.
+    if (immediate) { start(); }
+    else { this.refreshTimer = setTimeout(start, 200); }
   }
 
   /**
@@ -74,7 +105,8 @@ export class TagsComponent implements OnInit, OnDestroy {
    * if in `editMode` update tags accordingly
    */
   tagWasClicked(tag: string): void {
-    if (this.editMode) {
+    if (this.loading || this.session !== this.autoTagsSaveService.session || !this.tagsService.isReady()) { return; }
+    if (this.editMode && !this.catalogueReadOnly()) {
 
       this.tagsService.removeTag(tag);
       this.autoTagsSaveService.addRemoveTag(tag);
@@ -89,7 +121,9 @@ export class TagsComponent implements OnInit, OnDestroy {
     }
   }
 
-  addThisTag(): any {
+  addThisTag(): void {
+    if (this.catalogueReadOnly() || this.loading
+        || this.session !== this.autoTagsSaveService.session || !this.tagsService.isReady()) { return; }
     const tagToAdd: string = this.currentAdding.trim();
 
     if (tagToAdd === '') {
@@ -98,7 +132,7 @@ export class TagsComponent implements OnInit, OnDestroy {
     } else if (this.tagsService.canWeAdd(tagToAdd)) {
       this.autoTagsSaveService.addAddTag(tagToAdd);
 
-      if (this.currentAdding.includes(' ')) {
+      if (tagToAdd.includes(' ')) {
         this.twoWordTags = this.tagsService.getTwoWordTags();
       } else {
         this.oneWordTags = this.tagsService.getOneWordTags();
@@ -116,7 +150,7 @@ export class TagsComponent implements OnInit, OnDestroy {
    * Toggle edit mode (to allow deletion of tags)
    */
   startEditMode(): void {
-    this.editMode = !this.editMode;
+    this.editMode = !this.catalogueReadOnly() && !this.editMode;
   }
 
   /**
@@ -127,7 +161,8 @@ export class TagsComponent implements OnInit, OnDestroy {
   showStatusMessage(message: string): void {
     this.statusMessage = message;
     this.showingStatusMessage = true;
-    setTimeout(() => {
+    clearTimeout(this.statusTimer);
+    this.statusTimer = setTimeout(() => {
       this.showingStatusMessage = false;
     }, 1500);
   }
@@ -137,7 +172,7 @@ export class TagsComponent implements OnInit, OnDestroy {
    * @param min minimum frequency to show
    */
   selectMinFrequency(min: string): void {
-    this.minimumFrequency = parseInt(min, 10);
+    this.minimumFrequency = parseInt(min, 10) || 0;
   }
 
   /**
@@ -153,7 +188,10 @@ export class TagsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.showEdit = false;
+    this.request++;
+    clearTimeout(this.refreshTimer);
+    clearTimeout(this.focusTimer);
+    clearTimeout(this.statusTimer);
   }
 
 }
