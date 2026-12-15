@@ -2,11 +2,23 @@ import '@angular/compiler';
 import { ElementRef, Injector, runInInjectionContext } from '@angular/core';
 import type { VirtualScrollerComponent } from '@iharbeck/ngx-virtual-scroller';
 import { strict as assert } from 'node:assert';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { NewImageElement } from '../interfaces/final-object.interface';
 import type { ImageElement } from '../interfaces/final-object.interface';
+import { FilmstripComponent } from '../src/app/components/views/filmstrip/filmstrip.component';
 import { GalleryKeyboardDirective } from '../src/app/components/views/gallery-keyboard.directive';
+
+function mockAnimationFrame(t: TestContext) {
+  const before = globalThis.requestAnimationFrame;
+  const pending: FrameRequestCallback[] = [];
+  globalThis.requestAnimationFrame = callback => pending.push(callback);
+  t.after(() => {
+    if (before) { globalThis.requestAnimationFrame = before; }
+    else { Reflect.deleteProperty(globalThis, 'requestAnimationFrame'); }
+  });
+  return () => pending.splice(0).forEach(callback => callback(0));
+}
 
 function gallery() {
   const items = Array.from({ length: 11 }, (_, index) => ({
@@ -34,12 +46,14 @@ function gallery() {
         }
         this.viewPortInfo.startIndexWithBuffer = first;
         this.viewPortItems = this.items.slice(first, first + 6);
+        for (const item of this.viewPortItems) { buttons[item.index].isConnected = true; }
         done();
       };
     },
   };
   const host = {
     isConnected: true,
+    focus() { doc.activeElement = this; },
     ownerDocument: doc,
     querySelectorAll: () => scroller.viewPortItems.map(item => buttons[item.index]),
   };
@@ -56,7 +70,7 @@ function gallery() {
     catalogueOpenCoordinator: { isOpening: () => false },
     modalService: { dialog: { openDialogs: [] } },
     wizard: { showWizard: false },
-    galleryKeyboard: () => undefined,
+    galleryKeyboard: () => directive,
     updateCurrentClickedItem() {},
     toggleButton(key: string) {
       this.settingsButtons[key].toggled = !this.settingsButtons[key].toggled;
@@ -97,7 +111,8 @@ test('Space selects and deselects without playing, Enter and assistive activatio
   assert.deepEqual(played, [[1, 0], [2, undefined]]);
 });
 
-test('batch tagging never starts playback and folders stay navigable', () => {
+test('batch tagging never starts playback and folders stay navigable', t => {
+  mockAnimationFrame(t);
   const { home, items, key, played, folders } = gallery();
   home.batchTaggingMode = true;
   key('Enter', 0);
@@ -132,7 +147,68 @@ test('shortcuts, text composition, open dialogs and obsolete cards cannot activa
   assert.equal(home.selectedVideo, undefined);
 });
 
-test('arrow keys follow measured rows, including a partial row beyond the rendered slice', () => {
+test('random playback ignores folder navigation entries, including the parent link', t => {
+  const { home, items, played } = gallery();
+  const original = globalThis.Element;
+  class Preview {
+    matches(selector: string) { return selector === 'button.gallery-preview'; }
+    closest() { return null; }
+  }
+  Object.assign(globalThis, { Element: Preview });
+  t.after(() => {
+    if (original) { globalThis.Element = original; }
+    else { Reflect.deleteProperty(globalThis, 'Element'); }
+  });
+  const shortcut = { key: ' ', ctrlKey: true, target: new Preview(), preventDefault() {} };
+  const folders = [
+    { ...items[0], cleanName: '*FOLDER*', fileName: '*UP*' },
+    { ...items[1], cleanName: '*FOLDER*', index: -1 },
+  ];
+  home.pipeSideEffectService = { galleryShowing: folders };
+  home.settingsButtons.spacePlaysRandom = { toggled: true };
+  home.handleKeyboardEvent(shortcut);
+  assert.equal(played.length, 0);
+  home.pipeSideEffectService.galleryShowing = [...folders, items[2]];
+  home.handleKeyboardEvent(shortcut);
+  home.handleKeyboardEvent({ ...shortcut, repeat: true });
+  assert.equal(played.length, 1);
+  assert.equal(played[0][0], 2);
+});
+
+test('filmstrip playback follows a scrubbed frame and leaves an untouched strip at the start', () => {
+  const { items, key, played } = gallery();
+  const strip = runInInjectionContext(Injector.create({ providers: [] }), () => (
+    new FilmstripComponent(undefined, undefined)
+  ));
+  Object.assign(strip, {
+    video: () => items[0], hoverScrub: () => true, imgHeight: () => 90,
+    filmstripHolder: () => ({ nativeElement: { getBoundingClientRect: () => ({ left: 0, width: 400 }) } }),
+  });
+  key('Enter', 0, {}, strip.scrubbedFrame);
+  strip.updateFilmXoffset({ clientX: 399 } as PointerEvent);
+  key('Enter', 0, {}, strip.scrubbedFrame);
+  assert.deepEqual(played, [[0, undefined], [0, 4]]);
+});
+
+test('Recently played follows the activated item unless focus has moved elsewhere', t => {
+  const paint = mockAnimationFrame(t);
+  for (const tabAway of [false, true]) {
+    const { key, buttons, doc, finish, home, items, scroller } = gallery();
+    home.showRecentlyPlayedOnly = true;
+    buttons[4].focus();
+    key('Enter', 4);
+    scroller.items = [...items.filter(item => item !== items[4]), items[4]];
+    const otherControl = {};
+    if (tabAway) { doc.activeElement = otherControl; }
+    paint();
+    if (!tabAway) { finish(); paint(); }
+    assert.equal(doc.activeElement, tabAway ? otherControl : buttons[4]);
+    assert.equal(scroller.viewPortInfo.startIndexWithBuffer, tabAway ? 0 : 10);
+  }
+});
+
+test('arrow keys follow measured rows, including a partial row beyond the rendered slice', t => {
+  const paint = mockAnimationFrame(t);
   const { key, buttons, doc, finish } = gallery();
   key('ArrowRight', 0);
   assert.equal(doc.activeElement, buttons[1]);
@@ -140,6 +216,7 @@ test('arrow keys follow measured rows, including a partial row beyond the render
   assert.equal(doc.activeElement, buttons[4]);
   key('ArrowDown', 4);
   finish();
+  paint();
   assert.equal(doc.activeElement, buttons[7]);
   key('ArrowRight', 7);
   key('ArrowDown', 8);
@@ -148,10 +225,12 @@ test('arrow keys follow measured rows, including a partial row beyond the render
   assert.equal(doc.activeElement, buttons[7]);
   key('Home', 7);
   finish();
+  paint();
   assert.equal(doc.activeElement, buttons[0]);
 });
 
-test('late scroll completion does not take focus back from another control or a different result set', () => {
+test('late scroll completion does not take focus back from another control or a different result set', t => {
+  const paint = mockAnimationFrame(t);
   for (const changed of ['none', 'focus', 'results']) {
     const { key, buttons, doc, finish, scroller } = gallery();
     key('End', 0);
@@ -159,6 +238,7 @@ test('late scroll completion does not take focus back from another control or a 
     if (changed === 'focus') { doc.activeElement = other; }
     if (changed === 'results') { scroller.items = [...scroller.items]; }
     finish();
+    paint();
     assert.equal(doc.activeElement, changed === 'none' ? buttons[10] : changed === 'focus' ? other : doc.body);
   }
 });

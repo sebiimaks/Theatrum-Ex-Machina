@@ -30,7 +30,9 @@ import { GalleryKeyboardDirective } from './gallery-keyboard.directive';
        Assistive activation still reaches the button. */
     .gallery-preview {
       background: transparent;
-      border: 0;
+      /* Keep the card's outer selection accent visible under keyboard focus. */
+      border: 3px solid transparent;
+      box-sizing: border-box;
       border-radius: 7px;
       height: 100%;
       inset: 0;
@@ -43,7 +45,7 @@ import { GalleryKeyboardDirective } from './gallery-keyboard.directive';
     .gallery-preview:focus {
       box-shadow: inset 0 0 0 5px #112529;
       outline: 2px solid #fff;
-      outline-offset: -4px;
+      outline-offset: -7px;
     }
   `],
 })

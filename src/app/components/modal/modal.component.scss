@@ -101,6 +101,8 @@ h1 {
   border-radius: var(--app-control-radius);
   display: flex;
   flex-direction: column;
+  // Long descriptions should scroll with the dialog, never clip inside the list.
+  flex-shrink: 0;
   overflow: hidden;
 }
 
