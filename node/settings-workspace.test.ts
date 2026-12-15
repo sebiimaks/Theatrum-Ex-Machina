@@ -127,3 +127,17 @@ test('offers Last Played reset directly below Times Played reset in Maintenance'
   assert.match(translate(SettingsButtons.resetLastPlayed.description), /current hub/);
   assert.match(translate(SettingsButtons.resetLastPlayed.moreInfo), /without changing times played/);
 });
+
+test('privacy choices are searchable in Maintenance and translated in every language', () => {
+  for (const query of ['privacy', 'system recent documents', 'FFmpeg', 'video path']) {
+    const section = search(query).find(result => result.kind === 'privacy');
+    assert.equal(section?.categoryId, 'maintenance');
+    assert.deepEqual(section.buttonKeys, []);
+  }
+  for (const [locale, language] of Object.entries(LanguageLookup)) {
+    for (const key of ['privacy', 'systemRecentDocuments', 'systemRecentDocumentsHelp', 'systemThumbnailFallback',
+      'systemThumbnailFallbackHelp', 'privacyRetry', 'privacyUnavailable', 'privacySessionOnly', 'privacySaveFailed']) {
+      assert.ok(language.SETTINGS[key]?.trim(), locale + ' is missing SETTINGS.' + key);
+    }
+  }
+});

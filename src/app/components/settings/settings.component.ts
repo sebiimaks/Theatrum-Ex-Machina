@@ -1,6 +1,8 @@
-import { Component, Input, input, output } from '@angular/core';
+import { Component, Input, input, output, signal } from '@angular/core';
 
 import { TranslateService } from '@ngx-translate/core';
+
+import { supportsSystemPrivacy, type SystemPrivacyKey, type SystemPrivacyState } from '../../../../interfaces/system-privacy';
 
 import { ElectronService } from './../../providers/electron.service';
 import { ModalService } from './../modal/modal.service';
@@ -47,6 +49,11 @@ export class SettingsComponent implements OnInit, OnChanges {
   @Input() settingsButtons: SettingsButtonsType;
   readonly versionNumber = input();
 
+  readonly privacyKeys: readonly SystemPrivacyKey[] = ['systemRecentDocuments', 'systemThumbnailFallback'];
+  readonly privacy = signal<SystemPrivacyState | null>(null);
+  readonly privacyBusy = signal(false);
+  readonly privacyError = signal('');
+
   additionalInput = '';
   editAdditional = false;
 
@@ -66,6 +73,35 @@ export class SettingsComponent implements OnInit, OnChanges {
 
   ngOnInit(): void {
     this.additionalInput = this.appState.addtionalExtensions;
+    if (supportsSystemPrivacy(this.electronService.platform)) {
+      void this.loadPrivacy();
+    }
+  }
+
+  private async loadPrivacy(): Promise<void> {
+    try {
+      this.privacy.set(await this.electronService.ipcRenderer.invoke('get-system-privacy'));
+    } catch {
+      this.privacyError.set('SETTINGS.privacyUnavailable');
+    }
+  }
+
+  async setPrivacy(key: SystemPrivacyKey, enabled: boolean): Promise<void> {
+    if (!this.privacy() || this.privacyBusy()) { return; }
+    this.privacyBusy.set(true);
+    this.privacyError.set('');
+    try {
+      const state = await this.electronService.ipcRenderer.invoke('set-system-privacy', key, enabled);
+      if (state) {
+        this.privacy.set(state);
+      } else {
+        this.privacyError.set('SETTINGS.privacySaveFailed');
+      }
+    } catch {
+      this.privacyError.set('SETTINGS.privacySaveFailed');
+    } finally {
+      this.privacyBusy.set(false);
+    }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -83,7 +119,7 @@ export class SettingsComponent implements OnInit, OnChanges {
     return getSettingsWorkspaceSections(
       this.settingCategory(), this.searchQuery(), this.settingsButtons,
       (key) => this.translate.instant(key),
-    );
+    ).filter(section => section.kind !== 'privacy' || supportsSystemPrivacy(this.electronService.platform));
   }
 
   isAction(key: SettingsButtonKey): boolean {
