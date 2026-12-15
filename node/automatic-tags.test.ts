@@ -213,8 +213,7 @@ test('worker startup, send, execution and message failures release resources and
   assert.deepEqual(h.words(), [['orchard', 5]]);
 });
 
-test('dialog closes safely, shares rapid reopen work and coalesces live scans while keeping drafts', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+function dialogHarness() {
   const h = setup();
   let checks = 0;
   let focused = 0;
@@ -243,15 +242,42 @@ test('dialog closes safely, shares rapid reopen work and coalesces live scans wh
     dialog.ngOnChanges();
     return dialog;
   };
+  return { h, injector, open, checks: () => checks, focused: () => focused };
+}
+
+test('read-only hubs allow tag searches without adding or excluding suggestions', async () => {
+  const { h, injector, open } = dialogHarness();
+  const dialog = open();
+  dialog.catalogueReadOnly = () => true;
+  h.workers[0].reply();
+  await Promise.resolve();
+  const searches: string[] = [];
+  dialog.tagClicked.subscribe((word: string) => searches.push(word));
+  dialog.currentAdding = 'extra';
+  dialog.addThisTag();
+  assert.equal(dialog.showingStatusMessage, false);
+  dialog.startEditMode();
+  assert.equal(dialog.editMode, false);
+  dialog.tagWasClicked('orchard');
+  assert.deepEqual(searches, ['orchard']);
+  assert.deepEqual(h.words(), [['orchard', 5]]);
+  assert.equal(h.saved.needToSave(), false);
+  dialog.ngOnDestroy();
+  injector.destroy();
+});
+
+test('dialog closes safely, shares rapid reopen work and coalesces live scans while keeping drafts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { h, injector, open, checks, focused } = dialogHarness();
   const closed = open();
   closed.ngOnDestroy();
   const dialog = open();
   assert.equal(h.workers.length, 1);
   h.workers[0].reply();
   await Promise.resolve();
-  assert.equal(checks, 1);
+  assert.equal(checks(), 1);
   t.mock.timers.tick(350);
-  assert.equal(focused, 1);
+  assert.equal(focused(), 1);
   const pipe = runInInjectionContext(injector, () => new TagMatchPipe());
   dialog.currentAdding = 'orchard';
   assert.equal(pipe.transform(dialog.currentAdding, h.images.changes.currentRevision), '5 found');
@@ -279,6 +305,6 @@ test('dialog closes safely, shares rapid reopen work and coalesces live scans wh
   assert.equal(dialog.oneWordTags[0].word, 'harbour');
   dialog.ngOnDestroy();
   t.mock.timers.tick(500);
-  assert.equal(focused, 1);
+  assert.equal(focused(), 1);
   injector.destroy();
 });

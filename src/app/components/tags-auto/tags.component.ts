@@ -19,6 +19,7 @@ import { slowFadeIn, donutAppear, metaAppear } from '../../common/animations';
 export class TagsComponent implements OnChanges, OnDestroy {
 
   readonly revision = input.required<number>();
+  readonly catalogueReadOnly = input(false);
 
   readonly tagClicked = output<string>();
 
@@ -105,7 +106,7 @@ export class TagsComponent implements OnChanges, OnDestroy {
    */
   tagWasClicked(tag: string): void {
     if (this.loading || this.session !== this.autoTagsSaveService.session || !this.tagsService.isReady()) { return; }
-    if (this.editMode) {
+    if (this.editMode && !this.catalogueReadOnly()) {
 
       this.tagsService.removeTag(tag);
       this.autoTagsSaveService.addRemoveTag(tag);
@@ -121,7 +122,8 @@ export class TagsComponent implements OnChanges, OnDestroy {
   }
 
   addThisTag(): void {
-    if (this.loading || this.session !== this.autoTagsSaveService.session || !this.tagsService.isReady()) { return; }
+    if (this.catalogueReadOnly() || this.loading
+        || this.session !== this.autoTagsSaveService.session || !this.tagsService.isReady()) { return; }
     const tagToAdd: string = this.currentAdding.trim();
 
     if (tagToAdd === '') {
@@ -148,7 +150,7 @@ export class TagsComponent implements OnChanges, OnDestroy {
    * Toggle edit mode (to allow deletion of tags)
    */
   startEditMode(): void {
-    this.editMode = !this.editMode;
+    this.editMode = !this.catalogueReadOnly() && !this.editMode;
   }
 
   /**

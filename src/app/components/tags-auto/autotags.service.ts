@@ -13,6 +13,10 @@ export interface WordAndFreq {
 
 export const autoFileTagsRegex = /[\p{L}\d]+/ug;
 
+export function automaticTagText(name: string): string {
+  return (name.toLowerCase().match(autoFileTagsRegex) || []).join(' ');
+}
+
 type GenerationResult = 'ready' | 'failed' | 'stale';
 
 interface Generation {
@@ -98,7 +102,7 @@ export class AutoTagsService implements OnDestroy {
     generation.cancel = () => finish('stale');
 
     try {
-      const cleaned = names.map(name => (name.toLowerCase().match(autoFileTagsRegex) || []).join(' '));
+      const cleaned = names.map(automaticTagText);
       const singles = new Map<string, number>();
       for (const name of cleaned) {
         for (const word of name.split(' ')) {

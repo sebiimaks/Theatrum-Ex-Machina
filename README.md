@@ -30,7 +30,7 @@ A *hub* is a saved video catalogue. New catalogues use the `.scaena` extension.
 - To create a hub, enter a catalogue name, select the folder containing your videos, and choose where to save the catalogue and previews. Adjust **Preview options** if needed, then select **Create catalogue**.
 - To add or manage source folders later, open **Settings → Library & sources**. This is also where you can rescan folders and regenerate their previews.
 
-In the upcoming Linux build, you can select several `.scaena` files in your file manager and choose **Open With → Theatrum Ex Machina**. The app opens them one at a time in the order the file manager supplies. The last hub opened stays on screen.
+In the upcoming Linux build, you can select several `.scaena` files in your file manager and choose **Open With → Theatrum Ex Machina**. The app opens them one at a time in the order the file manager supplies. If all selected files open successfully, the last hub stays on screen. If a catalogue cannot be read, the app displays an error and opens the catalogue chooser.
 
 Keep the catalogue and its generated previews together when moving or backing up a hub. Browsing saved previews does not require the original video drive to be connected; playback and file operations do.
 

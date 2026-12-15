@@ -136,8 +136,7 @@ export class ThumbnailComponent implements OnDestroy {
   }
 
   clickVideo(mouseEvent: PointerEvent, doubleClick = false): void {
-    const thumbIndex = this.frameCount ? this.displayedFrame ?? 0 : undefined;
-    this.videoClick.emit({ mouseEvent, thumbIndex, doubleClick });
+    this.videoClick.emit({ mouseEvent, thumbIndex: this.displayedFrame, doubleClick });
   }
 
   private stopCycling(): void {
