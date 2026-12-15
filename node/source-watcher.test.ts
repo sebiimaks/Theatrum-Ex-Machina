@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import type * as AsyncExtract from './main-extract-async';
+import type * as MainSupport from './main-support';
 import { GLOBALS } from './main-globals';
 
 test('closing a watcher before ready releases only its own import queue pause', t => {
@@ -94,7 +95,7 @@ test('closing a watcher before ready releases only its own import queue pause', 
   assert.deepEqual(queues.map(queue => queue.resume.mock.callCount()), [2, 2]);
 });
 
-test('a pending first scan survives a failed switch but not a committed same-path reload', t => {
+test('only the original open window and committed catalogue can start a delayed first scan', t => {
   const saved = { ...GLOBALS };
   t.after(() => { Object.assign(GLOBALS, saved); });
   const modules = require('node:module');
@@ -103,12 +104,13 @@ test('a pending first scan survives a failed switch but not a committed same-pat
     return request === 'electron' ? {} : load.call(this, request, ...args);
   });
   const extract = require('./main-extract-async.ts') as typeof AsyncExtract;
-  const { setUpDirectoryWatchers } = require('./main-support.ts') as typeof import('./main-support');
+  const { setUpDirectoryWatchers } = require('./main-support.ts') as typeof MainSupport;
   stub.mock.restore();
 
   const root = fs.realpathSync.native(path.resolve('node'));
   const send = t.mock.fn();
-  GLOBALS.angularApp = { sender: { send } };
+  let destroyed = false;
+  GLOBALS.angularApp = { sender: { send, isDestroyed: () => destroyed } };
   GLOBALS.currentlyOpenVhaFile = path.resolve('new.scaena');
   GLOBALS.selectedSourceFolders = { 0: { path: root, watch: false } };
   GLOBALS.authorizedSourceFolderPaths = new Set([root]);
@@ -130,6 +132,19 @@ test('a pending first scan survives a failed switch but not a committed same-pat
   setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
   GLOBALS.catalogueSessionGeneration++;
   GLOBALS.authorizedSourceFolderRealPaths = new Map([[root, root]]);
+  completeAccess(null);
+  assert.equal(scan.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 1);
+
+  setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
+  destroyed = true;
+  completeAccess(null);
+  assert.equal(scan.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 1);
+
+  destroyed = false;
+  setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
+  GLOBALS.angularApp = { sender: { send, isDestroyed: () => false } };
   completeAccess(null);
   assert.equal(scan.mock.callCount(), 1);
   assert.equal(send.mock.callCount(), 1);
