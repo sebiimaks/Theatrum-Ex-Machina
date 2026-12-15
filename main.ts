@@ -140,6 +140,7 @@ interface DuplicateLegacyCatalogueResult {
 }
 
 interface NewCatalogueCreation {
+  deliveryRevision: number;
   assetDirectory: string;
   finalObject: FinalObject;
   outputDirectory: string;
@@ -1248,6 +1249,7 @@ async function openThisDamnFile(
   operationGeneration: number,
 ): Promise<void> {
   assertCurrentCatalogueOpenOperation(operationGeneration);
+  const deliveryRevision = GLOBALS.catalogueDeliveryRevision;
   let publishedDuplicatePath: string | undefined;
 
   if (isThumbnailRegenerationActive()) {
@@ -1292,6 +1294,7 @@ async function openThisDamnFile(
         duplicateResult.destinationPath,
         'read-write',
         operationGeneration,
+        deliveryRevision,
         duplicateResult.destinationPath,
       );
       assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1312,7 +1315,7 @@ async function openThisDamnFile(
       return;
     }
 
-    const openResult = await openCatalogueFile(pathToVhaFile, intent, operationGeneration);
+    const openResult = await openCatalogueFile(pathToVhaFile, intent, operationGeneration, deliveryRevision);
     assertCurrentCatalogueOpenOperation(operationGeneration);
     if (openResult.opened && openResult.loadedFromBackup) {
       notifyCatalogueLoadedFromBackup({
@@ -1350,6 +1353,7 @@ async function openCatalogueFile(
   pathToVhaFile: string,
   accessMode: CatalogueAccessMode,
   operationGeneration: number,
+  deliveryRevision: number,
   publishedDuplicatePath?: string,
 ): Promise<CatalogueOpenResult> {
   assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1529,6 +1533,19 @@ async function openCatalogueFile(
     // Set globals only after a catalogue has been parsed, reviewed, and all
     // asynchronous recovery work has completed for this same generation.
     assertCurrentCatalogueOpenOperation(operationGeneration);
+    if (deliveryRevision !== GLOBALS.catalogueDeliveryRevision) {
+      await dialog.showMessageBox(win, {
+        buttons: ['OK'],
+        message: 'The current hub stayed open because new videos arrived.',
+        detail: publishedDuplicatePath || recoveredCatalogue
+          ? catalogueOpenFailureSuffix(publishedDuplicatePath, recoveredCatalogue)
+          : 'Wait for scanning to finish and try again.',
+        type: 'warning',
+      });
+      assertCurrentCatalogueOpenOperation(operationGeneration);
+      GLOBALS.angularApp.sender.send('catalogue-open-request-finished');
+      return { loadedFromBackup, opened: false, primaryError };
+    }
     closeAllWatchers();
     resetAllQueues();
     GLOBALS.catalogueAccessMode = accessMode;
@@ -1648,7 +1665,7 @@ trustedIpcOn('just-started', (event) => {
   fs.readFile(path.join(GLOBALS.settingsPath, 'settings.json'), (err, data) => {
     if (err) {
       win.setBounds({ x: 0, y: 0, width: screenWidth, height: screenHeight });
-      event.sender.send('set-language-based-off-system-locale', locale);
+      event.sender.send('set-language-based-off-system-locale', locale, GLOBALS.catalogueDeliveryRevision);
       if (catalogueOpenQueue.waitingCount === 0) {
         event.sender.send('please-open-wizard', true); // firstRun = true!
       }
@@ -1707,10 +1724,11 @@ trustedIpcOn('just-started', (event) => {
           previouslySavedSettings,
           locale,
           null,
+          GLOBALS.catalogueDeliveryRevision,
         );
 
       } catch (err) {
-        event.sender.send('set-language-based-off-system-locale', locale);
+        event.sender.send('set-language-based-off-system-locale', locale, GLOBALS.catalogueDeliveryRevision);
         if (catalogueOpenQueue.waitingCount === 0) {
           event.sender.send('please-open-wizard', false);
         }
@@ -1756,6 +1774,7 @@ trustedIpcOn('start-the-import', (
   event,
   wizard: WizardOptions,
   finalObjectToSave: FinalObject | null = null,
+  deliveryRevision: number,
 ) => {
 
   if (
@@ -1775,6 +1794,13 @@ trustedIpcOn('start-the-import', (
       title: 'Catalogue Is Busy',
       type: 'warning',
     });
+    return;
+  }
+
+  if (deliveryRevision !== GLOBALS.catalogueDeliveryRevision) {
+    const message = 'The current hub changed. Wait for scanning to finish and try creating the new hub again.';
+    void dialog.showMessageBox(win, { buttons: ['OK'], message, type: 'warning' });
+    event.sender.send('current-vha-file-save-failed', message);
     return;
   }
 
@@ -1898,6 +1924,7 @@ trustedIpcOn('start-the-import', (
 
       writeVhaFileAndStartExtraction(operationGeneration, {
         assetDirectory: hubAssetsDirectory,
+        deliveryRevision,
         finalObject,
         outputDirectory: outDir,
         sourceCanonicalPath,
@@ -1946,6 +1973,10 @@ trustedIpcOn('start-the-import', (
           saveFailed(error);
           return;
         }
+        if (deliveryRevision !== GLOBALS.catalogueDeliveryRevision) {
+          saveFailed(new Error('New videos arrived during the save. Wait for scanning to finish and try again.'));
+          return;
+        }
         reconcileSourceFoldersBeforeCatalogueSwitch(authorizedFinalObject.inputDirs);
         GLOBALS.authorizedCatalogueImageHashes = catalogueMediaAuthorityHashes(nextMediaAuthority);
         GLOBALS.authorizedCatalogueMediaLocations = nextMediaAuthority;
@@ -1986,6 +2017,17 @@ function writeVhaFileAndStartExtraction(
         message: 'The new catalogue could not be saved.',
         title: 'Catalogue Save Failed',
         type: 'error',
+      });
+      finishCatalogueOpenOperation(operationGeneration);
+      return;
+    }
+
+    if (creation.deliveryRevision !== GLOBALS.catalogueDeliveryRevision) {
+      void dialog.showMessageBox(win, {
+        buttons: ['OK'],
+        message: 'The new catalogue was created. The current hub stayed open because new videos arrived during creation.',
+        detail: 'Save the current hub before opening the new catalogue.',
+        type: 'warning',
       });
       finishCatalogueOpenOperation(operationGeneration);
       return;
@@ -2086,6 +2128,7 @@ trustedIpcOn('load-this-vha-file', (
   pathToVhaFile: string,
   finalObjectToSave: FinalObject,
   intent: unknown = 'read-write',
+  deliveryRevision: number,
 ) => {
   // The renderer already queues normal requests, but it is not an authority
   // boundary. Do not let a compromised or stale renderer start a second
@@ -2099,6 +2142,18 @@ trustedIpcOn('load-this-vha-file', (
     if (!event.sender.isDestroyed()) {
       event.sender.send('catalogue-open-request-finished');
     }
+    return;
+  }
+  const newerChanges = (): boolean => {
+    if (deliveryRevision === GLOBALS.catalogueDeliveryRevision) {
+      return false;
+    }
+    const message = 'New videos arrived. Wait for scanning to finish and open the other hub again.';
+    void dialog.showMessageBox(win, { buttons: ['OK'], message, type: 'warning' });
+    event.sender.send('current-vha-file-save-failed', message);
+    return true;
+  };
+  if (newerChanges()) {
     return;
   }
   try {
@@ -2181,6 +2236,10 @@ trustedIpcOn('load-this-vha-file', (
           type: 'error',
         });
         event.sender.send('current-vha-file-save-failed', error.message);
+        finishCatalogueOpenOperation(operationGeneration);
+        return;
+      }
+      if (newerChanges()) {
         finishCatalogueOpenOperation(operationGeneration);
         return;
       }

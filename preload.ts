@@ -34,7 +34,6 @@ const sendChannels = new Set<string>([
   'renderer-startup-complete',
   'replace-thumbnail',
   'rescan-source-folder-scope',
-  'save-current-vha-file',
   'select-default-video-player',
   'set-app-icon-theme',
   'start-the-import',
@@ -52,6 +51,7 @@ const invokeChannels = new Set<string>([
   'export-catalogue-metadata',
   'export-vha2-catalogue',
   'import-catalogue-metadata',
+  'save-current-vha-file',
   'update-source-folder-ignored-subdirectories',
 ]);
 
@@ -63,7 +63,6 @@ const eventChannels = new Set<string>([
   'close-window-cancelled',
   'close-window-save-failed',
   'current-vha-file-save-failed',
-  'current-vha-file-saved',
   'custom-thumbnail-replaced',
   'directory-now-connected',
   'directory-now-disconnected',

@@ -1,8 +1,8 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, type OnDestroy, signal } from '@angular/core';
 
 import {
   CatalogueOpenCoordinator,
-  CatalogueOpenCoordinatorHooks,
+  type CatalogueOpenCoordinatorHooks,
 } from '../common/catalogue-open-coordinator';
 import { ElectronService } from '../providers/electron.service';
 
@@ -12,6 +12,8 @@ import { ElectronService } from '../providers/electron.service';
 @Injectable({ providedIn: 'root' })
 export class CatalogueOpenCoordinatorService implements OnDestroy {
 
+  private readonly opening = signal(false);
+  readonly isOpening = this.opening.asReadonly();
   private readonly coordinator: CatalogueOpenCoordinator;
   private ipcDisposers: (() => void)[] = [];
 
@@ -20,13 +22,17 @@ export class CatalogueOpenCoordinatorService implements OnDestroy {
       acknowledgeExternalRequest: (): void => {
         this.electronService.ipcRenderer.send('catalogue-open-request-consumed');
       },
-      loadCatalogue: (fullPath, currentCatalogue, intent): void => {
+      loadCatalogue: (fullPath, currentCatalogue, intent, deliveryRevision): void => {
         this.electronService.ipcRenderer.send(
           'load-this-vha-file',
           fullPath,
           currentCatalogue,
           intent,
+          deliveryRevision,
         );
+        // Keep the sent snapshot stable until the new hub arrives or the
+        // request is cancelled. Scanner deliveries are checked by main.
+        this.opening.set(true);
       },
       markRendererStartupComplete: (): void => {
         this.electronService.ipcRenderer.send('renderer-startup-complete');
@@ -50,12 +56,14 @@ export class CatalogueOpenCoordinatorService implements OnDestroy {
   }
 
   disconnect(): void {
+    this.opening.set(false);
     this.ipcDisposers.forEach((dispose: () => void) => dispose());
     this.ipcDisposers = [];
     this.coordinator.disconnect();
   }
 
   finishOpen(): void {
+    this.opening.set(false);
     this.coordinator.finishOpen();
   }
 
@@ -69,6 +77,10 @@ export class CatalogueOpenCoordinatorService implements OnDestroy {
 
   requestOpen(fullPath: string, acknowledgeExternalRequest = false): void {
     this.coordinator.requestOpen(fullPath, acknowledgeExternalRequest);
+  }
+
+  setSaving(saving: boolean): void {
+    this.coordinator.setSaving(saving);
   }
 
   setBackupNoticeOpen(open: boolean): void {

@@ -1388,7 +1388,9 @@ function sendNewVideoMetadata(
     GLOBALS.authorizedCatalogueMediaLocations,
     imageElement,
   );
-  GLOBALS.angularApp.sender.send('new-video-meta', elementForAngular, scannedSourcePath);
+  GLOBALS.angularApp.sender.send(
+    'new-video-meta', elementForAngular, scannedSourcePath, ++GLOBALS.catalogueDeliveryRevision,
+  );
 
   if (
     shouldQueueAutomaticPreviews(imageElement, generateAutomaticPreviews)

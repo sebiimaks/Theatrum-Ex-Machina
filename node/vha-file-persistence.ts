@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -31,8 +33,8 @@ interface VhaFileCandidate {
 }
 
 const writeQueues = new Map<string, Promise<unknown>>();
-let temporaryFileCounter = 0;
-export const CATALOGUE_FILE_MAX_BYTES = 256 * 1024 * 1024;
+const CATALOGUE_FILE_MAX_MIB = 256;
+export const CATALOGUE_FILE_MAX_BYTES = CATALOGUE_FILE_MAX_MIB * 1024 * 1024;
 const CATALOGUE_SOURCE_MAX_COUNT = 4096;
 
 function asError(error: unknown): Error {
@@ -43,11 +45,21 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function catalogueSizeError(bytes: number): Error {
+  return new Error(
+    `The catalogue is ${bytes.toLocaleString('en-US')} bytes, above the ${CATALOGUE_FILE_MAX_MIB} MiB safety limit. Reduce the catalogue size before saving.`,
+  );
+}
+
 /**
  * Parse and minimally validate a catalogue.
  * Version 2 catalogues legitimately use `inputDir` until upgraded after loading.
  */
 export function parseVhaJson(raw: string | Buffer): FinalObject {
+  // The writers call this before rotating a backup or creating a destination.
+  // Count the on-disk UTF-8 bytes, including a possible byte order mark.
+  const bytes = Buffer.byteLength(raw, 'utf8');
+  if (bytes > CATALOGUE_FILE_MAX_BYTES) { throw catalogueSizeError(bytes); }
   const json = raw.toString().replace(/^\uFEFF/, '');
   const parsed: unknown = JSON.parse(json);
 
@@ -190,7 +202,7 @@ async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
     }
     if (stats.size > CATALOGUE_FILE_MAX_BYTES) {
       return {
-        error: new Error('The catalogue file is larger than the 256 MB safety limit.'),
+        error: catalogueSizeError(stats.size),
         failure: 'invalid',
       };
     }
@@ -202,13 +214,8 @@ async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
     };
   }
   try {
+    // parseVhaJson checks the actual byte count again if the file grew during the read.
     raw = await fs.promises.readFile(filePath, 'utf8');
-    if (Buffer.byteLength(raw, 'utf8') > CATALOGUE_FILE_MAX_BYTES) {
-      return {
-        error: new Error('The catalogue file grew beyond the 256 MB safety limit while it was being read.'),
-        failure: 'invalid',
-      };
-    }
   } catch (error) {
     const fileError = error as NodeJS.ErrnoException;
     return {
@@ -271,8 +278,7 @@ export async function readVhaFileWithBackup(pathToTheFile: string): Promise<VhaF
 }
 
 function createTemporaryPath(targetPath: string, label: string): string {
-  temporaryFileCounter++;
-  return `${targetPath}.${label}-${process.pid}-${Date.now()}-${temporaryFileCounter}`;
+  return `${targetPath}.${label}-${randomUUID()}`;
 }
 
 async function removeTemporaryFile(filePath: string): Promise<void> {
@@ -286,14 +292,78 @@ async function removeTemporaryFile(filePath: string): Promise<void> {
   }
 }
 
-async function writeSyncedFile(filePath: string, contents: string): Promise<void> {
-  const fileHandle = await fs.promises.open(filePath, 'wx');
+// Keep every staged file private, including a failed replacement retained for
+// manual recovery. An existing owner-read-only file must stay read-only.
+async function replacementPermissions(targetPath: string): Promise<fs.Stats | undefined> {
+  if (process.platform === 'win32') { return undefined; }
   try {
-    await fileHandle.writeFile(contents, 'utf8');
-    await fileHandle.sync();
-  } finally {
-    await fileHandle.close();
+    const target = await fs.promises.lstat(targetPath);
+    return target.isFile() ? target : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') { throw error; }
+    return undefined;
   }
+}
+
+// All callers have already validated the input. Check for exactly that JSON
+// through the same descriptor, even when the final permissions prevent a
+// second open. Decode incrementally to avoid parsing a second full catalogue.
+async function verifyJsonWrite(handle: fs.promises.FileHandle, contents: string): Promise<void> {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  const buffer = Buffer.allocUnsafe(Math.min(256 * 1024, contents.length || 1));
+  let offset = 0;
+  let matched = 0;
+  while (true) {
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+    const text = decoder.decode(buffer.subarray(0, bytesRead), { stream: bytesRead > 0 });
+    if (!contents.startsWith(text, matched)) { break; }
+    matched += text.length;
+    if (!bytesRead) {
+      if (matched === contents.length) { return; }
+      break;
+    }
+    offset += bytesRead;
+  }
+  throw new Error('The completed file did not match the data to save.');
+}
+
+async function stageJson(
+  filePath: string,
+  contents: string,
+  mode = 0o600,
+): Promise<fs.promises.FileHandle> {
+  // An exclusive open failure must never trigger cleanup of someone else's file.
+  const handle = await fs.promises.open(filePath, 'wx+', mode);
+  try {
+    await handle.writeFile(contents, 'utf8');
+    await handle.sync();
+    await verifyJsonWrite(handle, contents);
+    return handle;
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    await removeTemporaryFile(filePath);
+    throw error;
+  }
+}
+
+async function restoreCatalogueSharing(handle: fs.promises.FileHandle, previous: fs.Stats): Promise<void> {
+  // Only restore a primary catalogue's existing read/write sharing after
+  // publication, through our own descriptor. A different group could grant
+  // access to different people. Backups and recovered copies stay private.
+  try {
+    const current = await handle.stat();
+    if (previous.uid === current.uid && previous.gid === current.gid) {
+      await handle.chmod(previous.mode & 0o666);
+      await handle.sync();
+    }
+  } catch {
+    // Publication succeeded. Do not report a failed write after the commit.
+    console.warn('The catalogue was saved, but its previous sharing permissions could not be restored.');
+  }
+}
+
+async function closePublishedFile(handle: fs.promises.FileHandle): Promise<void> {
+  await handle.close().catch(() => console.warn('Could not close a synced JSON file.'));
 }
 
 async function syncParentDirectory(filePath: string): Promise<void> {
@@ -356,26 +426,23 @@ async function preserveFailedReplacement(temporaryPath: string, targetPath: stri
 async function replaceWithValidatedJson(
   targetPath: string,
   contents: string,
-  validate: (contentsToValidate: string) => unknown,
+  preserveSharing = false,
 ): Promise<void> {
+  const previous = await replacementPermissions(targetPath);
   const temporaryPath = createTemporaryPath(targetPath, 'tmp');
 
+  const handle = await stageJson(temporaryPath, contents, previous ? previous.mode & 0o600 : 0o600);
+  const shared = preserveSharing && previous && (previous.mode & 0o066) ? previous : undefined;
   try {
-    await writeSyncedFile(temporaryPath, contents);
-    const completedContents = await fs.promises.readFile(temporaryPath, 'utf8');
-    validate(completedContents);
-  } catch (error) {
-    await removeTemporaryFile(temporaryPath);
-    throw error;
-  }
-
-  try {
+    // Close before rename on Windows and on volumes that restrict open-file
+    // renames, unless we need this exact descriptor to restore POSIX sharing.
+    if (!shared) { await handle.close(); }
     await renameWithRetry(temporaryPath, targetPath);
+    if (shared) { await restoreCatalogueSharing(handle, shared); }
     await syncParentDirectory(targetPath);
   } catch (error) {
     try {
       const targetContents = await fs.promises.readFile(targetPath, 'utf8');
-      validate(targetContents);
       if (targetContents === contents) {
         await removeTemporaryFile(temporaryPath);
         return;
@@ -387,6 +454,8 @@ async function replaceWithValidatedJson(
     const preservedPath = await preserveFailedReplacement(temporaryPath, targetPath);
     const renameError = asError(error);
     throw new Error(`${renameError.message} The completed data was preserved at ${preservedPath}`);
+  } finally {
+    if (shared) { await closePublishedFile(handle); }
   }
 }
 
@@ -415,7 +484,7 @@ async function updateBackupFromValidPrimary(pathToTheFile: string): Promise<void
     throw current.error || new Error('The existing catalogue could not be validated and was not overwritten.');
   }
 
-  await replaceWithValidatedJson(pathToTheFile + '.bak', current.raw, parseVhaJson);
+  await replaceWithValidatedJson(pathToTheFile + '.bak', current.raw);
 }
 
 /**
@@ -426,7 +495,7 @@ export function writeVhaJsonAtomically(pathToTheFile: string, json: string): Pro
   return enqueueWrite(pathToTheFile, async () => {
     parseVhaJson(json);
     await updateBackupFromValidPrimary(pathToTheFile);
-    await replaceWithValidatedJson(pathToTheFile, json, parseVhaJson);
+    await replaceWithValidatedJson(pathToTheFile, json, true);
   });
 }
 
@@ -442,10 +511,9 @@ export function writeVhaJsonExclusively(pathToTheFile: string, json: string): Pr
     parseVhaJson(json);
     const temporaryPath = createTemporaryPath(pathToTheFile, 'tmp');
 
+    const staged = await stageJson(temporaryPath, json);
     try {
-      await writeSyncedFile(temporaryPath, json);
-      const completedContents = await fs.promises.readFile(temporaryPath, 'utf8');
-      parseVhaJson(completedContents);
+      await staged.close();
       try {
         await fs.promises.link(temporaryPath, pathToTheFile);
       } catch (error) {
@@ -457,29 +525,10 @@ export function writeVhaJsonExclusively(pathToTheFile: string, json: string): Pr
           throw error;
         }
 
-        // Some SMB/NAS volumes do not support hard links. COPYFILE_EXCL keeps
-        // the no-overwrite guarantee there; the completed temporary file stays
-        // available until the destination has also been synced and validated.
-        try {
-          await fs.promises.copyFile(temporaryPath, pathToTheFile, fs.constants.COPYFILE_EXCL);
-          const destinationHandle = await fs.promises.open(pathToTheFile, 'r+');
-          try {
-            await destinationHandle.sync();
-          } finally {
-            await destinationHandle.close();
-          }
-          const destinationContents = await fs.promises.readFile(pathToTheFile, 'utf8');
-          parseVhaJson(destinationContents);
-          if (destinationContents !== json) {
-            throw new Error('The completed catalogue copy did not match its source data.');
-          }
-        } catch (copyError) {
-          const exclusiveCopyError = copyError as NodeJS.ErrnoException;
-          if (exclusiveCopyError.code !== 'EEXIST') {
-            await removeTemporaryFile(pathToTheFile);
-          }
-          throw copyError;
-        }
+        // A network volume may reject hard links. Publish exclusively there
+        // too, with the same private creation mode and read-back checks.
+        const fallback = await stageJson(pathToTheFile, json);
+        await closePublishedFile(fallback);
       }
       await syncParentDirectory(pathToTheFile);
     } catch (error) {
@@ -506,7 +555,7 @@ export function writeVhaJsonExclusively(pathToTheFile: string, json: string): Pr
 export function writeJsonAtomically(pathToTheFile: string, json: string): Promise<void> {
   return enqueueWrite(pathToTheFile, async () => {
     JSON.parse(json);
-    await replaceWithValidatedJson(pathToTheFile, json, JSON.parse);
+    await replaceWithValidatedJson(pathToTheFile, json);
   });
 }
 
@@ -526,26 +575,21 @@ export function recoverVhaFileFromBackup(pathToTheFile: string): Promise<VhaFile
     }
 
     let corruptPath: string | undefined;
-    try {
-      const primaryStats = await fs.promises.stat(pathToTheFile);
-      if (primaryStats.size > 0) {
-        corruptPath = createCorruptCopyPath(pathToTheFile);
-        await fs.promises.copyFile(pathToTheFile, corruptPath, fs.constants.COPYFILE_EXCL);
-        const corruptFileHandle = await fs.promises.open(corruptPath, 'r+');
-        try {
-          await corruptFileHandle.sync();
-        } finally {
-          await corruptFileHandle.close();
-        }
-      }
-    } catch (error) {
-      const fileError = error as NodeJS.ErrnoException;
-      if (fileError.code !== 'ENOENT') {
-        throw error;
-      }
+    const primary = await fs.promises.stat(pathToTheFile).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') { throw error; }
+      return undefined;
+    });
+    if (primary && primary.size > 0) {
+      corruptPath = createCorruptCopyPath(pathToTheFile);
+      // Damaged input may be larger than the safety limit. Stream it exactly
+      // as found, without copying wider permissions or loading it into memory.
+      await pipeline(
+        fs.createReadStream(pathToTheFile),
+        fs.createWriteStream(corruptPath, { flags: 'wx', mode: primary.mode & 0o600, flush: true }),
+      );
     }
 
-    await replaceWithValidatedJson(pathToTheFile, backup.raw, parseVhaJson);
+    await replaceWithValidatedJson(pathToTheFile, backup.raw);
     return {
       corruptPath,
       finalObject: backup.finalObject,

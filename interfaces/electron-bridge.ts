@@ -34,7 +34,6 @@ export const RENDERER_TO_MAIN_CHANNELS = [
   'renderer-startup-complete',
   'replace-thumbnail',
   'rescan-source-folder-scope',
-  'save-current-vha-file',
   'select-default-video-player',
   'set-app-icon-theme',
   'start-the-import',
@@ -52,6 +51,7 @@ export const RENDERER_TO_MAIN_INVOKE_CHANNELS = [
   'export-catalogue-metadata',
   'export-vha2-catalogue',
   'import-catalogue-metadata',
+  'save-current-vha-file',
   'update-source-folder-ignored-subdirectories',
 ] as const;
 
@@ -63,7 +63,6 @@ export const MAIN_TO_RENDERER_CHANNELS = [
   'close-window-cancelled',
   'close-window-save-failed',
   'current-vha-file-save-failed',
-  'current-vha-file-saved',
   'custom-thumbnail-replaced',
   'directory-now-connected',
   'directory-now-disconnected',

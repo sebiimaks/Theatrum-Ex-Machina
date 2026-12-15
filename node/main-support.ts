@@ -606,6 +606,7 @@ export function sendFinalObjectToAngular(
     getHtmlPath(globals.selectedOutputFolder),
     catalogueSettingsNormalized,
     globals.catalogueAccessMode,
+    ++globals.catalogueDeliveryRevision,
   );
 }
 

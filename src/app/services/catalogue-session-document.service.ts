@@ -34,6 +34,19 @@ export class CatalogueSessionDocumentService {
     return catalogueDocumentForSave(collectCatalogueDocumentSource(context, this.stateSources));
   }
 
+  get hasChanges(): boolean {
+    return this.imageElementService.finalArrayNeedsSaving || this.autoTagsSaveService.needToSave();
+  }
+
+  captureSave(): () => void {
+    const acknowledgeImages = this.imageElementService.changes.capture();
+    const acknowledgeTags = this.autoTagsSaveService.changes.capture();
+    return () => {
+      acknowledgeImages();
+      acknowledgeTags();
+    };
+  }
+
   private get stateSources(): CatalogueDocumentStateSources {
     return {
       autoTags: this.autoTagsSaveService,

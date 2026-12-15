@@ -15,6 +15,7 @@ export interface CatalogueOpenCoordinatorHooks {
   canBeginOpen(): boolean;
   chooseLegacyCatalogueOpen(fullPath: string): Promise<LegacyCatalogueOpenChoice | undefined>;
   getCurrentCatalogueForSave(): FinalObject | null;
+  getDeliveryRevision(): number;
   legacyOpenCancelled?(fullPath: string): void;
 }
 
@@ -24,6 +25,7 @@ export interface CatalogueOpenCoordinatorTransport {
     fullPath: string,
     currentCatalogue: FinalObject | null,
     intent: CatalogueOpenIntent,
+    deliveryRevision: number,
   ): void;
   markRendererStartupComplete(): void;
 }
@@ -49,6 +51,7 @@ export class CatalogueOpenCoordinator {
   private hooks: CatalogueOpenCoordinatorHooks | undefined;
   private legacyDecisionRequest: CatalogueOpenRequest | null = null;
   private openInFlight = false;
+  private saving = false;
   private pendingRequests: CatalogueOpenRequest[] = [];
   private queueDrainHandle: unknown;
   private rendererStartupComplete = false;
@@ -77,6 +80,7 @@ export class CatalogueOpenCoordinator {
     this.hooks = undefined;
     this.legacyDecisionRequest = null;
     this.openInFlight = false;
+    this.saving = false;
     this.pendingRequests = [];
     this.queueDrainHandle = undefined;
     this.rendererStartupComplete = false;
@@ -92,13 +96,14 @@ export class CatalogueOpenCoordinator {
     };
     const hooks = this.requireHooks();
 
-    if (!hooks.canBeginOpen()) {
-      this.acknowledgeExternalOpen(request);
+    if (this.isBusy()) {
+      this.pendingRequests.push(request);
       return;
     }
 
-    if (this.isBusy()) {
-      this.pendingRequests.push(request);
+    if (!hooks.canBeginOpen()) {
+      this.acknowledgeExternalOpen(request);
+      this.schedulePendingOpen();
       return;
     }
 
@@ -123,6 +128,13 @@ export class CatalogueOpenCoordinator {
     }
     this.rendererStartupComplete = true;
     this.transport.markRendererStartupComplete();
+  }
+
+  setSaving(saving: boolean): void {
+    this.saving = saving;
+    if (!saving) {
+      this.schedulePendingOpen();
+    }
   }
 
   setBackupNoticeOpen(open: boolean): void {
@@ -179,12 +191,14 @@ export class CatalogueOpenCoordinator {
       fullPath,
       this.requireHooks().getCurrentCatalogueForSave(),
       intent,
+      this.requireHooks().getDeliveryRevision(),
     );
   }
 
   private isBusy(): boolean {
     return (
       this.openInFlight
+      || this.saving
       || this.queueDrainHandle !== undefined
       || this.legacyDecisionRequest !== null
       || this.backupNoticeOpen
@@ -210,6 +224,7 @@ export class CatalogueOpenCoordinator {
         drainGeneration !== this.sessionGeneration
         || !this.hooks
         || this.openInFlight
+        || this.saving
         || this.legacyDecisionRequest !== null
         || this.backupNoticeOpen
       ) {

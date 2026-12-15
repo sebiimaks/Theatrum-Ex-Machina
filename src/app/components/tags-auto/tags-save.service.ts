@@ -1,18 +1,20 @@
 import { Injectable } from '@angular/core';
 
+import { CatalogueChanges } from '../../common/catalogue-session-document';
+
 @Injectable()
 export class AutoTagsSaveService {
 
   addTags: string[] = [];
   removeTags: string[] = [];
 
-  needToSaveTags = false;
+  readonly changes = new CatalogueChanges();
 
   /**
    * Return `true` if tags have been updated
    */
   public needToSave(): boolean {
-    return this.needToSaveTags;
+    return this.changes.dirty;
   }
 
   /**
@@ -20,7 +22,7 @@ export class AutoTagsSaveService {
    * @param tag
    */
   public addAddTag(tag: string): void {
-    this.needToSaveTags = true;
+    this.changes.markChanged();
 
     const index = this.removeTags.indexOf(tag);
 
@@ -40,7 +42,7 @@ export class AutoTagsSaveService {
    * @param tag
    */
   public addRemoveTag(tag: string): void {
-    this.needToSaveTags = true;
+    this.changes.markChanged();
 
     const index = this.addTags.indexOf(tag);
 
@@ -77,7 +79,7 @@ export class AutoTagsSaveService {
   public restoreSavedTags(savedAddTags: string[], savedRemoveTags: string[]): void {
     this.addTags = savedAddTags;
     this.removeTags = savedRemoveTags;
-    this.needToSaveTags = false;
+    this.changes.reset();
   }
 
 }

@@ -4,6 +4,7 @@ import * as path from 'path';
 const fs = require('fs');
 const spawn = require('child_process').spawn;
 
+import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
 import { GLOBALS } from './main-globals';
 import { reconnectSourceFolder } from './source-folder-relink';
 import { ImageElement, FinalObject } from '../interfaces/final-object.interface';
@@ -568,9 +569,7 @@ export function setUpIpcMessages(
         && (readOnlyMutationChannels.has(channel) || channel === 'close-window')
       ) {
         console.warn('Ignored catalogue mutation while persistence is active:', channel);
-        if (channel === 'save-current-vha-file' && !event.sender.isDestroyed()) {
-          event.sender.send('current-vha-file-save-failed', 'Another catalogue save is already in progress.');
-        } else if (channel === 'close-window' && !event.sender.isDestroyed()) {
+        if (channel === 'close-window' && !event.sender.isDestroyed()) {
           event.sender.send('close-window-save-failed', 'Another catalogue save is already in progress.');
         }
         return;
@@ -1777,63 +1776,46 @@ export function setUpIpcMessages(
   /**
    * Save the currently open VHA file without closing the app.
    */
-  trustedIpcOn('save-current-vha-file', (event, finalObjectToSave: FinalObject) => {
-    if (finalObjectToSave === null) {
-      try {
-        captureCatalogueSession();
-      } catch (error) {
-        event.sender.send(
-          'current-vha-file-save-failed',
-          error instanceof Error ? error.message : String(error),
-        );
-        return;
-      }
-      event.sender.send('current-vha-file-saved');
-      return;
-    }
+  trustedIpcHandle('save-current-vha-file', async (
+    _event, finalObjectToSave: FinalObject, deliveryRevision: number,
+  ): Promise<CatalogueSaveResult> => {
     if (isThumbnailRegenerationActive()) {
-      event.sender.send(
-        'current-vha-file-save-failed',
-        'Wait for thumbnail regeneration to finish before saving the catalogue.',
-      );
-      return;
+      return { status: 'busy', error: 'Wait for thumbnail regeneration to finish before saving the catalogue.' };
     }
 
-    let session: CatalogueSessionSnapshot;
-    let commit: AuthorizedCatalogueCommit;
-    let baselineAuthority: Set<string>;
+    // A scan result may already be authorized here but still in transit to
+    // the renderer. Never reconcile its authority against that older list.
+    if (deliveryRevision !== GLOBALS.catalogueDeliveryRevision) {
+      return { status: 'busy', error: 'The catalogue has changed. Please save again.' };
+    }
+
+    GLOBALS.cataloguePersistenceActive = true;
     try {
-      session = captureCatalogueSession();
-      GLOBALS.cataloguePersistenceActive = true;
-      baselineAuthority = new Set(GLOBALS.authorizedCatalogueMediaLocations);
-      commit = prepareRendererCatalogueCommit(finalObjectToSave);
-    } catch (error) {
-      releaseCataloguePersistence();
-      event.sender.send(
-        'current-vha-file-save-failed',
-        error instanceof Error ? error.message : String(error),
-      );
-      return;
-    }
-
-    writeVhaFileToDisk(commit.finalObject, session.cataloguePath, (err) => {
-      if (err) {
-        releaseCataloguePersistence();
-        event.sender.send('current-vha-file-save-failed', err.message || err.toString());
-        return;
-      }
+      const session = captureCatalogueSession();
+      const baselineAuthority = new Set(GLOBALS.authorizedCatalogueMediaLocations);
+      const commit = prepareRendererCatalogueCommit(finalObjectToSave);
+      await new Promise<void>((resolve, reject) => {
+        writeVhaFileToDisk(commit.finalObject, session.cataloguePath, (error?: Error) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        });
+      });
       if (!catalogueSessionIsCurrent(session)) {
-        releaseCataloguePersistence();
-        event.sender.send('current-vha-file-save-failed', 'The active catalogue changed while it was being saved.');
-        return;
+        return { status: 'error', error: 'The active catalogue changed while it was being saved.' };
       }
       preserveTrustedScannerAdditions(baselineAuthority, commit);
       reconcileSelectedSourceFolders(commit.finalObject.inputDirs);
       GLOBALS.authorizedCatalogueImageHashes = commit.imageHashes;
       GLOBALS.authorizedCatalogueMediaLocations = commit.mediaAuthority;
+      return { status: 'saved' };
+    } catch (error) {
+      return { status: 'error', error: error instanceof Error ? error.message : String(error) };
+    } finally {
       releaseCataloguePersistence();
-      event.sender.send('current-vha-file-saved');
-    });
+    }
   });
 
   /**
@@ -2142,7 +2124,9 @@ export function setUpIpcMessages(
   /**
    * Close the window / quit / exit the app
    */
-  trustedIpcOn('close-window', (event, settingsToSave: SettingsObject, finalObjectToSave: FinalObject | null) => {
+  trustedIpcOn('close-window', (
+    event, settingsToSave: SettingsObject, finalObjectToSave: FinalObject | null, deliveryRevision: number,
+  ) => {
     let closeSession: CloseSessionSnapshot;
     let closeBaselineAuthority: Set<string>;
     try {
@@ -2176,6 +2160,19 @@ export function setUpIpcMessages(
       } else {
         dialog.showMessageBox(dialogOptions);
       }
+    };
+
+    // A scan can finish before the close request arrives, during a native
+    // confirmation, or while settings or the catalogue are being written.
+    const hasNewerCatalogue = (): boolean => {
+      if (!closeSession.catalogue || deliveryRevision === GLOBALS.catalogueDeliveryRevision) {
+        return false;
+      }
+      reportCloseFailure(
+        new Error('There are newer catalogue changes. Wait for scanning to finish and close again.'),
+        'The app will remain open to keep the latest changes.',
+      );
+      return true;
     };
 
     const closeWindow = () => {
@@ -2221,6 +2218,9 @@ export function setUpIpcMessages(
     };
 
     const saveAndClose = (): void => {
+      if (hasNewerCatalogue()) {
+        return;
+      }
       let json: string;
       let authorizedCommit: AuthorizedCatalogueCommit | null = null;
       try {
@@ -2278,6 +2278,9 @@ export function setUpIpcMessages(
           );
           return;
         }
+        if (hasNewerCatalogue()) {
+          return;
+        }
         if (
           !closeSession.catalogue
           || finalObjectToSave === null
@@ -2305,6 +2308,9 @@ export function setUpIpcMessages(
               new Error('The active catalogue changed while it was being saved.'),
               'The app will remain open because the active catalogue changed during saving.',
             );
+            return;
+          }
+          if (hasNewerCatalogue()) {
             return;
           }
           preserveTrustedScannerAdditions(closeBaselineAuthority, authorizedCommit);
