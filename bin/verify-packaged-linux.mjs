@@ -657,12 +657,16 @@ function verifyCorrespondingSource(correspondingSourcePath, packagedManifest, re
 }
 
 async function verifyPackagedStartup(executablePath) {
+  const required = process.env.THEATRUM_REQUIRE_XVFB_SMOKE === '1';
   if (process.env.THEATRUM_SKIP_PACKAGED_SMOKE_TEST === '1') {
+    if (required) {
+      throw new Error('Cannot skip a required Linux startup smoke test.');
+    }
     console.log('Skipping packaged Linux startup smoke test by request.');
     return;
   }
   if (!commandExists('xvfb-run')) {
-    if (process.env.THEATRUM_REQUIRE_XVFB_SMOKE === '1') {
+    if (required) {
       throw new Error('xvfb-run is required for the packaged Linux startup smoke test.');
     }
     console.log('xvfb-run is unavailable; skipping the optional packaged Linux startup smoke test.');

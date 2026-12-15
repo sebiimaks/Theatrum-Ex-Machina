@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   build-linux-deb:
+    if: github.repository == 'sebiimaks/Theatrum-Ex-Machina'
     name: Build and verify Linux AMD64 Debian package
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -22,12 +23,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install native build and test prerequisites
         run: |
@@ -60,6 +63,9 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      - name: Install the locked Electron runtime
+        run: ./node_modules/.bin/install-electron
+
       - name: Build Linux media tools from reviewed sources
         run: npm run media:build
 
@@ -69,29 +75,17 @@ jobs:
       - name: Run tests
         run: xvfb-run --auto-servernum npm test
 
-      - name: Prepare packaged runtime and legal notices
-        run: npm run media:prepare
-
-      - name: Build production renderer
-        run: npm run build:prod
-
-      - name: Build Linux AMD64 Debian package
-        run: ./node_modules/.bin/electron-builder build --linux deb --x64 --publish never
-
-      - name: Create matching Linux media source archive
-        run: npm run media:source:linux
-
-      - name: Verify packaged application and corresponding source
+      - name: Build and verify the Debian test package and matching source
         env:
           THEATRUM_REQUIRE_XVFB_SMOKE: '1'
-        run: npm run verify:linux:release
+        run: npm run electron:linux:test
 
       - name: Verify Debian installation
         shell: bash
         run: |
           set -euo pipefail
           release_version="$(node -p "require('./package.json').version")"
-          deb_path="release/theatrum-ex-machina-v${release_version}-linux-amd64.deb"
+          deb_path="release-test/theatrum-ex-machina-v${release_version}-linux-amd64.deb"
 
           sudo apt-get install --yes --no-install-recommends "./${deb_path}"
           test "$(dpkg-query --show --showformat='${Version}' theatrum-ex-machina)" = "${release_version}"
@@ -104,7 +98,7 @@ jobs:
           release_version="$(node -p "require('./package.json').version")"
           for suite in bookworm trixie; do
             docker run --rm --platform linux/amd64 --shm-size=256m \
-              --volume "$PWD/release:/packages:ro" \
+              --volume "$PWD/release-test:/packages:ro" \
               --volume "$PWD/bin/verify-debian-install.sh:/verify-debian-install.sh:ro" \
               "debian:${suite}-slim" \
               sh /verify-debian-install.sh \
@@ -121,30 +115,31 @@ jobs:
           source_name="theatrum-ex-machina-media-source-v${release_version}-linux-amd64.tar.xz"
           checksum_name="SHA256SUMS-linux-amd64"
 
-          test -s "release/${deb_name}"
-          test -s "release/${source_name}"
+          test -s "release-test/${deb_name}"
+          test -s "release-test/${source_name}"
 
           (
-            cd release
-            sha256sum "${deb_name}" "${source_name}" > "${checksum_name}"
+            cd release-test
+            sha256sum "${deb_name}" "${source_name}" TEST-BUILD.json > "${checksum_name}"
             sha256sum --check "${checksum_name}"
           )
 
           {
             echo "release-version=${release_version}"
-            echo "deb-path=release/${deb_name}"
-            echo "source-path=release/${source_name}"
-            echo "checksum-path=release/${checksum_name}"
+            echo "deb-path=release-test/${deb_name}"
+            echo "source-path=release-test/${source_name}"
+            echo "checksum-path=release-test/${checksum_name}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload verified Linux package bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: theatrum-ex-machina-v${{ steps.artifacts.outputs.release-version }}-linux-amd64
+          name: theatrum-ex-machina-v${{ steps.artifacts.outputs.release-version }}-linux-amd64-${{ github.sha }}
           path: |
             ${{ steps.artifacts.outputs.deb-path }}
             ${{ steps.artifacts.outputs.source-path }}
             ${{ steps.artifacts.outputs.checksum-path }}
+            release-test/TEST-BUILD.json
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
