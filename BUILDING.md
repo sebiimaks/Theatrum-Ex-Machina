@@ -27,6 +27,10 @@ npm run build:prod
 
 `npm run check` checks the desktop, renderer, worker, Angular templates and TypeScript tests, then runs lint. `npm run build:prod` compiles the app without packaging it. Use `npm start` for development.
 
+Fix all lint warnings before submitting a change. The lint check covers TypeScript files in the project root, `interfaces/`, `node/` and `src/`, including the test suites. Keep temporary checkouts and generated fixtures under `tmp/`.
+
+Use `import type` for interfaces and keep runtime imports for Angular dependency injection. The renderer type check uses `--verbatimModuleSyntax` and Angular checks constructor injection tokens. When changing an Electron message, update its argument or reply type in `interfaces/electron-bridge.ts` and test the corresponding runtime checks.
+
 The [validation workflow](./.github/workflows/validation.yml) runs these checks on pushes to `main` and on pull requests targeting `main` in the fork. It has read-only repository permissions and does not package, upload or publish the app. Debian package testing remains a separate manual workflow.
 
 When adding a test under `node/`, give it a `.test.ts` or `.test.mjs` suffix and register a `test:` script in `package.json`. Run TypeScript tests with `ts-node --preferTsExts --project tsconfig.persistence-tests.json` so local JavaScript from an earlier build cannot mask source changes.

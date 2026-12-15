@@ -28,7 +28,7 @@ import { metaAppear, textAppear } from '../../../common/animations';
 export class ClipComponent implements OnInit {
 
   readonly rightClick = output<RightClickEmit>();
-  readonly sheetClick = output<any>(); // does not emit data of any kind
+  readonly sheetClick = output<void>();
   readonly videoClick = output<VideoClickEmit>();
 
   @Input() video: ImageElement;
@@ -80,20 +80,24 @@ export class ClipComponent implements OnInit {
   @HostListener('mouseleave') onMouseLeave() {
     this.hover = false;
   }
-  @HostListener('window:blur', ['$event'])
-  onBlur(event: any): void {
+  @HostListener('window:blur')
+  onBlur(): void {
     this.appInFocus = false;
   }
-  @HostListener('window:focus', ['$event'])
-  onFocus(event: any): void {
+  @HostListener('window:focus')
+  onFocus(): void {
     this.appInFocus = true;
   }
 
-  stopPreview(event): any {
+  stopPreview(event: Event): void {
+    const preview = event.currentTarget;
+    if (!(preview instanceof HTMLVideoElement)) {
+      return;
+    }
     if (this.defaultThumbnailMode() && this.returnToFirstScreenshot()) {
-      event.target.load(); // Reload original thumbnail
+      preview.load(); // Reload original thumbnail
     } else {
-      event.target.pause();
+      preview.pause();
     }
   }
 

@@ -58,13 +58,13 @@ test('caps unsafe fixed counts without limiting legitimate interval catalogues',
   assert.equal(calculateScreenshotCount(settings({ n: 32 }), 600), MAX_FIXED_SCREENSHOT_COUNT);
   assert.equal(calculateScreenshotCount(settings({ fixed: false, height: 144, n: 1 }), 7200), 120);
   assert.equal(calculateScreenshotCount(settings({ fixed: false, n: 60 }), 21600), 6);
-  assert.ok(Number.isFinite(calculateScreenshotCount(settings({ n: <any>Number.NaN }), Number.NaN)));
+  assert.ok(Number.isFinite(calculateScreenshotCount(settings({ n: Number.NaN }), Number.NaN)));
   assert.ok(calculateScreenshotCount(settings({ fixed: false, n: 0 }), 3600) > 0);
 });
 
 test('normalizes unsafe settings consistently for display, saving, and extraction', () => {
   assert.equal(sanitizeScreenshotSettings(settings({ n: 32 })).n, 30);
-  assert.equal(sanitizeScreenshotSettings(settings({ n: <any>Number.NaN })).n, 10);
+  assert.equal(sanitizeScreenshotSettings(settings({ n: Number.NaN })).n, 10);
   assert.equal(sanitizeScreenshotSettings(settings({ fixed: false, n: 60 })).n, 60);
   assert.equal(sanitizeScreenshotSettings(settings({ fixed: false, n: 0 })).n, 1);
 });
@@ -475,8 +475,9 @@ test('accepts legacy string-valued source indices', () => {
     cleanName: 'Legacy',
     fileName: 'legacy.mp4',
     hash: 'legacy-hash',
-    inputSource: <any>'4',
   };
+  // Recreate a pre-migration catalogue row at the deserialization boundary.
+  Object.assign(legacy, { inputSource: '4' });
 
   const plan = planFolderThumbnailRegeneration([legacy], 4);
 

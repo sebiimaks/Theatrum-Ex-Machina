@@ -7,8 +7,8 @@ const chokidar = require('chokidar');
 import * as path from 'path';
 import type { Dirent, PathLike } from 'fs';
 import type { FSWatcher } from 'chokidar'; // probably the correct type for chokidar.watch() object
-const fs = require('fs');
-import { fdir } from 'fdir';
+import * as fs from 'fs';
+import { fdir, type FSLike } from 'fdir';
 
 import { GLOBALS } from './main-globals';
 import { systemPrivacy } from './system-privacy';
@@ -505,13 +505,23 @@ interface BoundedReaddirTask {
   options: { withFileTypes: true };
 }
 
+// fdir always uses the Dirent overload. Keep the queue and its callers typed to
+// that single supported signature, not the other Node encodings and callbacks.
+type CrawlerFileSystem = Omit<FSLike, 'readdir'> & {
+  readdir(
+    directoryPath: PathLike,
+    options: BoundedReaddirTask['options'],
+    callback: BoundedReaddirTask['callback'],
+  ): void;
+};
+
 /** Keep broad/network source scans from issuing unbounded parallel readdir calls. */
 export function createBoundedCrawlerFileSystem(
   concurrency = SOURCE_SCAN_DIRECTORY_CONCURRENCY,
   maxPending = MAX_PENDING_SOURCE_DIRECTORIES,
   signal?: AbortSignal,
   onDirectoryRead?: (completed: number) => void,
-): any {
+): CrawlerFileSystem {
   if (!Number.isSafeInteger(concurrency) || concurrency <= 0) {
     throw new Error('The source scanner concurrency is invalid.');
   }
@@ -562,11 +572,7 @@ export function createBoundedCrawlerFileSystem(
   };
 
   return {
-    readdir: (
-      directoryPath: PathLike,
-      options: { withFileTypes: true },
-      callback: (error: NodeJS.ErrnoException | null, entries?: Dirent[]) => void,
-    ): void => {
+    readdir(directoryPath, options, callback): void {
       if (signal?.aborted) {
         queueMicrotask(() => callback(scanError('The source scan was cancelled.', 'ABORT_ERR')));
         return;
@@ -1620,12 +1626,13 @@ async function scanConfiguredFolderScope(
     scanRoot = await resolveSourceScanScope(scanGuard, relativeScope);
     assertSourceScanCurrent(scanGuard);
     crawler = new fdir({
+      // fdir types require even the unused fs.readdir overloads and __promisify__.
       fs: createBoundedCrawlerFileSystem(
         SOURCE_SCAN_DIRECTORY_CONCURRENCY,
         MAX_PENDING_SOURCE_DIRECTORIES,
         scanAbortController.signal,
         completed => sendScanProgress('discovering', completed),
-      ),
+      ) as FSLike,
     })
       .exclude((dir: string, dirPath: string) => (
         dir.startsWith('vha-')

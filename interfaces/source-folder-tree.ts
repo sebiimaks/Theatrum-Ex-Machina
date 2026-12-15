@@ -2,7 +2,6 @@ import type { ImageElement } from './final-object.interface';
 import { isMetadataImportFailure } from './final-object.interface';
 import { getImageLocations, imageElementAtLocation } from './media-locations';
 import {
-  isSourceFolderWithinScope,
   normalizeIgnoredSubdirectories,
   normalizeSourceFolderRelativePath,
 } from './source-folder-path';

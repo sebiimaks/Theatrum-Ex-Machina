@@ -2,7 +2,7 @@ import { Component, Input, input, output } from '@angular/core';
 
 import type { AllowedScreenshotHeight, AllowedScreenshotHeightString } from '../../../../interfaces/final-object.interface';
 import type { HistoryItem } from '../../../../interfaces/shared-interfaces';
-import type { ImportStage } from '../../../../node/main-support';
+import type { ImportStage } from '../../../../interfaces/electron-bridge';
 import type { WizardOptions } from '../../../../interfaces/wizard-options.interface';
 
 import { historyItemRemove, slowFadeIn } from '../../common/animations';
@@ -22,7 +22,7 @@ import { historyItemRemove, slowFadeIn } from '../../common/animations';
 })
 export class WizardComponent {
 
-  readonly clearRecentlyViewedHistory = output<any>();
+  readonly clearRecentlyViewedHistory = output<void>();
   readonly hideWizard                 = output<void>();
   readonly importFresh                = output<void>();
   readonly loadFromFile               = output<void>();

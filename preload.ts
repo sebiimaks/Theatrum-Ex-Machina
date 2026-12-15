@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
+import type { MainToRendererArgs, MainToRendererChannel, RendererEventListener, TheatrumElectronBridge } from './interfaces/electron-bridge';
 
 // Sandboxed preloads cannot load arbitrary local modules. Keep this bridge
 // self-contained so Electron can run it with sandbox: true, while exposing
@@ -144,14 +145,14 @@ contextBridge.exposeInMainWorld('theatrum', {
       }
       return ipcRenderer.invoke(channel, ...args);
     },
-    on(channel: string, listener: (...args: unknown[]) => void): () => void {
+    on<C extends MainToRendererChannel>(channel: C, listener: RendererEventListener<C>): () => void {
       if (!eventChannels.has(channel)) {
         rejectUnknownChannel(channel);
       }
       if (typeof listener !== 'function') {
         throw new Error('Renderer IPC listener must be a function.');
       }
-      const wrappedListener = (_event: unknown, ...args: unknown[]): void => listener(...args);
+      const wrappedListener = (_event: unknown, ...args: MainToRendererArgs[C]): void => listener(...args);
       ipcRenderer.on(channel, wrappedListener);
       return () => ipcRenderer.removeListener(channel, wrappedListener);
     },
@@ -169,4 +170,4 @@ contextBridge.exposeInMainWorld('theatrum', {
       webFrame.setZoomFactor(factor);
     },
   },
-});
+} satisfies TheatrumElectronBridge);

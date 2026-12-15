@@ -57,7 +57,7 @@ export class SliderFilterComponent implements OnInit, OnDestroy {
    * Track the mouse movement while it's inside the res filter div
    * @param event
    */
-  mouseIsMoving(event: DragEvent) {
+  mouseIsMoving(event: MouseEvent) {
     if (this.dragging === true) {
       if (this.draggingLeft === true) {
         const suggested = this.updateNumber(event.clientX - 10);
@@ -99,18 +99,16 @@ export class SliderFilterComponent implements OnInit, OnDestroy {
 
   /**
    * User clicked (and is dragging) right dragger
-   * @param event
    */
-  rightSideClick(event: any): void {
+  rightSideClick(): void {
     this.dragging = true;
     this.draggingRight = true;
   }
 
   /**
    * User clicked (and is dragging) left dragger
-   * @param event
    */
-  leftSideClick(event: any): void {
+  leftSideClick(): void {
     this.dragging = true;
     this.draggingLeft = true;
   }

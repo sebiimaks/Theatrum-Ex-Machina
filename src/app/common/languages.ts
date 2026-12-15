@@ -1,3 +1,4 @@
+import type { TranslationObject } from '@ngx-translate/core';
 import type { SupportedLanguage } from './app-state';
 
 // Languages
@@ -22,7 +23,9 @@ const Turkish    = require('../../../i18n/tr.json');
 const Ukrainian  = require('../../../i18n/uk.json');
 const Vietnamese = require('../../../i18n/vi.json');
 
-export const LanguageLookup: Record<SupportedLanguage, any> = {
+type LanguageMessages = TranslationObject & { SYSTEM: Record<string, string> };
+
+export const LanguageLookup: Record<SupportedLanguage, LanguageMessages> = {
   'ar': Arabic,
   'bn': Bengali,
   'cs': Czech,

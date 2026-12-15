@@ -22,7 +22,7 @@ export class FilePathService {
     this.previewRevision.update((revision) => revision + 1);
   }
 
-  replaceMap: any = {
+  private readonly replaceMap: Record<string, string> = {
     ' ': '%20',
     '(': '%28',
     ')': '%29',

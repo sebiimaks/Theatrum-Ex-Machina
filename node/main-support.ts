@@ -18,6 +18,7 @@ const hash = require('object-hash');
 const hasher = require('crypto').createHash;
 import type { Stats } from 'fs';
 
+import type { ImportStage } from '../interfaces/electron-bridge';
 import type { FinalObject, ImageElement, ScreenshotSettings, InputSources, ResolutionString } from '../interfaces/final-object.interface';
 import { NewImageElement } from '../interfaces/final-object.interface';
 import {
@@ -57,8 +58,6 @@ interface ffprobeFormat {
   duration: string;
   size: string;
 }
-
-export type ImportStage = 'importingMeta' | 'importingScreenshots' | 'done';
 
 /**
  * Return an HTML string for a path to a file
@@ -637,9 +636,12 @@ export function insertTemporaryFieldsSingle(element: ImageElement): ImageElement
 export function upgradeToVersion3(finalObject: FinalObject): void {
   if (finalObject.version === 2) {
     console.log('OLD version file -- converting!');
+    if (!('inputDir' in finalObject) || typeof finalObject.inputDir !== 'string') {
+      throw new Error('The legacy catalogue does not contain a valid video folder.');
+    }
     finalObject.inputDirs = {
       0: {
-        path: (finalObject as any).inputDir,
+        path: finalObject.inputDir,
         watch: false
       }
     };

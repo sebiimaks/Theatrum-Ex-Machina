@@ -29,7 +29,7 @@ test('full view advances rows even when only one screenshot fits', () => {
 });
 
 test('full view rejects transient invalid geometry instead of emitting NaN dimensions', () => {
-  assert.deepEqual(calculateFullViewLayout(undefined as any, 100, 10), {
+  assert.deepEqual(calculateFullViewLayout(undefined, 100, 10), {
     computedWidth: 0,
     rowOffsets: [],
   });
@@ -126,7 +126,7 @@ test('restored compact layout renders before measurement and stabilizes after ca
     join(__dirname, '../src/app/components/home.component.ts'),
     'utf8',
   );
-  const restoreStart = component.indexOf('restoreSettingsFromBefore(settingsObject: SettingsObject)');
+  const restoreStart = component.indexOf('restoreSettingsFromBefore(settingsObject:');
   const restoreEnd = component.indexOf('/**\n   * Restore the language', restoreStart);
   const restore = component.slice(restoreStart, restoreEnd);
   const finalObjectStart = component.indexOf("ipcRenderer.on('final-object-returning'");

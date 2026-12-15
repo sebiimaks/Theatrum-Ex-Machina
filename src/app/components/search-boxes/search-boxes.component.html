@@ -12,8 +12,8 @@
     </label>
     <input
       id="{{ filter.uniqueKey }}"
-      (keyup.enter)="onEnterKey.emit({ word: filter.string, index: j })"
-      (keydown.backspace)="onBackspace.emit({ word: filter.string, index: j })"
+      (keyup.enter)="enterPressed.emit({ word: filter.string, index: j })"
+      (keydown.backspace)="backspacePressed.emit({ word: filter.string, index: j })"
       (keydown.escape)="filter.string = ''"
       [(ngModel)]="filter.string"
       (keydown.Tab)="handleTabPress($event, isManualTagSearch(filter.uniqueKey), j, filter.string)"

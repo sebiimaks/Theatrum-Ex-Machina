@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { NewImageElement } from '../interfaces/final-object.interface';
+import { createIpcTestHarness } from './ipc-test-harness';
 import { buildCatalogueMediaLocationAuthority } from './catalogue-media-authority';
 import { GLOBALS } from './main-globals';
 import type * as MainIpc from './main-ipc';
@@ -234,12 +235,9 @@ test('playlist IPC accepts only authorised locations, rechecks the hub and handl
   const warnings = t.mock.method(console, 'warn', () => undefined);
   const send = t.mock.fn();
   const sender = { send, isDestroyed: () => false };
-  type Listener = (event: object, items: unknown[]) => void;
-  let play: Listener;
-  setUpIpcMessages({
-    on: (name: string, listener: Listener) => { if (name === 'please-create-playlist') { play = listener; } },
-    handle: () => undefined,
-  }, undefined, root, {}, () => true);
+  const { ipc, listeners } = createIpcTestHarness();
+  setUpIpcMessages(ipc, undefined, root, {}, () => true);
+  const play = listeners.get('please-create-playlist');
   assert.ok(play);
   const create = t.mock.method(temporaryPlaylists, 'create');
   play({ sender }, [{ ...item, hash: 'forged' }]);

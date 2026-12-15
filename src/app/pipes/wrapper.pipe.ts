@@ -10,7 +10,7 @@ import { YearPipe } from './year.pipe';
   name: 'wrapperPipe'
 })
 export class WrapperPipe implements PipeTransform {
-  transform(value: any, pipe?: string): any {
+  transform(value: number, pipe?: string): number | string {
     if (pipe === 'lengthPipe') {
       return new LengthPipe().transform(value, 'slider');
     }

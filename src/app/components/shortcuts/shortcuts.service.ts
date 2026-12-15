@@ -1,15 +1,6 @@
 import { Injectable } from '@angular/core';
+import type { ShortcutAction } from '../../../../interfaces/settings-object.interface';
 import type { SettingsButtonKey } from '../../common/settings-buttons';
-
-export type CustomShortcutAction = 'focusOnFile'
-  | 'focusOnMagic'
-  | 'fuzzySearch'
-  | 'quit'
-  | 'showAutoTags'
-  | 'showTagTray'
-  | 'startWizard'
-  | 'toggleMinimalMode'
-  | 'toggleSettings';
 
 @Injectable({ providedIn: 'root' })
 export class ShortcutsService {
@@ -33,7 +24,7 @@ export class ShortcutsService {
   ];
 
   // the mapping used in `home.component` in `handleKeyboardEvent`
-  keyToActionMap: Map<string, SettingsButtonKey | CustomShortcutAction> = new Map([
+  keyToActionMap: Map<string, ShortcutAction> = new Map([
     ['1', 'showThumbnails'],
     ['2', 'showFilmstrip'],
     ['3', 'showFullView'],
@@ -62,7 +53,7 @@ export class ShortcutsService {
   ]);
 
   // used in template to show key-shortcut connection (excludes quit: `q` and `w`)
-  actionToKeyMap: Map<SettingsButtonKey | CustomShortcutAction, string> = new Map([
+  actionToKeyMap: Map<ShortcutAction, string> = new Map([
     ['compactView', 'l'],
     ['darkMode', 'd'],
     ['focusOnFile', 'f'],
@@ -96,20 +87,19 @@ export class ShortcutsService {
    * Restore user's preferred keys
    * @param keyToAction
    */
-  initializeFromSaved(keyToAction: object): void {
+  initializeFromSaved(keyToAction: Map<string, ShortcutAction> | Record<string, ShortcutAction>): void {
+    const bindings = keyToAction instanceof Map ? [...keyToAction] : Object.entries(keyToAction);
     this.actionToKeyMap.clear();
     this.keyToActionMap.clear();
 
-    for (const [key, value] of Object.entries(keyToAction)) {
-      this.actionToKeyMap.set(value, <any>key);
-      this.keyToActionMap.set(<any>key, value);
+    for (const [key, value] of bindings) {
+      this.actionToKeyMap.set(value, key);
+      this.keyToActionMap.set(key, value);
     }
 
-    // Always ensure '0' maps to 'clearAllFilters'
-    if (!this.keyToActionMap.has('0')) {
+    // Migrate older settings without overriding a custom key in either direction.
+    if (!this.keyToActionMap.has('0') && !this.actionToKeyMap.has('clearAllFilters')) {
       this.keyToActionMap.set('0', 'clearAllFilters');
-    }
-    if (!this.actionToKeyMap.has('clearAllFilters') && !this.keyToActionMap.has('0')) {
       this.actionToKeyMap.set('clearAllFilters', '0');
     }
   }
@@ -118,7 +108,7 @@ export class ShortcutsService {
    * Create new key binding
    * removes old key binding too
    */
-  setNewKeyBinding(key: string, action: (SettingsButtonKey | CustomShortcutAction)): void {
+  setNewKeyBinding(key: string, action: ShortcutAction): void {
 
     if (!key.match(/^[0-9a-z]/)) { // only allow alphanumeric
       return;
@@ -131,11 +121,11 @@ export class ShortcutsService {
     const oldKey = this.actionToKeyMap.get(action);
     const oldAction = this.keyToActionMap.get(key);
 
-    this.keyToActionMap.set(key, action);
-    this.actionToKeyMap.set(action, key);
-
+    // Remove old entries first so confirming the same key keeps the binding.
     this.keyToActionMap.delete(oldKey);
     this.actionToKeyMap.delete(oldAction);
+    this.keyToActionMap.set(key, action);
+    this.actionToKeyMap.set(action, key);
 
   }
 
