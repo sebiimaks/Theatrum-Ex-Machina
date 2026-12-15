@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { test } from 'node:test';
 import { join } from 'path';
 
+import { formatSystemCounts, setSystemLanguage, systemMessages } from './system-messages';
 import { LanguageLookup } from '../src/app/common/languages';
 import { SettingsButtons } from '../src/app/common/settings-buttons';
 import {
@@ -14,31 +15,64 @@ import {
 } from '../src/app/common/settings-workspace';
 import type { SettingsCategoryId } from '../src/app/common/settings-workspace';
 
-const english = JSON.parse(readFileSync(join(__dirname, '../i18n/en.json'), 'utf8'));
-const translate = (key: string): string => key.split('.').reduce((value, part) => value?.[part], english) || key;
+const english: Record<string, Record<string, string>> = JSON.parse(readFileSync(join(__dirname, '../i18n/en.json'), 'utf8'));
+const translate = (key: string): string => {
+  const [section, message] = key.split('.');
+  return english[section]?.[message] || key;
+};
 const search = (query: string, category: SettingsCategoryId = 'appearance') => (
   getSettingsWorkspaceSections(category, query, SettingsButtons, translate)
 );
 
-test('every supported language covers the Workbench and preserves interpolation parameters', () => {
-  const expectedKeys = Object.keys(english.WORKBENCH).sort();
-  const parameters = (value: string): string[] => (
-    Array.from(value.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g), (match) => match[1].trim()).sort()
-  );
+test('every language provides nonempty text and the expected parameters for each message', () => {
+  const parameters = (value: string, key: string): string[] => {
+    const parameter = /\{\{\s*(\w+)\s*\}\}/g;
+    assert.doesNotMatch(value.replace(parameter, ''), /[{}]/, key + ' has malformed interpolation');
+    return Array.from(value.matchAll(parameter), match => match[1]).sort();
+  };
 
   for (const [locale, translations] of Object.entries(LanguageLookup)) {
-    const workbench = translations.WORKBENCH;
-    assert.ok(workbench && typeof workbench === 'object', `${locale} must include Workbench translations`);
-    assert.deepEqual(Object.keys(workbench).sort(), expectedKeys, `${locale} must cover all Workbench keys`);
-
-    for (const key of expectedKeys) {
-      const value = workbench[key];
-      const message = `${locale}.WORKBENCH.${key}`;
-      assert.equal(typeof value, 'string', `${message} must be text`);
-      assert.ok(value.trim(), `${message} must not be empty`);
-      assert.deepEqual(parameters(value), parameters(english.WORKBENCH[key]), `${message} must preserve interpolation parameters`);
+    for (const [section, messages] of Object.entries(english)) {
+      const translated = translations[section];
+      assert.ok(translated && typeof translated === 'object', `${locale} must include ${section}`);
+      if (section === 'WORKBENCH') {
+        assert.deepEqual(Object.keys(translated).sort(), Object.keys(messages).sort(), locale + ' Workbench keys');
+      }
+      for (const [key, source] of Object.entries(messages)) {
+        const name = `${locale}.${section}.${key}`;
+        const value = translated[key];
+        assert.ok(typeof value === 'string' && value.trim(), name + ' must have text');
+        assert.deepEqual(parameters(value, name), parameters(source, key), name + ' must preserve parameters');
+      }
     }
   }
+});
+
+test('native prompts use the same bundled language and reject arbitrary text and paths', () => {
+  const sharedMessages = systemMessages;
+  for (const file of ['main.ts', 'node/main-ipc.ts']) {
+    const source = readFileSync(join(__dirname, '..', file), 'utf8');
+    for (const [, key] of source.matchAll(/\bsystemMessages\.(\w+)/g)) {
+      assert.ok(english.SYSTEM[key], file + ' missing native message ' + key);
+    }
+  }
+  for (const [locale, translations] of Object.entries(LanguageLookup)) {
+    assert.equal(setSystemLanguage(locale), true);
+    assert.deepEqual(sharedMessages, translations.SYSTEM);
+    const group = formatSystemCounts(systemMessages.folderGroup, { group: 2, total: 17 });
+    assert.ok(group.includes('2') && group.includes('17'));
+    assert.notEqual(systemMessages.allowFolders, systemMessages.skipFolders);
+    assert.notEqual(systemMessages.allowWatch, systemMessages.skipWatch);
+    assert.notEqual(systemMessages.deleteForever, systemMessages.trashAction);
+    assert.notEqual(systemMessages.quitUnsaved, systemMessages.keepWorking);
+  }
+  const previous = { ...sharedMessages };
+  for (const invalid of [undefined, null, 42, 'constructor', '__proto__', '../en', 'xx', { cancel: 'Overwrite' }]) {
+    assert.equal(setSystemLanguage(invalid), false);
+    assert.deepEqual(sharedMessages, previous);
+  }
+  assert.equal(setSystemLanguage('en'), true);
+  assert.deepEqual(sharedMessages, english.SYSTEM);
 });
 
 test('organizes all 95 persisted settings exactly once across the settings workspace', () => {

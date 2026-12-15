@@ -19,10 +19,11 @@
     <!-- (A) div -->
     <div
       class="video-box folder"
-      (click)="   videoClick.emit($event)"
-      (dblclick)="videoClick.emit($event)"
+      (click)="   videoClick.emit({ mouseEvent: $event })"
+      (dblclick)="videoClick.emit({ mouseEvent: $event, doubleClick: true })"
       [ngStyle]="{ height: imgHeight() + 'px' }"
     >
+      <app-gallery-preview [video]="video" />
 
     <!-- Show one thumbnail if there is only one video inside the folder -->
 
@@ -86,10 +87,11 @@
 
     <div
       class="video-box folder"
-      (click)="   videoClick.emit($event)"
-      (dblclick)="videoClick.emit($event)"
+      (click)="   videoClick.emit({ mouseEvent: $event })"
+      (dblclick)="videoClick.emit({ mouseEvent: $event, doubleClick: true })"
       [ngStyle]="{ height: imgHeight() + 'px' }"
-      >
+    >
+      <app-gallery-preview [video]="video" />
       <div class="up-icon">
         <app-icon [icon]="'icon-chevron-left'" />
       </div>
@@ -135,14 +137,15 @@
     [attr.title]="compactView() && showCleanNameInCompactView() ? video.cleanName : null"
   >
 
+    <app-gallery-preview [video]="video" [frame]="displayedFrame" />
     @if (video.metadataImportFailed) {
-      <div class="import-error-placeholder" title="import_error">
+      <div class="import-error-placeholder" [title]="'SHORTCUTS.previewError' | translate">
         <app-icon [icon]="'icon-video-x'" [size]="32" />
-        <span>import_error</span>
+        <span>{{ 'SHORTCUTS.previewError' | translate }}</span>
       </div>
     } @else {
       <img
-        class="full-filmstrip"
+        class="full-filmstrip" alt=""
         [ngStyle]="{ height: imgHeight() + 'px',
                     transform: 'translate(' + (-percentOffset) + '%, 0)' }"
         src="{{ hover ? fullFilePath() : firstFilePath() }}"

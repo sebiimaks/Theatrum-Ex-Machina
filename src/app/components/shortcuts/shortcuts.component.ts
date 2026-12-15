@@ -86,27 +86,27 @@ export class ShortcutsComponent {
     actions: ShortcutAction[];
   }[] = [
     {
-      heading: 'Gallery Views',
+      heading: 'SHORTCUTS.galleryViews',
       actions: this.shortcutsInOrder.slice(0, 7)
     },
     {
-      heading: 'Search and Focus',
+      heading: 'SHORTCUTS.searchFocus',
       actions: this.shortcutsInOrder.slice(7, 10)
     },
     {
-      heading: 'Scaling and Order',
+      heading: 'SHORTCUTS.scalingOrder',
       actions: this.shortcutsInOrder.slice(10, 13)
     },
     {
-      heading: 'Workspace',
+      heading: 'SHORTCUTS.workspace',
       actions: this.shortcutsInOrder.slice(13, 18)
     },
     {
-      heading: 'Layout and Appearance',
+      heading: 'SHORTCUTS.layoutAppearance',
       actions: this.shortcutsInOrder.slice(18, 22)
     },
     {
-      heading: 'Catalogue',
+      heading: 'WORKBENCH.catalogue',
       actions: this.shortcutsInOrder.slice(22)
     }
   ];

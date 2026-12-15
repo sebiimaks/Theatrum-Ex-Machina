@@ -5,8 +5,10 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 
+import type { InputSources } from '../interfaces/final-object.interface';
 import { configuredSourceRootsEqual } from '../interfaces/source-folder-path';
 import { normalizeAbsolutePath, reviewPersistedSourceAccessRequests } from './local-operation-safety';
+import { formatSystemCounts, setSystemLanguage, systemMessages } from './system-messages';
 import { SourceFolderConnections, sourceProbeTimeoutMs } from './source-folder-connections';
 
 // Exercise the real permission sheets and coordinator together without starting
@@ -22,13 +24,13 @@ const catalogue = path.resolve('synthetic.scaena');
 const root = path.resolve('synthetic-media');
 const replacement = path.resolve('different-media');
 
-function fixture() {
+function fixture(inputDirs: InputSources = { 0: { path: root, watch: true } }) {
   const access = new Map<string, boolean>();
   const watch = new Map<string, boolean>();
   const events: string[] = [];
   const watching = new Map<number, string>();
   const dialogs: string[] = [];
-  const inputDirs = { 0: { path: root, watch: true } };
+  const details: string[] = [];
   const state = {
     catalogueSessionGeneration: 1,
     currentlyOpenVhaFile: catalogue,
@@ -43,7 +45,7 @@ function fixture() {
     } },
   };
   const native = {
-    probe: async (): Promise<string | undefined> => root,
+    probe: async (_sourcePath: string): Promise<string | undefined> => root,
     respond: async () => 0,
   };
   const current = () => state.catalogueSessionGeneration === 1;
@@ -57,16 +59,19 @@ function fixture() {
       },
     })
   `, {
-    catalogue, inputDirs, current, path, configuredSourceRootsEqual,
+    catalogue, inputDirs, current, path, configuredSourceRootsEqual, formatSystemCounts, systemMessages,
     GLOBALS: state, CatalogueOpenSupersededError: Error,
     SourceFolderConnections, sourceProbeTimeoutMs,
     win: { isVisible: () => true, isDestroyed: () => false },
     assertCurrentCatalogueOpenOperation: () => assert.ok(current()),
     isCurrentCatalogueOpenOperation: current,
     normalizeAbsolutePath, reviewPersistedSourceAccessRequests,
-    resolveReconnectSourceRoot: () => native.probe(),
-    dialog: { showMessageBox: async (_window: unknown, options: { title: string }) => {
+    resolveReconnectSourceRoot: (sourcePath: string) => native.probe(sourcePath),
+    dialog: { showMessageBox: async (_window: unknown, options: { title: string; detail: string; defaultId: number; cancelId: number }) => {
+      assert.equal(options.defaultId, 1);
+      assert.equal(options.cancelId, 1);
       dialogs.push(options.title);
+      details.push(options.detail);
       return { response: await native.respond() };
     } },
     sourceAccessDecision: (_settings: string, _hub: string, identity: string) => access.get(identity),
@@ -86,7 +91,7 @@ function fixture() {
     connections: SourceFolderConnections;
     open(): Promise<{paths: Set<string>; watches: Set<string>}>;
   };
-  return { ...api, state, native, events, watching, access, watch, dialogs };
+  return { ...api, state, native, events, watching, access, watch, dialogs, details };
 }
 
 test('startup and reconnect each require watching permission and a writable catalogue', async () => {
@@ -110,6 +115,37 @@ test('startup and reconnect each require watching permission and a writable cata
   await f.connections.refresh();
   assert.equal(f.watching.size, 0);
   assert.equal(f.dialogs.length, 2);
+});
+
+test('translated access and watch requests still show the reviewed path and batch counts', async t => {
+  t.after(() => { setSystemLanguage('en'); });
+  assert.equal(setSystemLanguage('ja'), true);
+  const f = fixture();
+  const review = await f.open();
+  assert.deepEqual(f.dialogs, [systemMessages.accessTitle, systemMessages.watchTitle]);
+  for (const detail of f.details) {
+    assert.ok(detail.split('\n').includes(root));
+    assert.ok(detail.includes(formatSystemCounts(systemMessages.folderGroup, { group: 1, total: 1 })));
+    assert.doesNotMatch(detail, /{{|undefined/);
+  }
+  assert.deepEqual([...review.watches], [root]);
+});
+
+test('access groups count only distinct watched paths shown in that group', async () => {
+  const folders = Array.from({ length: 11 }, (_, index) => path.join(root, String(index)));
+  const sources: InputSources = folders.map((folder, index) => ({ path: folder, watch: index === 10 }));
+  sources[11] = { path: folders[10], watch: true };
+  const f = fixture(sources);
+  f.native.probe = async sourcePath => sourcePath;
+  const review = await f.open();
+
+  assert.deepEqual(f.dialogs, [systemMessages.accessTitle, systemMessages.accessTitle, systemMessages.watchTitle]);
+  assert.ok(f.details[0].includes(systemMessages.watchNone));
+  assert.ok(!f.details[0].split('\n').includes(folders[10]));
+  assert.ok(f.details[1].includes(formatSystemCounts(systemMessages.watchCount, { count: 1 })));
+  assert.equal(f.details[1].split('\n').filter(line => line === folders[10]).length, 1);
+  assert.deepEqual([...review.paths], folders);
+  assert.deepEqual([...review.watches], [folders[10]]);
 });
 
 test('a changed source while the startup watching sheet is open gains no watching grant', async () => {

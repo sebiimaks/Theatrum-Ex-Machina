@@ -7,8 +7,8 @@
   <div
     #filmstripHolder
     (mousemove)="updateFilmXoffset($event)"
-    (click)="   videoClick.emit({ mouseEvent: $event, thumbIndex: indexToShow })"
-    (dblclick)="videoClick.emit({ mouseEvent: $event, thumbIndex: indexToShow, doubleClick: true })"
+    (click)="   videoClick.emit({ mouseEvent: $event, thumbIndex: scrubbedFrame ?? 1 })"
+    (dblclick)="videoClick.emit({ mouseEvent: $event, thumbIndex: scrubbedFrame ?? 1, doubleClick: true })"
     (contextmenu)="rightClick.emit({ mouseEvent: $event, item: video() })"
     class="filmstrip-container"
     [ngStyle]="{
@@ -18,10 +18,11 @@
         'background-size': 'auto ' + imgHeight() + 'px'
       }"
   >
+    <app-gallery-preview [video]="video()" [frame]="scrubbedFrame" />
     @if (video().metadataImportFailed) {
-      <div class="import-error-placeholder" title="import_error">
+      <div class="import-error-placeholder" [title]="'SHORTCUTS.previewError' | translate">
         <app-icon [icon]="'icon-video-x'" [size]="32" />
-        <span>import_error</span>
+        <span>{{ 'SHORTCUTS.previewError' | translate }}</span>
       </div>
     }
     @if (showMeta()) {

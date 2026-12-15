@@ -82,6 +82,7 @@ import { configuredMediaFileExtensions } from './node/main-filenames';
 import { prepareApplicationSupport } from './node/application-support';
 import { temporaryPlaylists } from './node/temporary-playlists';
 import { systemPrivacy } from './node/system-privacy';
+import { formatSystemCounts, setSystemLanguage, systemMessages } from './node/system-messages';
 
 // Variables
 const pathToAppData = app.getPath('appData');
@@ -119,9 +120,6 @@ loadAuthorizedCataloguePaths(GLOBALS.settingsPath).forEach((cataloguePath: strin
     // Missing or retargeted saved paths do not regain authority automatically.
   }
 });
-
-const English = require('./i18n/en.json');
-let systemMessages: Record<string, string> = English.SYSTEM; // Set English as default; update via `system-messages-updated`
 
 let screenWidth;
 let screenHeight;
@@ -290,34 +288,38 @@ async function authorizePersistedSourceAccess(
     };
   }
 
-  const watchCount = review.watchSourceKeys.filter((sourceKey: number) => {
+  // The access sheet lists each normalized folder once, even if multiple
+  // catalogue entries request watching the same path.
+  const watchedPaths = new Set<string>();
+  for (const sourceKey of review.watchSourceKeys) {
     const sourcePath = finalObject.inputDirs[sourceKey]?.path;
-    return typeof sourcePath === 'string' && unknownPaths.includes(path.normalize(sourcePath));
-  }).length;
+    if (typeof sourcePath === 'string') { watchedPaths.add(path.normalize(sourcePath)); }
+  }
   const batchSize = 10;
   const batchCount = Math.ceil(unknownPaths.length / batchSize);
   for (let start = 0; start < unknownPaths.length; start += batchSize) {
     assertCurrent();
     const batch = unknownPaths.slice(start, start + batchSize);
+    const watchCount = batch.filter(sourcePath => watchedPaths.has(sourcePath)).length;
     const batchNumber = Math.floor(start / batchSize) + 1;
     const choice = await showSourceDialog(assertCurrent, {
-      buttons: ['Allow These Folders', 'Open Without These Folders'],
+      buttons: [systemMessages.allowFolders, systemMessages.skipFolders],
       cancelId: 1,
       defaultId: 1,
       detail: [
-        `Folder group ${batchNumber} of ${batchCount}:`,
+        formatSystemCounts(systemMessages.folderGroup, { group: batchNumber, total: batchCount }),
         '',
         ...batch.map(pathForNativeDialog),
         '',
         watchCount > 0
-          ? `${watchCount} requested source folder(s) also request continuous automatic watching.`
-          : 'No source folder requests continuous automatic watching.',
+          ? formatSystemCounts(systemMessages.watchCount, { count: watchCount })
+          : systemMessages.watchNone,
         '',
-        'Folder access permits media playback, scanning, and user-requested file operations. Only allow it if you trust the catalogue and recognize every folder listed above.',
+        systemMessages.accessHelp,
       ].join('\n'),
-      message: 'Allow this catalogue to access these media folders?',
+      message: systemMessages.accessQuestion,
       noLink: true,
-      title: 'Allow Catalogue Folder Access?',
+      title: systemMessages.accessTitle,
       type: 'warning',
     });
     assertCurrent();
@@ -410,19 +412,19 @@ async function authorizePersistedSourceWatches(
     const batch = unknownWatchPaths.slice(start, start + batchSize);
     const batchNumber = Math.floor(start / batchSize) + 1;
     const choice = await showSourceDialog(assertCurrent, {
-      buttons: ['Allow Watching These Folders', 'Open Without Watching'],
+      buttons: [systemMessages.allowWatch, systemMessages.skipWatch],
       cancelId: 1,
       defaultId: 1,
       detail: [
-        `Folder group ${batchNumber} of ${batchCount}:`,
+        formatSystemCounts(systemMessages.folderGroup, { group: batchNumber, total: batchCount }),
         '',
         ...batch.map(pathForNativeDialog),
         '',
-        'Automatic watching continuously scans every folder listed above and its subfolders for changes. Only allow this if you recognize every folder in this group and want background monitoring.',
+        systemMessages.watchHelp,
       ].join('\n'),
-      message: 'Allow automatic watching for these folders?',
+      message: systemMessages.watchQuestion,
       noLink: true,
-      title: 'Allow Automatic Folder Watching?',
+      title: systemMessages.watchTitle,
       type: 'warning',
     });
     assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -702,8 +704,8 @@ function prepareLegacyCatalogueDuplicate(finalObject: FinalObject): string {
 async function duplicateLegacyCatalogue(sourcePath: string): Promise<DuplicateLegacyCatalogueResult> {
   const readResult = await readVhaFileWithBackup(sourcePath);
   if (!readResult.finalObject) {
-    const primaryError = readResult.primaryError?.message || 'The catalogue could not be read.';
-    const backupError = readResult.backupError?.message || 'No valid backup was found.';
+    const primaryError = readResult.primaryError?.message || systemMessages.catalogueLoadedFromBackupUnknownError;
+    const backupError = readResult.backupError?.message || systemMessages.noBackup;
     throw new Error(`${primaryError}\n${backupError}`);
   }
 
@@ -1313,11 +1315,13 @@ async function openThisDamnFile(
 
     const openResult = await openCatalogueFile(pathToVhaFile, intent, operationGeneration, deliveryRevision);
     assertCurrentCatalogueOpenOperation(operationGeneration);
-    if (openResult.opened && openResult.loadedFromBackup) {
+    // Writable recovery already reported the restored file and any preserved copy.
+    // Only a legacy read-only session still needs the in-memory backup notice.
+    if (intent === 'read-only' && openResult.opened && openResult.loadedFromBackup) {
       notifyCatalogueLoadedFromBackup({
         openedPath: pathToVhaFile,
         primaryError: openResult.primaryError,
-        readOnly: intent === 'read-only',
+        readOnly: true,
         sourcePath: pathToVhaFile,
       });
     }
@@ -1331,7 +1335,7 @@ async function openThisDamnFile(
       buttons: ['OK'],
       detail: `${message}\n\n${catalogueOpenFailureSuffix(publishedDuplicatePath)}`,
       message: 'The catalogue could not be opened safely.',
-      title: 'Unable to Open Catalogue',
+      title: systemMessages.openFailedTitle,
       type: 'error',
     });
     assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1384,15 +1388,15 @@ async function openCatalogueFile(
       primaryError = readResult.primaryError?.message;
     } else if (readResult.source === 'backup') {
       const recoveryChoice = await dialog.showMessageBox(win, {
-      buttons: ['Recover Backup', 'Cancel'],
-      cancelId: 1,
-      defaultId: 0,
-      detail: 'A valid backup is available. It may not contain the most recent changes. Any recoverable damaged contents will be preserved before recovery.',
-      message: 'This catalogue is incomplete or invalid.',
-      noLink: true,
-      title: 'Recover Catalogue',
-      type: 'warning',
-    });
+        buttons: [systemMessages.recoverAction, systemMessages.cancel],
+        cancelId: 1,
+        defaultId: 0,
+        detail: systemMessages.recoverHelp,
+        message: systemMessages.recoverQuestion,
+        noLink: true,
+        title: systemMessages.recoverTitle,
+        type: 'warning',
+      });
       assertCurrentCatalogueOpenOperation(operationGeneration);
 
       if (recoveryChoice.response !== 0) {
@@ -1414,13 +1418,13 @@ async function openCatalogueFile(
         recoveredCatalogue = true;
 
         const preservationDetail = recoveryResult.corruptPath
-          ? 'The damaged catalogue was preserved at:\n' + recoveryResult.corruptPath
-          : 'The backup was restored. The damaged catalogue was empty or missing, so no additional copy was created.';
+          ? systemMessages.recoveredPath + '\n' + recoveryResult.corruptPath
+          : systemMessages.recoveredEmpty;
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
           detail: preservationDetail,
-          message: 'The catalogue was recovered successfully.',
-          title: 'Catalogue Recovered',
+          message: systemMessages.recoveredSummary,
+          title: systemMessages.recoveredTitle,
           type: 'info',
         });
         assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1432,8 +1436,8 @@ async function openCatalogueFile(
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
           detail: recoveryError,
-          message: 'The catalogue backup could not be recovered. Neither file was changed.',
-          title: 'Catalogue Recovery Failed',
+          message: systemMessages.recoverFailed,
+          title: systemMessages.recoverFailedTitle,
           type: 'error',
         });
         assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1445,13 +1449,13 @@ async function openCatalogueFile(
         };
       }
     } else {
-      const primaryError = readResult.primaryError ? readResult.primaryError.message : 'Unknown error';
-      const backupError = readResult.backupError ? readResult.backupError.message : 'No valid backup was found';
+      const primaryError = readResult.primaryError?.message || systemMessages.catalogueLoadedFromBackupUnknownError;
+      const backupError = readResult.backupError ? readResult.backupError.message : systemMessages.noBackup;
       await dialog.showMessageBox(win, {
         buttons: ['OK'],
-        detail: `Catalogue: ${primaryError}\nBackup: ${backupError}\n\nNo files were changed.`,
-        message: 'This catalogue and its backup could not be opened.',
-        title: 'Unable to Open Catalogue',
+        detail: `${systemMessages.catalogue}: ${primaryError}\n${systemMessages.backup}: ${backupError}`,
+        message: systemMessages.bothFailed,
+        title: systemMessages.openFailedTitle,
         type: 'error',
       });
       assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -1610,7 +1614,7 @@ async function openCatalogueFile(
       buttons: ['OK'],
       detail: `${unexpectedError}\n\n${catalogueOpenFailureSuffix(publishedDuplicatePath, recoveredCatalogue)}`,
       message: 'The catalogue could not be initialized safely.',
-      title: 'Unable to Open Catalogue',
+      title: systemMessages.openFailedTitle,
       type: 'error',
     });
     assertCurrentCatalogueOpenOperation(operationGeneration);
@@ -2275,21 +2279,9 @@ trustedIpcOn('update-additional-extensions', (event, newAdditionalExtensions: st
 /**
  * Update system messaging based on new language
  */
-trustedIpcOn('system-messages-updated', (event, newSystemMessages): void => {
-  try {
-    const serializedMessages = JSON.stringify(newSystemMessages);
-    if (
-      !newSystemMessages
-      || typeof newSystemMessages !== 'object'
-      || Array.isArray(newSystemMessages)
-      || serializedMessages.length > 128 * 1024
-      || Object.values(newSystemMessages).some(value => typeof value !== 'string')
-    ) {
-      throw new Error('The localized system messages are invalid.');
-    }
-    systemMessages = JSON.parse(serializedMessages);
-  } catch {
-    console.warn('Ignored invalid localized system messages.');
+trustedIpcOn('system-messages-updated', (_event, language): void => {
+  if (!setSystemLanguage(language)) {
+    console.warn('Ignored unsupported system language.');
   }
 });
 

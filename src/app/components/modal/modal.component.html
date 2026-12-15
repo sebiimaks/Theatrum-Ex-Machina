@@ -4,36 +4,32 @@
   [class.dialog-shell-warning]="data.tone === 'warning'"
 >
   <div class="dialog-content">
-    <h1 id="app-dialog-title">
+    <h1>
       {{ data.title }}
     </h1>
 
-    @if (data.transition) {
-      <div
-        class="dialog-transition"
-        [attr.aria-label]="data.transition.from + ' changes to ' + data.transition.to"
-      >
-        <div class="dialog-transition-value">
-          <span>{{ data.transition.fromLabel || 'Current' }}</span>
-          <code>{{ data.transition.from }}</code>
+    <div [id]="data.descriptionId" class="dialog-description">
+      @if (data.transition) {
+        <div class="dialog-transition">
+          <div class="dialog-transition-value">
+            <span>{{ data.transition.fromLabel || ('DIALOG.current' | translate) }}</span>
+            <code>{{ data.transition.from }}</code>
+          </div>
+          <span class="dialog-transition-arrow" aria-hidden="true">→</span>
+          <div class="dialog-transition-value">
+            <span>{{ data.transition.toLabel || ('DIALOG.after' | translate) }}</span>
+            <code>{{ data.transition.to }}</code>
+          </div>
         </div>
-        <span class="dialog-transition-arrow" aria-hidden="true">→</span>
-        <div class="dialog-transition-value">
-          <span>{{ data.transition.toLabel || 'After' }}</span>
-          <code>{{ data.transition.to }}</code>
-        </div>
-      </div>
-    }
-
-    <p id="app-dialog-description" class="dialog-summary">
-      {{ data.summary }}
-    </p>
-
-    @if (data.supportingText) {
-      <p class="dialog-supporting-text">
-        {{ data.supportingText }}
-      </p>
-    }
+      }
+      <p class="dialog-summary">{{ data.summary }}</p>
+      @if (data.supportingText) {
+        <p class="dialog-supporting-text">{{ data.supportingText }}</p>
+      }
+      @if (data.kind === 'message' && data.details) {
+        <p class="dialog-message-details">{{ data.details }}</p>
+      }
+    </div>
 
     @if (data.kind === 'choice' && data.choices?.length) {
       <div class="dialog-choice-list" role="list">
@@ -44,7 +40,7 @@
             role="listitem"
           >
             <strong>{{ choice.label }}</strong>
-            <span>{{ choice.description }}</span>
+            <span [id]="data.descriptionId + '-choice-' + $index">{{ choice.description }}</span>
           </div>
         }
       </div>
@@ -52,7 +48,7 @@
 
     @if (data.kind === 'confirmation' && data.facts?.length) {
       <details class="dialog-disclosure">
-        <summary>{{ data.detailsLabel || 'Show full impact' }}</summary>
+        <summary>{{ data.detailsLabel || ('DIALOG.impact' | translate) }}</summary>
         <dl>
           @for (fact of data.facts; track fact.label) {
             <div class="dialog-fact">
@@ -62,12 +58,6 @@
           }
         </dl>
       </details>
-    }
-
-    @if (data.kind === 'message' && data.details) {
-      <p class="dialog-message-details">
-        {{ data.details }}
-      </p>
     }
   </div>
 
@@ -83,6 +73,7 @@
       @for (choice of data.choices; track choice.id) {
         <button
           (click)="close(choice.id)"
+          [attr.aria-describedby]="data.descriptionId + '-choice-' + $index"
           class="dialog-button"
           [class.dialog-button-confirm]="choice.primary"
           type="button"
