@@ -457,7 +457,10 @@ test('successive rename recovery replaces one stable entry instead of accumulati
   const firstOrigin = findDeletedMetadataOrigin(firstRename, catalogue);
   assert.equal(firstOrigin, original);
   copyRecoveredEntryMetadata(firstRename, firstOrigin);
-  assert.equal(replaceRecoveredFolderEntry(catalogue, firstRename, firstOrigin), 0);
+  assert.equal(replaceRecoveredFolderEntry(catalogue, firstRename, firstOrigin, 1), undefined);
+  assert.equal(catalogue[0], firstOrigin);
+  assert.equal(replaceRecoveredFolderEntry(catalogue, firstRename, firstOrigin, 0), 0);
+  assert.equal(replaceRecoveredFolderEntry(catalogue, original, firstOrigin, 0), undefined);
   assert.equal(catalogue.length, 1);
   assert.equal(catalogue[0].fileName, 'beta.mp4');
 

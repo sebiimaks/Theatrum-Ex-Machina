@@ -48,10 +48,8 @@ import type {
   ResolutionString,
 } from '../../../interfaces/final-object.interface';
 import { IMPORT_ERROR_TAG, isMetadataImportFailure } from '../../../interfaces/final-object.interface';
-import {
-  ensureDateAddedForNewEntry,
-  findDeletedMetadataOrigin,
-} from '../../../interfaces/date-added';
+import { ensureDateAddedForNewEntry } from '../../../interfaces/date-added';
+import { ImportLocationIndex } from '../../../interfaces/import-location-index';
 import {
   attachKnownLocationsFromSnapshot,
   copyRecoveredEntryMetadata,
@@ -569,7 +567,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   allFinishedScanning = true;
 
-  lastRenamedFileHack: ImageElement;
+  private importIndex: ImportLocationIndex;
 
   tagBatchModeSelectionChangedTrigger = 0;
 
@@ -692,6 +690,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.importIndex = new ImportLocationIndex(location => this.physicalPathKey(location));
     this.catalogueOpenCoordinator.connect({
       canBeginOpen: () => !this.isClosing && !this.catalogueEditorSaving
         && !this.blockActionDuringFolderThumbnailRegeneration() && this.prepareEditorForSave(),
@@ -777,6 +776,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         || path.normalize(this.appState.currentVhaFile || '') !== path.normalize(cataloguePath)) {
         return;
       }
+      this.importIndex.invalidate();
       this.sourceFolderService.selectedSourceFolder[sourceIndex] = {
         ...source, path: newPath, watch: false,
       };
@@ -790,6 +790,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     // Returning Input
     this.electronService.ipcRenderer.on('input-folder-chosen', (event, filePath) => {
       // if this happens when CURRENT HUB is open
+      // Adding a root can reuse a source number that was previously removed.
+      this.importIndex.invalidate();
       this.inputSorceChosenBehaviorSubject.next(filePath);
       this.inputSorceChosenBehaviorSubject.next(undefined); // allways remove right away
 
@@ -850,12 +852,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             // Update the final array, close rename dialog if open
             // the error messaging is handled by `rename-file.component` or `meta.component` if it happens
             this.imageElementService.replaceFileNameInFinalArray(renameTo, oldFileName, index);
+            this.importIndex.invalidate();
             this.closeRename();
-
-            // if successful rename, and `watch` directory enabled, this video might appear twice
-            // use `lastRenamedFileHack` to prevent it!
-            const renamedFile: ImageElement = this.imageElementService.imageElements[index];
-            this.lastRenamedFileHack = renamedFile;
           }
 
     });
@@ -1014,6 +1012,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       });
       if (preferredLocationChanged) {
+        this.importIndex.invalidate();
         this.imageElementService.finalArrayNeedsSaving = true;
       }
       if (connectionChanged || preferredLocationChanged) {
@@ -1112,6 +1111,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         );
       }
       if (attachmentResult.changedEntries > 0 || missingResult.changedEntries > 0) {
+        this.importIndex.invalidate();
         this.imageElementService.finalArrayNeedsSaving = true;
         this.deletePipeTrigger = !this.deletePipeTrigger;
         this.resetFinalArrayRef();
@@ -1133,15 +1133,17 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       ) {
         return;
       }
+      const catalogue = this.imageElementService.imageElements;
+      const matches = this.importIndex.forCatalogue(catalogue).overlaps(this.normalizePhysicalPathKey(fullPath));
       const result = attachKnownLocationsFromSnapshot(
-        this.imageElementService.imageElements,
+        matches.map(index => catalogue[index]),
         sourceIndex,
         this.sourceFolderService.selectedSourceFolder,
         new Map<string, 1>([[fullPath, 1]]),
       );
       if (result.changedEntries > 0) {
+        for (const index of matches) { this.importIndex.update(index); }
         this.imageElementService.finalArrayNeedsSaving = true;
-        this.deletePipeTrigger = !this.deletePipeTrigger;
         this.debounceImport();
       }
     });
@@ -1236,16 +1238,20 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       }
 
       let changed = false;
-      this.imageElementService.imageElements.forEach((element: ImageElement) => {
-        if (element.deleted === true) {
-          return;
-        }
+      const catalogue = this.imageElementService.imageElements;
+      const matches = this.importIndex.forCatalogue(catalogue).overlaps(deletedPhysicalPath);
+      matches.forEach(index => {
+        const element = catalogue[index];
         let matchingLocations: ImageLocation[];
         try {
           matchingLocations = getImageLocations(element)
-            .filter((location: ImageLocation) => (
-              this.physicalPathKey(location) === deletedPhysicalPath
-            ));
+            .filter((location: ImageLocation) => {
+              try {
+                return this.physicalPathKey(location) === deletedPhysicalPath;
+              } catch {
+                return false; // Another source for this video may have been removed.
+              }
+            });
         } catch {
           return;
         }
@@ -1261,6 +1267,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
           );
           changed = didChange || changed;
         });
+        this.importIndex.update(index);
       });
 
       if (changed) {
@@ -1309,7 +1316,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.progressString = 'loading - ' + percentProgress + '%';
       this.extractionPercent = percentProgress;
 
-      this.cd.detectChanges(); // seems needed to update the donut
+      if (stage === 'done' && this.newVideoImportCounter > 0) {
+        this.resetFinalArrayRef();
+      } else {
+        this.cd.detectChanges();
+      }
     });
 
     // Final object returns
@@ -1338,7 +1349,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       // console.log('input dirs', finalObject.inputDirs);
       // reset to initial
       this.clearVideoSelection();
-      this.lastRenamedFileHack = undefined;
+      this.resetImportSession();
       this.imageElementService.finalArrayNeedsSaving = false;
       this.catalogueAccessMode = catalogueAccessMode === 'read-only' ? 'read-only' : 'read-write';
       this.catalogueEditorOpen = false;
@@ -1493,6 +1504,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       const currentElement = this.imageElementService.imageElements[element.index];
       if (currentElement && element.fileName === currentElement.fileName) {
         currentElement.deleted = true;
+        this.importIndex.invalidate();
         this.reconcileVideoSelection();
         this.deletePipeTrigger = !this.deletePipeTrigger;
         this.imageElementService.finalArrayNeedsSaving = true;
@@ -1514,31 +1526,19 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
 
-      // if this video was just renamed from within the app do not add the element, skip it
-      if (   this.lastRenamedFileHack // undefined unless file recently renamed
-          && this.lastRenamedFileHack.inputSource === element.inputSource
-          && this.lastRenamedFileHack.partialPath === element.partialPath
-          && this.lastRenamedFileHack.fileName    === element.fileName
-      ) {
-        console.log('SKIPPING THIS -- was just renamed !!!');
-        return;
-      }
-
+      // An echo of a rename matches the indexed path. Future arrivals at that
+      // path can still replace the file or recover missing metadata.
+      const catalogue = this.imageElementService.imageElements;
+      this.importIndex.forCatalogue(catalogue);
       if (this.attachOverlappingSourceLocation(element)) {
         return;
       }
 
       // A failed path is intentionally rescanned. Replace its path-only entry
       // rather than appending a duplicate, preserving any user-entered data.
-      const existingFailureIndex = this.imageElementService.imageElements.findIndex((currentElement) => {
-        return isMetadataImportFailure(currentElement)
-          && Number(currentElement.inputSource) === Number(element.inputSource)
-          && currentElement.partialPath === element.partialPath
-          && currentElement.fileName === element.fileName;
-      });
-
+      const existingFailureIndex = this.importIndex.failedIndex(element);
       if (existingFailureIndex !== -1) {
-        const existingFailure = this.imageElementService.imageElements[existingFailureIndex];
+        const existingFailure = catalogue[existingFailureIndex];
         const probeStillFailed = isMetadataImportFailure(element);
         copyRecoveredEntryMetadata(element, existingFailure);
         element.tags = (existingFailure.tags || []).filter((tag) => {
@@ -1550,25 +1550,23 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         if (!probeStillFailed) {
           delete element.metadataImportFailed;
-          if (this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
+          if (existingFailure.tags?.includes(IMPORT_ERROR_TAG) && this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
             this.manualTagsService.removeTag(IMPORT_ERROR_TAG);
           }
         }
 
         element.index = existingFailureIndex;
-        this.imageElementService.imageElements[existingFailureIndex] = element;
+        catalogue[existingFailureIndex] = element;
+        this.importIndex.update(existingFailureIndex);
         this.replaceSelectedVideo(existingFailure, element);
         this.imageElementService.finalArrayNeedsSaving = true;
-        this.resetFinalArrayRef();
+        this.debounceImport();
         return;
       }
 
-      // if the element is part of any of the deleted videos, copy over the metadata into it !
-      // important for when user renames a folder for example
-      const deletedOrigin = findDeletedMetadataOrigin(
-        element,
-        this.imageElementService.imageElements,
-      );
+      // A move or external rename can recover one unambiguous missing entry.
+      const originIndex = this.importIndex.recoveryIndex(element);
+      const deletedOrigin = catalogue[originIndex];
       const inheritedExistingMetadata = deletedOrigin !== undefined;
       const probeStillFailed = isMetadataImportFailure(element);
       if (deletedOrigin) {
@@ -1584,7 +1582,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!element.tags.includes(IMPORT_ERROR_TAG)) {
           element.tags.push(IMPORT_ERROR_TAG);
         }
-        this.manualTagsService.addTag(IMPORT_ERROR_TAG);
+        if (!deletedOrigin?.tags?.includes(IMPORT_ERROR_TAG)) {
+          this.manualTagsService.addTag(IMPORT_ERROR_TAG);
+        }
       } else if (element.tags?.includes(IMPORT_ERROR_TAG)) {
         delete element.metadataImportFailed;
         element.tags = element.tags.filter((tag: string) => tag !== IMPORT_ERROR_TAG);
@@ -1593,21 +1593,14 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
 
-      if (
-        deletedOrigin
-        && replaceRecoveredFolderEntry(
-          this.imageElementService.imageElements,
-          element,
-          deletedOrigin,
-        ) !== undefined
-      ) {
-        this.imageElementService.finalArrayNeedsSaving = true;
-        this.resetFinalArrayRef();
-        return;
+      if (deletedOrigin && replaceRecoveredFolderEntry(catalogue, element, deletedOrigin, originIndex) !== undefined) {
+        this.importIndex.update(originIndex);
+        this.replaceSelectedVideo(deletedOrigin, element);
+      } else {
+        element.index = catalogue.length;
+        catalogue.push(element);
+        this.importIndex.update(element.index);
       }
-
-      element.index = this.imageElementService.imageElements.length;
-      this.imageElementService.imageElements.push(element); // not enough for view to update; we need `.slice()`
       this.imageElementService.finalArrayNeedsSaving = true;
       this.debounceImport();
     });
@@ -1657,19 +1650,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       return false;
     }
 
-    const matches = this.imageElementService.imageElements.filter((candidate: ImageElement) => {
-      if (candidate.deleted === true) {
-        return false;
-      }
-      try {
-        return getImageLocations(candidate).some((location: ImageLocation) => (
-          this.physicalPathKey(location) === incomingPhysicalPath
-        ));
-      } catch {
-        return false;
-      }
-    });
-
+    const matches = this.importIndex.overlaps(incomingPhysicalPath);
     if (matches.length > 1) {
       console.warn('An overlapping import matched multiple entries. The incoming duplicate was suppressed.');
       return true;
@@ -1678,12 +1659,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       return false;
     }
 
-    const target = matches[0];
+    const targetIndex = matches[0];
+    const target = this.imageElementService.imageElements[targetIndex];
     const incomingFailed = isMetadataImportFailure(incomingElement);
     const targetFailed = isMetadataImportFailure(target);
 
     if (!incomingFailed && (targetFailed || target.hash !== incomingElement.hash)) {
-      const targetIndex = this.imageElementService.imageElements.indexOf(target);
       copyRecoveredEntryMetadata(incomingElement, target);
       incomingElement.locations = getImageLocations(target);
       normalizeImageElementLocations(incomingElement);
@@ -1692,19 +1673,21 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         tag !== IMPORT_ERROR_TAG
       ));
       delete incomingElement.metadataImportFailed;
-      incomingElement.index = target.index;
+      if (target.tags?.includes(IMPORT_ERROR_TAG) && this.manualTagsService.tagsFrequencyMap.has(IMPORT_ERROR_TAG)) {
+        this.manualTagsService.removeTag(IMPORT_ERROR_TAG);
+      }
+      incomingElement.index = targetIndex;
       this.imageElementService.imageElements[targetIndex] = incomingElement;
+      this.importIndex.update(targetIndex);
       this.replaceSelectedVideo(target, incomingElement);
       this.imageElementService.finalArrayNeedsSaving = true;
-      this.deletePipeTrigger = !this.deletePipeTrigger;
       this.debounceImport();
       return true;
     }
 
-    const changed = attachImageLocation(target, incomingLocation);
-    if (changed) {
+    if (attachImageLocation(target, incomingLocation)) {
+      this.importIndex.update(targetIndex);
       this.imageElementService.finalArrayNeedsSaving = true;
-      this.deletePipeTrigger = !this.deletePipeTrigger;
       this.debounceImport();
     }
     return true;
@@ -1778,6 +1761,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.catalogueSessionGeneration++;
+    this.resetImportSession();
     this.clearVideoSelection();
     this.catalogueOpenCoordinator.disconnect();
     this.cataloguePersistenceIpc.disconnect();
@@ -1811,33 +1795,41 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    * Only update the view after enough changes occurred
    * - update after every new element when < 20 elements total
    * - update every 20 new elements after until 100; every 100 thereafter
-   * - update at most 3 seconds after the last element arrived
+   * - show partial batches within 3 seconds, or when the import finishes
    */
   public debounceImport(): void {
     this.newVideoImportCounter++;
-
-    clearTimeout(this.newVideoImportTimeout);
 
     if (    this.imageElementService.imageElements.length < 20
         || (this.imageElementService.imageElements.length < 100 && this.newVideoImportCounter === 20)
         || this.newVideoImportCounter === 100
     ) {
       this.resetFinalArrayRef();
-    } else {
+    } else if (this.newVideoImportTimeout === null) {
       this.newVideoImportTimeout = setTimeout(() => {
         this.resetFinalArrayRef();
       }, 3000);
     }
   }
 
-  /**
-   * Helper method only to be used by `debounceImport()`
-   */
-  private resetFinalArrayRef(): void {
+  private resetImportSession(): void {
+    this.importIndex.invalidate();
+    this.clearPendingImportRefresh();
+  }
+
+  private clearPendingImportRefresh(): void {
     clearTimeout(this.newVideoImportTimeout);
     this.newVideoImportTimeout = null;
     this.newVideoImportCounter = 0;
-    this.imageElementService.imageElements = this.imageElementService.imageElements.slice();
+  }
+
+  private resetFinalArrayRef(): void {
+    this.clearPendingImportRefresh();
+    // Angular's pure pipes need a new reference. The same entries retain
+    // their positions, so the next import can keep using the existing index.
+    const previous = this.imageElementService.imageElements;
+    this.imageElementService.imageElements = previous.slice();
+    this.importIndex.adoptCopy(previous, this.imageElementService.imageElements);
     this.cd.detectChanges();
   }
 
@@ -1846,6 +1838,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    * @param sourceIndex
    */
   deleteInputSourceFiles(sourceIndex: number): void {
+    this.importIndex.invalidate();
     this.imageElementService.imageElements.forEach((element: ImageElement) => {
       try {
         const result = removeImageLocationsForSource(element, Number(sourceIndex));
@@ -2012,6 +2005,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       currentPlan.nextElements.forEach((element: ImageElement, index: number) => {
         element.index = index;
       });
+      this.importIndex.invalidate();
       this.imageElementService.imageElements = currentPlan.nextElements;
       this.imageElementService.finalArrayNeedsSaving = true;
       this.restartSourceAfterIgnoredSubdirectoryUpdate(
@@ -3623,6 +3617,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.catalogueReadOnly) {
       return;
     }
+    this.importIndex.invalidate();
     this.playbackRevision++;
     this.reconcileVideoSelection();
     const activeImages = this.imageElementService.imageElements.filter((element: ImageElement) => (

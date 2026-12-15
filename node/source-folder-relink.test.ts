@@ -1,4 +1,6 @@
 import * as assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import * as path from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -209,4 +211,29 @@ test('filesystem timeout does not limit the time spent choosing a native directo
   operations.chooseDirectory = () => new Promise(resolve => setTimeout(() => resolve(`${root}/new`), 20));
   const result = await reconnectSourceFolder(0, state, operations);
   assert.equal(result.status, 'reconnected');
+});
+
+test('a background root check stops between filesystem operations after cancellation', async t => {
+  const dir = path.resolve('node');
+  const stat = t.mock.method(fs, 'stat');
+  let active = true;
+  const realpath = fs.realpath;
+  t.mock.method(fs, 'realpath', async () => {
+    const canonical = await realpath(dir);
+    active = false;
+    return canonical;
+  });
+  await assert.rejects(resolveReconnectSourceRoot(dir, () => active), /cancelled/);
+  assert.equal(stat.mock.callCount(), 0);
+});
+
+test('root checks reject files and directories redirected during a readability check', async t => {
+  const dir = path.resolve('node');
+  assert.equal(await resolveReconnectSourceRoot(dir), await fs.realpath(dir));
+  await assert.rejects(resolveReconnectSourceRoot(path.resolve('package.json')), /not a directory/);
+  const first = await fs.realpath(dir);
+  const second = await fs.realpath(path.resolve('interfaces'));
+  let calls = 0;
+  t.mock.method(fs, 'realpath', async () => ++calls === 1 ? first : second);
+  await assert.rejects(resolveReconnectSourceRoot(dir), /location changed/);
 });
