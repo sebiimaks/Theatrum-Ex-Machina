@@ -8,6 +8,7 @@ import type { FinalObject, ImageElement } from '../interfaces/final-object.inter
 import { NewImageElement } from '../interfaces/final-object.interface';
 import {
   CATALOGUE_FILE_MAX_BYTES,
+  CatalogueRecoveryChangedError,
   parseVhaJson,
   readVhaFileWithBackup,
   recoverVhaFileFromBackup,
@@ -182,7 +183,8 @@ test('refuses an oversized recovery before copying or replacing a damaged primar
   fs.writeFileSync(primary, '{');
   fs.writeFileSync(primary + '.bak', '');
   fs.truncateSync(primary + '.bak', CATALOGUE_FILE_MAX_BYTES + 1);
-  await assert.rejects(recoverVhaFileFromBackup(primary), /256 MiB safety limit/);
+  const review = await readVhaFileWithBackup(primary);
+  await assert.rejects(recoverVhaFileFromBackup(primary, review), /256 MiB safety limit/);
   assert.equal(fs.readFileSync(primary, 'utf8'), '{');
   assert.equal(fs.statSync(primary + '.bak').size, CATALOGUE_FILE_MAX_BYTES + 1);
   assert.deepEqual(fs.readdirSync(directory).sort(), ['bounded.scaena', 'bounded.scaena.bak']);
@@ -732,7 +734,8 @@ test('recovers a backup without preserving a misleading empty corrupt file', asy
   fs.writeFileSync(cataloguePath, '');
   fs.writeFileSync(cataloguePath + '.bak', JSON.stringify(createCatalogue('Recovered')));
 
-  const result = await recoverVhaFileFromBackup(cataloguePath);
+  const review = await readVhaFileWithBackup(cataloguePath);
+  const result = await recoverVhaFileFromBackup(cataloguePath, review);
 
   assert.equal(result.finalObject.hubName, 'Recovered');
   assert.equal(result.corruptPath, undefined);
@@ -747,7 +750,8 @@ test('preserves a non-empty malformed primary before recovering its backup', asy
   fs.writeFileSync(cataloguePath, malformedCatalogue);
   fs.writeFileSync(cataloguePath + '.bak', JSON.stringify(createCatalogue('Recovered')));
 
-  const result = await recoverVhaFileFromBackup(cataloguePath);
+  const review = await readVhaFileWithBackup(cataloguePath);
+  const result = await recoverVhaFileFromBackup(cataloguePath, review);
 
   assert.ok(result.corruptPath);
   if (process.platform !== 'win32') {
@@ -756,6 +760,109 @@ test('preserves a non-empty malformed primary before recovering its backup', asy
   }
   assert.equal(fs.readFileSync(result.corruptPath, 'utf8'), malformedCatalogue);
   assert.equal(parseVhaJson(fs.readFileSync(cataloguePath)).hubName, 'Recovered');
+});
+
+for (const change of ['repaired', 'replaced backup', 'altered damage', 'appeared', 'disappeared'] as const) {
+  test(`declines stale recovery after a change during confirmation (${change})`, async () => {
+    const directory = createTemporaryDirectory();
+    const file = path.join(directory, 'shared.scaena');
+    const backup = file + '.bak';
+    if (change !== 'appeared') { fs.writeFileSync(file, '{'); }
+    fs.writeFileSync(backup, JSON.stringify(createCatalogue('Backup')));
+    const review = await readVhaFileWithBackup(file);
+    assert.equal(review.source, 'backup');
+
+    if (change === 'replaced backup') {
+      fs.writeFileSync(backup, JSON.stringify(createCatalogue('Edited')));
+    } else if (change === 'disappeared') {
+      fs.unlinkSync(file);
+    } else {
+      fs.writeFileSync(file, change === 'altered damage' ? '{"new":' : JSON.stringify(createCatalogue('Repaired')));
+    }
+    const snapshot = () => fs.readdirSync(directory).sort().map(name => [name, fs.readFileSync(path.join(directory, name))]);
+    const before = snapshot();
+    await assert.rejects(recoverVhaFileFromBackup(file, review), /changed/);
+    assert.deepEqual(snapshot(), before);
+  });
+}
+
+test('rechecks the files before retrying a busy recovery rename', async (t) => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'busy.scaena');
+  const repaired = JSON.stringify(createCatalogue('Repaired'));
+  const backup = JSON.stringify(createCatalogue('Backup'));
+  fs.writeFileSync(file, '');
+  fs.writeFileSync(file + '.bak', backup);
+  const review = await readVhaFileWithBackup(file);
+  const rename = fs.promises.rename;
+  let attempts = 0;
+  t.mock.method(fs.promises, 'rename', async (from: string, to: string) => {
+    if (to === file && ++attempts === 1) {
+      fs.writeFileSync(file, repaired);
+      throw Object.assign(new Error('Busy'), { code: 'EBUSY' });
+    }
+    return rename(from, to);
+  });
+  await assert.rejects(recoverVhaFileFromBackup(file, review), /changed/);
+  assert.equal(attempts, 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), repaired);
+  assert.equal(fs.readFileSync(file + '.bak', 'utf8'), backup);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['busy.scaena', 'busy.scaena.bak']);
+});
+
+test('reports the preserved copy when recovery stops after staging', async (t) => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'changed.scaena');
+  const updated = JSON.stringify(createCatalogue('Updated'));
+  fs.writeFileSync(file, '{');
+  fs.writeFileSync(file + '.bak', JSON.stringify(createCatalogue('Backup')));
+  const review = await readVhaFileWithBackup(file);
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args: Parameters<typeof open>) => {
+    if (String(args[0]).startsWith(file + '.tmp-')) { fs.writeFileSync(file + '.bak', updated); }
+    return open(...args);
+  });
+  await assert.rejects(recoverVhaFileFromBackup(file, review), (error: unknown) => {
+    assert.ok(error instanceof CatalogueRecoveryChangedError);
+    assert.ok(error.corruptPath);
+    assert.equal(fs.readFileSync(error.corruptPath, 'utf8'), '{');
+    return true;
+  });
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+  assert.equal(fs.readFileSync(file + '.bak', 'utf8'), updated);
+  assert.equal(fs.readdirSync(directory).length, 3);
+});
+
+test('never replaces a missing primary created at the moment of publication', async (t) => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'race.scaena');
+  const repaired = JSON.stringify(createCatalogue('Repaired'));
+  const backup = JSON.stringify(createCatalogue('Backup'));
+  fs.writeFileSync(file + '.bak', backup);
+  const review = await readVhaFileWithBackup(file);
+  const link = fs.promises.link;
+  t.mock.method(fs.promises, 'link', async (from: string, to: string) => {
+    fs.writeFileSync(file, repaired, { flag: 'wx' });
+    return link(from, to);
+  });
+  await assert.rejects(recoverVhaFileFromBackup(file, review), CatalogueRecoveryChangedError);
+  assert.equal(fs.readFileSync(file, 'utf8'), repaired);
+  assert.equal(fs.readFileSync(file + '.bak', 'utf8'), backup);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['race.scaena', 'race.scaena.bak']);
+});
+
+test('allows recovery of a missing primary only once from the same review', async () => {
+  const directory = createTemporaryDirectory();
+  const file = path.join(directory, 'absent.scaena');
+  const backup = JSON.stringify(createCatalogue('Backup'));
+  fs.writeFileSync(file + '.bak', backup);
+  const review = await readVhaFileWithBackup(file);
+  const first = recoverVhaFileFromBackup(file, review);
+  const second = recoverVhaFileFromBackup(file, review);
+  assert.equal((await first).corruptPath, undefined);
+  await assert.rejects(second, /changed/);
+  assert.equal(fs.readFileSync(file, 'utf8'), backup);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['absent.scaena', 'absent.scaena.bak']);
 });
 
 test('continues the write queue after an invalid write is rejected', async () => {

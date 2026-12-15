@@ -601,6 +601,7 @@
     "recoveredEmpty": "손상된 카탈로그가 비어 있거나 없어 별도의 사본을 만들지 않았습니다.",
     "recoverFailedTitle": "카탈로그 복구 실패",
     "recoverFailed": "백업에서 복구하지 못했습니다. 두 파일 모두 변경되지 않았습니다.",
+    "recoveryChanged": "카탈로그 또는 백업이 변경되었습니다. 카탈로그를 다시 열어 현재 파일을 확인하세요.",
     "openFailedTitle": "카탈로그를 열 수 없음",
     "bothFailed": "카탈로그와 백업을 모두 열 수 없습니다. 변경된 파일은 없습니다.",
     "backup": "백업",

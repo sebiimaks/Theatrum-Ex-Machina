@@ -597,6 +597,7 @@
     "recoveredEmpty": "The damaged catalogue was empty or missing, so no additional copy was created.",
     "recoverFailedTitle": "Catalogue recovery failed",
     "recoverFailed": "The backup could not be restored. Neither file was changed.",
+    "recoveryChanged": "The catalogue or its backup changed. Reopen the catalogue to review the current files.",
     "openFailedTitle": "Unable to open catalogue",
     "bothFailed": "The catalogue and its backup could not be opened. No files were changed.",
     "backup": "Backup",
