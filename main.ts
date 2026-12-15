@@ -536,7 +536,12 @@ const sourceFolderConnections = new SourceFolderConnections({
     if (previousRoot && !configuredSourceRootsEqual(previousRoot, canonicalPath)) {
       // A lexical root can be shared by several saved source entries.
       for (const alias of session.sources) {
-        if (configuredSourceRootsEqual(alias.path, sourcePath) && sourceConnectionSessionIsCurrent(session, alias)) {
+        if (!configuredSourceRootsEqual(alias.path, sourcePath) || !sourceConnectionSessionIsCurrent(session, alias)) {
+          continue;
+        }
+        // A sibling with a different spelling may already have reconnected.
+        const aliasRoot = GLOBALS.authorizedSourceFolderRealPaths.get(path.normalize(alias.path));
+        if (!configuredSourceRootsEqual(aliasRoot, canonicalPath)) {
           closeWatcher(alias.index);
         }
       }
@@ -1551,10 +1556,8 @@ async function openCatalogueFile(
     sourceAccess.paths.forEach((sourcePath: string) => {
       GLOBALS.authorizedSourceFolderPaths.add(sourcePath);
     });
-    GLOBALS.authorizedSourceFolderRealPaths.clear();
-    sourceAccess.realPaths.forEach((realPath: string, sourcePath: string) => {
-      GLOBALS.authorizedSourceFolderRealPaths.set(sourcePath, realPath);
-    });
+    // A fresh map also identifies this committed hub to delayed first-scan callbacks.
+    GLOBALS.authorizedSourceFolderRealPaths = new Map(sourceAccess.realPaths);
     GLOBALS.authorizedSourceWatchPaths.clear();
     sourceWatchPaths.forEach((sourcePath: string) => {
       GLOBALS.authorizedSourceWatchPaths.add(sourcePath);

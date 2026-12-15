@@ -26,7 +26,7 @@ function fixture() {
   const access = new Map<string, boolean>();
   const watch = new Map<string, boolean>();
   const events: string[] = [];
-  const watching: string[] = [];
+  const watching = new Map<number, string>();
   const dialogs: string[] = [];
   const inputDirs = { 0: { path: root, watch: true } };
   const state = {
@@ -79,9 +79,9 @@ function fixture() {
       assert.equal(hub, catalogue);
       watch.set(identity, allow);
     },
-    closeWatcher: () => watching.splice(0),
-    hasSourceWatcher: () => watching.length > 0,
-    startConfirmedSourceWatcher: (_root: string, _index: number, identity: string) => watching.push(identity),
+    closeWatcher: (index: number) => watching.delete(index),
+    hasSourceWatcher: (index: number) => watching.has(index),
+    startConfirmedSourceWatcher: (_root: string, index: number, identity: string) => watching.set(index, identity),
   }) as {
     connections: SourceFolderConnections;
     open(): Promise<{paths: Set<string>; watches: Set<string>}>;
@@ -96,19 +96,19 @@ test('startup and reconnect each require watching permission and a writable cata
   assert.deepEqual([...review.paths], [root]);
   assert.deepEqual([...review.watches], [root]);
   await f.connections.refresh();
-  assert.deepEqual(f.watching, [root]);
+  assert.equal(f.watching.get(0), root);
   assert.deepEqual(f.events, ['directory-now-connected']);
   f.native.probe = async () => replacement;
   f.access.set(replacement, true);
   await f.connections.refresh();
-  assert.deepEqual(f.watching, []);
+  assert.equal(f.watching.size, 0);
   assert.equal(f.state.authorizedSourceWatchPaths.size, 0);
   assert.equal(f.state.authorizedSourceFolderRealPaths.get(root), replacement);
   assert.deepEqual(f.events.slice(-2), ['directory-now-disconnected', 'directory-now-connected']);
   f.state.catalogueAccessMode = 'read-only';
   f.native.probe = async () => root;
   await f.connections.refresh();
-  assert.deepEqual(f.watching, []);
+  assert.equal(f.watching.size, 0);
   assert.equal(f.dialogs.length, 2);
 });
 
@@ -189,4 +189,20 @@ test('a readable network root slower than the startup budget is approved just on
   f.native.probe = async () => root;
   await f.connections.refresh();
   assert.equal(f.dialogs.length, 1);
+});
+
+test('retargeting equivalent configured paths keeps both newly approved watchers active', async () => {
+  const f = fixture();
+  Object.assign(f.state.selectedSourceFolders, { 1: { path: root + path.sep, watch: true } });
+  for (const identity of [root, replacement]) {
+    f.access.set(identity, true);
+    f.watch.set(identity, true);
+  }
+  await f.connections.refresh();
+  assert.equal(f.watching.size, 2);
+  f.native.probe = async () => replacement;
+  await f.connections.refresh();
+  await f.connections.refresh();
+  assert.equal(f.watching.get(0), replacement);
+  assert.equal(f.watching.get(1), replacement);
 });

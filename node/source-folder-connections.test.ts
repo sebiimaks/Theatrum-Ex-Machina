@@ -343,7 +343,7 @@ test('a timed-out probe stays bounded across retries, including duplicate roots 
   state.setSession({
     generation: 1, cataloguePath: '/catalogue.scaena',
     sources: [
-      { index: 0, path: '/offline' }, { index: 1, path: '/offline' },
+      { index: 0, path: '/offline' }, { index: 1, path: '/offline/' },
       { index: 2, path: '/offline' }, { index: 3, path: '/local' },
     ],
   });
@@ -356,14 +356,14 @@ test('a timed-out probe stays bounded across retries, including duplicate roots 
   await first;
   assert.equal(current(), false);
   assert.equal(state.errors.length, 1);
-  assert.deepEqual(state.statuses(), [true, false, false, false]);
+  assert.deepEqual(state.statuses(), [true], 'a timeout also leaves duplicate source entries alone');
   for (let attempt = 0; attempt < 5; attempt++) { await state.coordinator.refresh(); }
   assert.equal(calls, 1);
   pending.resolve('/offline');
   await flushChecks();
   assert.deepEqual(reviews, ['/local']);
   await state.coordinator.refresh();
-  assert.deepEqual(state.statuses(), [true, false, false, false, true, true, true]);
+  assert.deepEqual(state.statuses(), [true, true, true, true]);
   const stale = deferred<string>();
   state.dependencies.probe = source => source.path === '/local' ? Promise.resolve(source.path) : stale.promise;
   const beforeRelink = state.coordinator.refresh();
@@ -395,10 +395,11 @@ test('an exhausted native I/O budget cannot grow with the source count or rapid 
     t.mock.timers.tick(5000);
     await check;
   }
-  assert.equal(state.changes.length, calls, 'do not disconnect unprobed sources');
+  assert.equal(state.changes.length, 0, 'neither pending nor unprobed sources are confirmed offline');
+  assert.equal(state.errors.length, calls);
   stalled.resolve('/late');
   await flushChecks();
-  assert.equal(state.changes.length, calls);
+  assert.equal(state.changes.length, 0, 'late results never grant access');
   state.setSession({ generation: 7, cataloguePath: '/new.scaena', sources: [{ index: 0, path: '/local' }] });
   state.dependencies.probe = async source => source.path;
   await state.coordinator.refresh();
@@ -599,4 +600,23 @@ test('repeatedly slow roots cannot monopolise each poll after the native calls e
     again.resolve('/late');
     await second;
   }
+});
+
+test('a background timeout cannot cancel an active scan, but a confirmed disconnect still does', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state = fixture();
+  state.setAvailable('/media');
+  await state.coordinator.refresh();
+  const pending = deferred<string>();
+  state.dependencies.probe = () => pending.promise;
+  const check = state.coordinator.refresh();
+  await flushChecks();
+  t.mock.timers.tick(5000);
+  await check;
+  pending.resolve('/media');
+  await flushChecks();
+  assert.deepEqual(state.statuses(), [true], 'no disconnect while the operating system is still checking');
+  state.dependencies.probe = async () => undefined;
+  await state.coordinator.refresh();
+  assert.deepEqual(state.statuses(), [true, false]);
 });

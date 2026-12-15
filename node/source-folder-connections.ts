@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { SourceScanIoGate } from './source-scan-io';
+import { SourceScanIoGate, SourceScanTimeoutError } from './source-scan-io';
 
 // Leave room for other filesystem work and finish a failed check before the next five-second poll.
 const probeLimit = 3;
@@ -47,7 +47,7 @@ function sameCanonicalPath(left: string | undefined, right: string | undefined):
 }
 
 function rootKey(source: SourceConnectionSource): string {
-  const root = path.normalize(source.path);
+  const root = path.resolve(source.path);
   return process.platform === 'win32' ? root.toLocaleLowerCase('en-US') : root;
 }
 
@@ -220,6 +220,7 @@ export class SourceFolderConnections {
         if (this.probing.has(key)) { continue; }
         for (const source of group) {
           if (signal.aborted) { return; }
+          if (this.probing.has(key)) { break; } // An alias timed out with native I/O outstanding.
           await this.checkSource(session, source, signal);
         }
       }
@@ -270,7 +271,9 @@ export class SourceFolderConnections {
       publish(sameCanonicalPath(canonicalPath, confirmed) ? confirmed : undefined);
     } catch (error) {
       if (current()) {
-        publish();
+        // An availability deadline is inconclusive. Reporting it as a
+        // disconnect would abort an independently running scan for this root.
+        if (!(error instanceof SourceScanTimeoutError)) { publish(); }
         this.dependencies.reportError(error);
       }
     }

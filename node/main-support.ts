@@ -668,7 +668,10 @@ export function setUpDirectoryWatchers(
 ): void {
 
   resetWatchers(currentImages);
-  const generation = GLOBALS.catalogueSessionGeneration;
+  // Only a committed open replaces the root map, even for a same-path reload.
+  // An attempted switch can advance the generation and save a copy of inputDirs
+  // while leaving this new catalogue responsible for its first scan.
+  const sourceAuthority = GLOBALS.authorizedSourceFolderRealPaths;
   const catalogue = GLOBALS.currentlyOpenVhaFile;
 
   Object.keys(inputDirs).forEach((key: string) => {
@@ -696,7 +699,8 @@ export function setUpDirectoryWatchers(
     // external or network volume should still be treated as connected.
     fs.access(pathToDir, fs.constants.R_OK, (err: NodeJS.ErrnoException | null) => {
 
-      if (generation !== GLOBALS.catalogueSessionGeneration || catalogue !== GLOBALS.currentlyOpenVhaFile
+      if (sourceAuthority !== GLOBALS.authorizedSourceFolderRealPaths
+        || catalogue !== GLOBALS.currentlyOpenVhaFile
         || GLOBALS.selectedSourceFolders[key]?.path !== pathToDir || GLOBALS.readyToQuit) {
         return;
       }

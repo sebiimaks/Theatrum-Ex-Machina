@@ -93,3 +93,44 @@ test('closing a watcher before ready releases only its own import queue pause', 
   closeWatcher(0);
   assert.deepEqual(queues.map(queue => queue.resume.mock.callCount()), [2, 2]);
 });
+
+test('a pending first scan survives a failed switch but not a committed same-path reload', t => {
+  const saved = { ...GLOBALS };
+  t.after(() => { Object.assign(GLOBALS, saved); });
+  const modules = require('node:module');
+  const load = modules._load;
+  const stub = t.mock.method(modules, '_load', function(request: string, ...args: unknown[]) {
+    return request === 'electron' ? {} : load.call(this, request, ...args);
+  });
+  const extract = require('./main-extract-async.ts') as typeof AsyncExtract;
+  const { setUpDirectoryWatchers } = require('./main-support.ts') as typeof import('./main-support');
+  stub.mock.restore();
+
+  const root = fs.realpathSync.native(path.resolve('node'));
+  const send = t.mock.fn();
+  GLOBALS.angularApp = { sender: { send } };
+  GLOBALS.currentlyOpenVhaFile = path.resolve('new.scaena');
+  GLOBALS.selectedSourceFolders = { 0: { path: root, watch: false } };
+  GLOBALS.authorizedSourceFolderPaths = new Set([root]);
+  GLOBALS.authorizedSourceFolderRealPaths = new Map([[root, root]]);
+
+  let completeAccess: (error: NodeJS.ErrnoException | null) => void;
+  t.mock.method(fs, 'access', (_path, _mode, callback) => { completeAccess = callback; });
+  const scan = t.mock.method(extract, 'startFileSystemWatching', () => undefined);
+
+  setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
+  // Preparing a switch advances the generation and saving may clone the sources.
+  // If the next hub fails to open, the original source authority remains in use.
+  GLOBALS.catalogueSessionGeneration++;
+  GLOBALS.selectedSourceFolders = { 0: { path: root, watch: false } };
+  completeAccess(null);
+  assert.deepEqual(scan.mock.calls.map(call => call.arguments), [[root, 0, false]]);
+  assert.equal(send.mock.callCount(), 1);
+
+  setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [], true);
+  GLOBALS.catalogueSessionGeneration++;
+  GLOBALS.authorizedSourceFolderRealPaths = new Map([[root, root]]);
+  completeAccess(null);
+  assert.equal(scan.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 1);
+});
