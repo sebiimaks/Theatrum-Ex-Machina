@@ -11,6 +11,7 @@ import {
   buildCatalogueMediaLocationAuthority,
 } from './catalogue-media-authority';
 import { readVhaFileWithBackup } from './vha-file-persistence';
+import { systemPrivacy } from './system-privacy';
 
 type IpcListener = (event: any, ...args: any[]) => void;
 const clipboardStub = { writeText: async (_text: string): Promise<void> => undefined };
@@ -354,4 +355,45 @@ test('a manual save preserves incoming scanner authority and close persists the 
     [incoming.hash, undefined],
   ]);
   assert.equal(fs.readFileSync(cataloguePath + '.bak', 'utf8'), saved.raw);
+});
+
+test('privacy IPC accepts only the trusted window and a failed opt-out warns before exit', async t => {
+  const { GLOBALS, setUpIpcMessages } = loadMainIpcWithElectronStub();
+  const previous = { ...GLOBALS };
+  t.after(() => Object.assign(GLOBALS, previous));
+  const read = t.mock.method(systemPrivacy, 'read', async () => ({
+    systemRecentDocuments: false, systemThumbnailFallback: false, unsaved: 'systemThumbnailFallback' as const,
+  }));
+  const update = t.mock.method(systemPrivacy, 'update', async () => null);
+  const messages: string[] = [];
+  const event = { sender: { id: 1, isDestroyed: () => false, send: (name: string) => messages.push(name) } };
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
+  let close: IpcListener;
+  setUpIpcMessages({
+    on(name, listener) { if (name === 'close-window') { close = listener; } },
+    handle(name, handler) { handlers.set(name, handler); },
+  }, undefined, '', {}, sender => sender === event);
+  const get = handlers.get('get-system-privacy');
+  const set = handlers.get('set-system-privacy');
+  assert.ok(get && set && close);
+  GLOBALS.readyToQuit = false;
+  GLOBALS.currentlyOpenVhaFile = '';
+  GLOBALS.cataloguePersistenceActive = false;
+  GLOBALS.catalogueTransitionActive = false;
+  GLOBALS.winRef = null;
+  GLOBALS.angularApp = { sender: event.sender };
+  assert.throws(() => get({}), /active application window/);
+  assert.throws(() => set({}, 'systemRecentDocuments', true), /active application window/);
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(update.mock.callCount(), 0);
+  await get(event);
+  await set(event, 'systemRecentDocuments', true);
+  assert.deepEqual(update.mock.calls[0].arguments, ['systemRecentDocuments', true]);
+  close(event, {}, null, 0);
+  assert.equal(await set(event, 'systemRecentDocuments', true), null);
+  assert.equal(update.mock.callCount(), 1);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(messages, ['close-window-cancelled']);
+  assert.equal(GLOBALS.readyToQuit, false);
+  assert.equal(GLOBALS.cataloguePersistenceActive, false);
 });

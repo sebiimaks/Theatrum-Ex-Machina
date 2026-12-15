@@ -131,8 +131,6 @@ export class StatisticsComponent implements DoCheck, OnInit, OnDestroy {
    * After booting up, compute all the totals and averages to display
    */
   computeAverages() {
-    console.log(this.inputFolders());
-
     this.longest = 0;
     this.shortest = Infinity;
     this.totalLength = 0;
@@ -194,9 +192,6 @@ export class StatisticsComponent implements DoCheck, OnInit, OnDestroy {
    * @param filePath
    */
   handleInputFolderChosen(filePath: string) {
-    console.log('IT WORKS !!!!!');
-    console.log('chosen: ', filePath);
-
     let pathAlreadyExists = false;
 
     Object.keys(this.inputFolders()).forEach((key: string) => {
@@ -405,11 +400,8 @@ export class StatisticsComponent implements DoCheck, OnInit, OnDestroy {
    */
   folderWatchStatusChange(index: number, shouldWatch: boolean) {
     this.finalArrayNeedsSaving.emit(true);
-    console.log(index);
-    console.log(shouldWatch);
     if (shouldWatch) {
       const inputFolders = this.inputFolders();
-      console.log(inputFolders[index].path);
       this.tellNodeStartWatching(index, inputFolders[index].path, shouldWatch);
     } else {
       this.tellNodeStopWatching(index);
@@ -474,9 +466,7 @@ export class StatisticsComponent implements DoCheck, OnInit, OnDestroy {
     if (this.folderThumbnailRegenerationStatus()) {
       return;
     }
-    console.log(itemSourceKey);
     const inputFolders = this.inputFolders();
-    console.log(inputFolders[itemSourceKey]);
     this.tellNodeStopWatching(itemSourceKey);
     delete inputFolders[itemSourceKey];
     this.sourceFolderService.clearSourceState(itemSourceKey);

@@ -14,7 +14,9 @@ import {
   serializeCatalogueMetadataExport,
 } from '../interfaces/catalogue-metadata-transfer';
 import { projectFinalObjectForVha2Export } from '../interfaces/vha2-compatibility';
-import { createDotPlsFile, writeVhaFileToDisk } from './main-support';
+import { serializeDotPlsFile, writeVhaFileToDisk } from './main-support';
+import { temporaryPlaylists } from './temporary-playlists';
+import { systemPrivacy } from './system-privacy';
 import {
   beginPreviewCleanupBarrier,
   finishPreviewCleanupBarrier,
@@ -75,6 +77,7 @@ import { prepareAuthorizedCatalogueWrite } from './catalogue-write-authority';
 import {
   catalogueMediaAuthorityHashes,
   catalogueMediaAuthorityLocationsForHash,
+  catalogueMediaLocationAuthorizationKey,
   removeCatalogueMediaAuthorityForSource,
   removeCatalogueMediaAuthorityForSourceScopes,
   removeCatalogueMediaLocationAuthority,
@@ -151,12 +154,18 @@ export function setUpIpcMessages(
     return BrowserWindow.getFocusedWindow() || undefined;
   };
 
-  const showOpenDialog = (options: any): Promise<any> => {
+  const showOpenDialog = (options: Electron.OpenDialogOptions) => {
+    if (process.platform === 'win32') {
+      options.properties = [...(options.properties || []), 'dontAddToRecent'];
+    }
     const owner = activeWindow();
     return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options);
   };
 
-  const showSaveDialog = (options: any): Promise<any> => {
+  const showSaveDialog = (options: Electron.SaveDialogOptions) => {
+    if (process.platform === 'win32') {
+      options.properties = [...(options.properties || []), 'dontAddToRecent'];
+    }
     const owner = activeWindow();
     return owner ? dialog.showSaveDialog(owner, options) : dialog.showSaveDialog(options);
   };
@@ -187,7 +196,9 @@ export function setUpIpcMessages(
     return true;
   };
 
+  let closing = false;
   const releaseCataloguePersistence = (): void => {
+    closing = false;
     GLOBALS.cataloguePersistenceActive = false;
     setImmediate(() => {
       if (!GLOBALS.cataloguePersistenceActive) {
@@ -616,6 +627,12 @@ export function setUpIpcMessages(
     });
   };
 
+  trustedIpcHandle('get-system-privacy', () => systemPrivacy.read());
+  trustedIpcHandle('set-system-privacy', (_event, key: unknown, enabled: unknown) => {
+    if (closing || GLOBALS.readyToQuit) { return null; }
+    return systemPrivacy.update(key, enabled);
+  });
+
   const metadataDialogDefaultPath = (suffix = ''): string => {
     const currentCatalogue = typeof GLOBALS.currentlyOpenVhaFile === 'string'
       ? GLOBALS.currentlyOpenVhaFile
@@ -643,13 +660,21 @@ export function setUpIpcMessages(
       : path.join(__dirname, '../src/assets', iconFileName);
     const icon = nativeImage.createFromPath(iconPath);
     if (icon.isEmpty()) {
-      console.warn('Unable to load app icon theme:', iconPath);
+      console.warn('Unable to load app icon theme.');
       return;
     }
     app.dock.setIcon(icon);
   };
 
-  const launchDetachedProcess = (launch: ProcessLaunch, event): void => {
+  const launchDetachedProcess = (launch: ProcessLaunch, event, onFailure?: () => void): void => {
+    let failureReported = false;
+    const failed = (): void => {
+      if (failureReported) { return; }
+      failureReported = true;
+      onFailure?.();
+      console.error('Unable to launch external video player.');
+      if (!event.sender.isDestroyed()) { event.sender.send('file-not-found'); }
+    };
     try {
       const child = spawn(launch.command, launch.args, {
         detached: true,
@@ -657,14 +682,15 @@ export function setUpIpcMessages(
         stdio: 'ignore',
         windowsHide: true,
       });
-      child.once('error', (error: Error) => {
-        console.error('Unable to launch external video player:', error);
-        event.sender.send('file-not-found');
-      });
+      child.once('error', failed);
+      // macOS open reports a rejected handoff through its exit status.
+      // A player launched directly can exit long after playback has started.
+      if (onFailure && launch.command === '/usr/bin/open' && launch.args[0] === '-a') {
+        child.once('exit', code => { if (code !== 0) { failed(); } });
+      }
       child.unref();
-    } catch (error) {
-      console.error('Unable to launch external video player:', error);
-      event.sender.send('file-not-found');
+    } catch {
+      failed();
     }
   };
 
@@ -713,8 +739,8 @@ export function setUpIpcMessages(
   trustedIpcOn('open-in-explorer', (event, item: unknown) => {
     try {
       shell.showItemInFolder(resolveAuthorizedCatalogueMediaItem(item).fullPath);
-    } catch (error) {
-      console.warn('Ignored invalid file path:', error);
+    } catch {
+      console.warn('Ignored invalid file path.');
     }
   });
 
@@ -726,8 +752,8 @@ export function setUpIpcMessages(
       console.warn('Ignored unsafe external URL.');
       return;
     }
-    shell.openExternal(urlToOpen, { activate: true }).catch((error: Error) => {
-      console.error('Unable to open external URL:', error);
+    shell.openExternal(urlToOpen, { activate: true }).catch(() => {
+      console.error('Unable to open external URL.');
     });
   });
 
@@ -762,12 +788,18 @@ export function setUpIpcMessages(
       return;
     }
 
-    shell.openPath(normalizedMediaPath).then((errorMessage: string) => {
-      if (errorMessage) {
-        console.error(errorMessage);
+    // Native failure messages may include the full media path.
+    const reportFailure = (): void => {
+      console.error('Unable to open the media file.');
+      if (!event.sender.isDestroyed()) {
         event.sender.send('file-not-found');
       }
-    });
+    };
+    shell.openPath(normalizedMediaPath).then((errorMessage: string) => {
+      if (errorMessage) {
+        reportFailure();
+      }
+    }, reportFailure);
   });
 
   /**
@@ -789,8 +821,8 @@ export function setUpIpcMessages(
         .filter((value: string) => Boolean(value))
         .join(' ');
       launch = buildPlayerLaunch(GLOBALS.preferredVideoPlayer, normalizedMediaPath, playerArguments);
-    } catch (error) {
-      console.warn('Ignored invalid custom-player request:', error);
+    } catch {
+      console.warn('Ignored invalid custom-player request.');
       event.sender.send('file-not-found');
       return;
     }
@@ -812,8 +844,8 @@ export function setUpIpcMessages(
         file: authorizedMediaPath,
         icon: dragIcon,
       });
-    } catch (error) {
-      console.warn('Ignored unsafe file-drag request:', error);
+    } catch {
+      console.warn('Ignored unsafe file-drag request.');
     }
   });
 
@@ -851,8 +883,8 @@ export function setUpIpcMessages(
         if (!event.sender.isDestroyed()) {
           event.sender.send('preferred-video-player-returning', canonicalPlayer);
         }
-      } catch (error) {
-        console.warn('Ignored invalid video player selection:', error);
+      } catch {
+        console.warn('Ignored invalid video player selection.');
       }
     }).catch(err => {});
   });
@@ -863,19 +895,19 @@ export function setUpIpcMessages(
    * 2. save .pls file
    * 3. ask OS to open the .pls file
    */
-  trustedIpcOn('please-create-playlist', (event, playlist: unknown) => {
+  trustedIpcOn('please-create-playlist', async (event, playlist: unknown) => {
     let playlistSession: CatalogueSessionSnapshot;
     try {
       playlistSession = captureCatalogueSession();
-    } catch (error) {
-      console.warn('Ignored playlist request outside an active catalogue session:', error);
+    } catch {
+      console.warn('Ignored playlist request outside an active catalogue session.');
       return;
     }
     const mediaAuthority = GLOBALS.authorizedCatalogueMediaLocations;
     const cataloguePath = GLOBALS.currentlyOpenVhaFile;
     const maximumPlaylistEntries = mediaAuthority.size;
     const playlistKeys = new Set<string>();
-    type ResolvedPlaylistItem = { cleanName: string; fullPath: string; key: string };
+    type ResolvedPlaylistItem = { cleanName: string; fullPath: string; grant: string };
     const cleanPlaylist: ResolvedPlaylistItem[] = Array.isArray(playlist)
       && playlist.length <= maximumPlaylistEntries
       ? playlist.reduce((validEntries: ResolvedPlaylistItem[], candidate: unknown) => {
@@ -900,7 +932,7 @@ export function setUpIpcMessages(
           validEntries.push({
             cleanName: element.cleanName.replace(/[\r\n]+/g, ' '),
             fullPath: authorized.fullPath,
-            key,
+            grant: catalogueMediaLocationAuthorizationKey(authorized.hash, authorized.item),
           });
         } catch {
           // A stale or renderer-forged playlist item never reaches disk.
@@ -909,58 +941,36 @@ export function setUpIpcMessages(
       }, [])
       : [];
 
-    if (cleanPlaylist.length) {
-      fs.promises.mkdtemp(path.join(GLOBALS.settingsPath, 'playlist-')).then((temporaryDirectory: string) => {
-        const savePath = path.join(temporaryDirectory, 'playlist.pls');
-        const removeTemporaryPlaylist = (): void => {
-          fs.promises.unlink(savePath)
-            .catch(() => undefined)
-            .finally(() => fs.promises.rmdir(temporaryDirectory).catch(() => undefined));
-        };
-        createDotPlsFile(savePath, cleanPlaylist, (writeError?: Error) => {
-          if (writeError) {
-            console.error('Unable to create playlist:', writeError);
-            removeTemporaryPlaylist();
-            if (!event.sender.isDestroyed()) {
-              event.sender.send('file-not-found');
-            }
-            return;
-          }
-          if (
-            !catalogueSessionIsCurrent(playlistSession)
-            || event.sender.isDestroyed()
-            || GLOBALS.catalogueTransitionActive
-            || GLOBALS.authorizedCatalogueMediaLocations !== mediaAuthority
-            || GLOBALS.currentlyOpenVhaFile !== cataloguePath
-          ) {
-            removeTemporaryPlaylist();
-            return;
-          }
+    if (!cleanPlaylist.length) { return; }
+    let temporary: Awaited<ReturnType<typeof temporaryPlaylists.create>>;
+    try {
+      temporary = await temporaryPlaylists.create(GLOBALS.settingsPath, serializeDotPlsFile(cleanPlaylist));
+      if (
+        !catalogueSessionIsCurrent(playlistSession)
+        || event.sender.isDestroyed()
+        || GLOBALS.catalogueTransitionActive
+        || GLOBALS.authorizedCatalogueMediaLocations !== mediaAuthority
+        || GLOBALS.currentlyOpenVhaFile !== cataloguePath
+        // Deletion and source replacement can revoke grants in place while a playlist is written.
+        || cleanPlaylist.some(entry => !mediaAuthority.has(entry.grant))
+      ) {
+        temporary.remove();
+        return;
+      }
 
-          const cleanupTimer = setTimeout(() => {
-            removeTemporaryPlaylist();
-          }, 60_000);
-          cleanupTimer.unref();
-
-          if (GLOBALS.preferredVideoPlayer) {
-            try {
-              launchDetachedProcess(buildPlayerLaunch(GLOBALS.preferredVideoPlayer, savePath, ''), event);
-            } catch (error) {
-              console.warn('Ignored invalid custom-player request:', error);
-              if (!event.sender.isDestroyed()) {
-                event.sender.send('file-not-found');
-              }
-            }
-          } else {
-            shell.openPath(savePath);
-          }
-        });
-      }).catch((error: Error) => {
-        console.error('Unable to create a private temporary playlist:', error);
-        if (!event.sender.isDestroyed()) {
-          event.sender.send('file-not-found');
-        }
-      });
+      if (GLOBALS.preferredVideoPlayer) {
+        launchDetachedProcess(
+          buildPlayerLaunch(GLOBALS.preferredVideoPlayer, temporary.filePath, ''), event, temporary.remove,
+        );
+      } else if (await shell.openPath(temporary.filePath)) {
+        throw new Error('The player could not open the playlist.');
+      }
+    } catch {
+      temporary?.remove();
+      console.warn('Unable to create or open the temporary playlist.');
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('file-not-found');
+      }
     }
   });
 
@@ -983,8 +993,8 @@ export function setUpIpcMessages(
       const authorized = resolveAuthorizedCatalogueMediaItem(item);
       fileToDelete = authorized.fullPath;
       reviewedRealPath = authorized.fullPath;
-    } catch (error) {
-      console.warn('Ignored unsafe delete path:', error);
+    } catch {
+      console.warn('Ignored unsafe delete path.');
       return;
     }
 
@@ -1041,8 +1051,8 @@ export function setUpIpcMessages(
       if (!event.sender.isDestroyed()) {
         event.sender.send('file-deleted', item);
       }
-    } catch (error) {
-      console.warn('Unable to complete the confirmed media deletion:', error);
+    } catch {
+      console.warn('Unable to complete the confirmed media deletion.');
     } finally {
       finishCatalogueMaintenance();
     }
@@ -1063,8 +1073,8 @@ export function setUpIpcMessages(
         GLOBALS.authorizedCatalogueMediaLocations,
         item,
       ).hash;
-    } catch (error) {
-      console.warn('Ignored an unauthorized thumbnail replacement:', error);
+    } catch {
+      console.warn('Ignored an unauthorized thumbnail replacement.');
       return;
     }
     const assetDirectory = resolveTheatrumAssetDirectory(
@@ -1102,8 +1112,8 @@ export function setUpIpcMessages(
         throw new Error('The replacement image must be an existing JPEG or PNG file.');
       }
       GLOBALS.pendingUserFileSelections.delete(incomingImagePath);
-    } catch (error) {
-      console.warn('Ignored unsafe custom-thumbnail replacement:', error);
+    } catch {
+      console.warn('Ignored unsafe custom-thumbnail replacement.');
       return;
     }
 
@@ -1141,8 +1151,8 @@ export function setUpIpcMessages(
           event.sender.send('custom-thumbnail-replaced', item.hash);
         }
       })
-      .catch((error) => {
-        console.error('Unable to replace custom thumbnail:', error);
+      .catch(() => {
+        console.error('Unable to replace custom thumbnail.');
       })
       .finally(() => {
         activeCustomThumbnailReplacements = Math.max(0, activeCustomThumbnailReplacements - 1);
@@ -1172,8 +1182,8 @@ export function setUpIpcMessages(
         GLOBALS.pendingOutputDirectorySelections.add(selectedDirectory);
         event.sender.send('input-folder-chosen', selectedDirectory);
       }
-    }).catch(error => {
-      console.warn('Unable to choose a source folder:', error);
+    }).catch(() => {
+      console.warn('Unable to choose a source folder.');
     });
   });
 
@@ -1252,7 +1262,6 @@ export function setUpIpcMessages(
     if (!sourceFolder) {
       return;
     }
-    console.log('stop watching:', watchedFolderIndex);
     closeWatcher(watchedFolderIndex);
     GLOBALS.selectedSourceFolders[watchedFolderIndex] = {
       ...sourceFolder,
@@ -1298,7 +1307,6 @@ export function setUpIpcMessages(
       );
       resolveExistingSourceSubfolder(configuredRoot, '');
       const startAuthorizedWatcher = (): void => {
-        console.log('start watching:', sourceIndex, configuredRoot, persistent);
         startWatcher(sourceIndex, configuredRoot, persistent, generateAutomaticPreviews);
       };
       if (!persistent) {
@@ -1527,7 +1535,7 @@ export function setUpIpcMessages(
         event.sender.send('thumbnail-regeneration-complete', item.hash, screenshotCount);
       })
       .catch((error: Error) => {
-        console.error('Unable to regenerate thumbnails:', error);
+        console.error('Unable to regenerate thumbnails.');
         const coreStatus = error instanceof ThumbnailRegenerationError
           ? error.coreStatus
           : undefined;
@@ -1612,9 +1620,9 @@ export function setUpIpcMessages(
           cleanUpOwnerListeners();
           send('folder-thumbnail-regeneration-complete', requestId, sourceIndex, result);
         })
-        .catch((error: Error) => {
+        .catch(() => {
           cleanUpOwnerListeners();
-          console.error('Unable to regenerate folder thumbnails:', error);
+          console.error('Unable to regenerate folder thumbnails.');
           send('folder-thumbnail-regeneration-failed', requestId, sourceIndex);
         });
     },
@@ -1644,8 +1652,8 @@ export function setUpIpcMessages(
     let cleanupSession: CatalogueSessionSnapshot;
     try {
       cleanupSession = captureCatalogueSession();
-    } catch (error) {
-      console.warn('Unable to begin generated-preview cleanup:', error);
+    } catch {
+      console.warn('Unable to begin generated-preview cleanup.');
       return;
     }
     if (!beginCatalogueMaintenance()) {
@@ -1776,8 +1784,8 @@ export function setUpIpcMessages(
           survivingHashes,
         );
       }
-    } catch (error) {
-      console.warn('Unable to clean generated previews:', error);
+    } catch {
+      console.warn('Unable to clean generated previews.');
     } finally {
       if (cleanupBarrier) {
         finishPreviewCleanupBarrier(cleanupBarrier);
@@ -1868,7 +1876,7 @@ export function setUpIpcMessages(
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The metadata file could not be exported.';
-      console.error('Unable to export catalogue metadata:', error);
+      console.error('Unable to export catalogue metadata.');
       return { error: message, status: 'error' };
     }
   });
@@ -1918,7 +1926,7 @@ export function setUpIpcMessages(
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The .vha2 catalogue could not be exported.';
-      console.error('Unable to export a Video Hub App catalogue:', error);
+      console.error('Unable to export a Video Hub App catalogue.');
       return { error: message, status: 'error' };
     }
   });
@@ -1967,7 +1975,7 @@ export function setUpIpcMessages(
         : error instanceof Error
           ? error.message
           : 'The metadata file could not be imported.';
-      console.error('Unable to read catalogue metadata:', error);
+      console.error('Unable to read catalogue metadata.');
       return { error: message, status: 'error' };
     }
   });
@@ -1989,8 +1997,8 @@ export function setUpIpcMessages(
         );
         event.sender.send('output-folder-chosen', selectedDirectory);
       }
-    }).catch(error => {
-      console.warn('Unable to choose an output folder:', error);
+    }).catch(() => {
+      console.warn('Unable to choose an output folder.');
     });
   });
 
@@ -2003,8 +2011,6 @@ export function setUpIpcMessages(
     renameTo: unknown,
     index: unknown,
   ): Promise<void> => {
-    console.log('renaming file:');
-
     let original: string;
     let newName: string;
     let reviewedRealPath: string;
@@ -2034,14 +2040,11 @@ export function setUpIpcMessages(
         throw new Error('Renaming cannot change the media file type.');
       }
       reviewedRealPath = authorized.fullPath;
-    } catch (error) {
-      console.warn('Ignored unsafe rename path:', error);
+    } catch {
+      console.warn('Ignored unsafe rename path.');
       event.sender.send('rename-file-response', index, false, renameTo, originalFile, 'RIGHTCLICK.errorSomeError');
       return;
     }
-
-    console.log(original);
-    console.log(newName);
 
     if (!beginCatalogueMaintenance()) {
       event.sender.send('rename-file-response', index, false, renameTo, originalFile, 'RIGHTCLICK.errorSomeError');
@@ -2102,7 +2105,6 @@ export function setUpIpcMessages(
 
       // check if already exists first
       if (fs.existsSync(newName)) {
-        console.log('some file already EXISTS WITH THAT NAME !!!');
         success = false;
         errMsg = 'RIGHTCLICK.errorFileNameExists';
       } else {
@@ -2115,10 +2117,7 @@ export function setUpIpcMessages(
           );
         } catch (err) {
           success = false;
-          console.log(err);
           if (err.code === 'ENOENT') {
-            // const pathObj = path.parse(err.path);
-            // console.log(pathObj);
             errMsg = 'RIGHTCLICK.errorFileNotFound';
           } else {
             errMsg = 'RIGHTCLICK.errorSomeError';
@@ -2127,8 +2126,8 @@ export function setUpIpcMessages(
       }
 
       event.sender.send('rename-file-response', index, success, renameTo, originalFile, errMsg);
-    } catch (error) {
-      console.warn('Cancelled rename after the media path changed:', error);
+    } catch {
+      console.warn('Cancelled rename after the media path changed.');
       event.sender.send('rename-file-response', index, false, renameTo, originalFile, 'RIGHTCLICK.errorSomeError');
     } finally {
       finishCatalogueMaintenance();
@@ -2138,13 +2137,14 @@ export function setUpIpcMessages(
   /**
    * Close the window / quit / exit the app
    */
-  trustedIpcOn('close-window', (
+  trustedIpcOn('close-window', async (
     event, settingsToSave: SettingsObject, finalObjectToSave: FinalObject | null, deliveryRevision: number,
   ) => {
     let closeSession: CloseSessionSnapshot;
     let closeBaselineAuthority: Set<string>;
     try {
       closeSession = captureCloseSession();
+      closing = true;
       GLOBALS.cataloguePersistenceActive = true;
       closeBaselineAuthority = new Set(GLOBALS.authorizedCatalogueMediaLocations);
     } catch (error) {
@@ -2225,9 +2225,9 @@ export function setUpIpcMessages(
         } else {
           releaseCataloguePersistence();
         }
-      }).catch((dialogError) => {
+      }).catch(() => {
         releaseCataloguePersistence();
-        console.error('Unable to show the catalogue save failure dialog:', dialogError);
+        console.error('Unable to show the catalogue save failure dialog.');
       });
     };
 
@@ -2337,6 +2337,32 @@ export function setUpIpcMessages(
         reportCloseFailure(error, 'The application settings could not be saved. The app will remain open.');
       });
     };
+
+    // Wait for an in-flight opt-out. A failed save must not silently restore
+    // the previous opt-in on the next launch, even after Settings has closed.
+    if ((await systemPrivacy.read()).unsaved) {
+      const options = {
+        buttons: ['Keep Working', 'Continue Closing'],
+        cancelId: 0,
+        defaultId: 0,
+        detail: 'The previous setting may be active next time you open the app. To retry, go to Settings → Maintenance → Privacy.',
+        message: 'A privacy setting was turned off for this session only.',
+        noLink: true,
+        type: 'warning' as const,
+      };
+      try {
+        const owner = activeWindow();
+        const result = await (owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options));
+        if (result.response !== 1) {
+          releaseCataloguePersistence();
+          if (!event.sender.isDestroyed()) { event.sender.send('close-window-cancelled'); }
+          return;
+        }
+      } catch {
+        reportCloseFailure(new Error(options.detail), options.message);
+        return;
+      }
+    }
 
     if (activeCustomThumbnailReplacements > 0) {
       reportCloseFailure(

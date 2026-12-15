@@ -3,7 +3,7 @@ import type { SettingsButtonKey, SettingsButtonsType } from './settings-buttons'
 export type SettingsCategoryId = 'appearance' | 'gallery' | 'playback' | 'search' | 'sorting'
   | 'tags' | 'library' | 'import' | 'shortcuts' | 'maintenance' | 'about';
 
-export type SettingsSectionKind = 'buttons' | 'player' | 'extensions' | 'zoom' | 'language' | 'about';
+export type SettingsSectionKind = 'buttons' | 'player' | 'extensions' | 'zoom' | 'language' | 'privacy' | 'about';
 
 export interface SettingsWorkspaceSection {
   id: string;
@@ -92,6 +92,13 @@ export const SettingsWorkspaceCategories: SettingsWorkspaceCategory[] = [
     id: 'maintenance', label: 'WORKBENCH.settingsMaintenance', description: 'WORKBENCH.settingsMaintenanceDescription', iconName: 'icon-gear',
     sections: [
       { id: 'maintenance', heading: 'SETTINGS.variousSettings', buttonKeys: ['resetSettings', 'resetTimesPlayed', 'resetLastPlayed', 'clearHistory'] },
+      {
+        id: 'system-privacy', kind: 'privacy', heading: 'SETTINGS.privacy', buttonKeys: [],
+        searchLabels: [
+          'SETTINGS.systemRecentDocuments', 'SETTINGS.systemRecentDocumentsHelp',
+          'SETTINGS.systemThumbnailFallback', 'SETTINGS.systemThumbnailFallbackHelp',
+        ],
+      },
       { id: 'file-deletion', heading: 'WORKBENCH.settingsDeletion', buttonKeys: ['showDeleteOption', 'dangerousDelete'] },
     ],
   },

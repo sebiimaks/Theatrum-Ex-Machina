@@ -52,6 +52,17 @@ During settings recovery, existing folder and player permissions from the previo
 
 Keep the older support folders while using older app versions or until you have confirmed that your recovered settings persist after quitting and reopening the updated app. Once you no longer need those versions, quit the app and archive or move the old support folders to Trash before permanently deleting them. Keep the current `Theatrum Ex Machina` folder.
 
+## Control system history and thumbnails
+
+In the upcoming release on macOS and Windows, open **Settings → Maintenance → Privacy**. Both switches start off and apply across hubs.
+
+- **Add opened catalogues to the system’s recent documents** lets the app send catalogue paths to the operating system when you open a hub. The app keeps its own **Recent catalogues** list either way. To clear that list and ask the system to clear the app’s recent documents, select **Clear the recently-opened history** in Maintenance. This leaves video play counts and dates intact.
+- **Allow system thumbnails when FFmpeg fails** lets the app ask the operating system for a preview if FFmpeg cannot produce one. The system receives the video path and may cache the image. Leave this off to use FFmpeg alone. Some videos may then have a blank preview.
+
+Changes are saved immediately in `system-privacy.json` alongside your settings. If a switch turns off for this session only, select **Retry save** before quitting. Resetting interface preferences leaves these choices unchanged.
+
+Turning off either switch leaves existing history and cached images in place. Ordinary catalogues and previews remain unencrypted. External players may keep their own history.
+
 ## Reconnect a video source
 
 Connect the external drive or network folder containing your videos. The app checks for returning source folders while the hub remains open; restarting is not required.

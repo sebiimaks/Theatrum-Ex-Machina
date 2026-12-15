@@ -17,7 +17,8 @@ const SETTINGS_MAX_BYTES = 8 * 1024 * 1024;
 const AUTHORITY_MAX_BYTES = 1024 * 1024;
 const AUTHORITY_FILE_NAME = 'trusted-path-authority.json';
 
-interface LegacyFile {
+interface SupportFile {
+  value: unknown;
   bytes: Buffer;
   modified: number;
 }
@@ -62,13 +63,12 @@ function unchanged(before: fs.Stats, after: fs.Stats): boolean {
     && before.ctimeMs === after.ctimeMs;
 }
 
-/** Only fixed legacy filenames are read; Chromium profiles are never copied. */
-function readLegacyFile(
+/** Read only small, regular files at fixed app-owned names. Reject redirects and concurrent changes. */
+export function readSupportFile(
   directory: string,
-  filename: string,
+  filename: 'settings.json' | 'trusted-path-authority.json' | 'system-privacy.json',
   maximumBytes: number,
-  validate: (value: unknown) => boolean,
-): LegacyFile | undefined {
+): SupportFile | undefined {
   let descriptor: number | undefined;
   try {
     const directoryBefore = fs.lstatSync(directory);
@@ -101,11 +101,9 @@ function readLegacyFile(
       return undefined;
     }
     const bytes = buffer.subarray(0, length);
-    return validate(JSON.parse(bytes.toString('utf8')))
-      ? { bytes, modified: opened.mtimeMs }
-      : undefined;
+    return { bytes, modified: opened.mtimeMs, value: JSON.parse(bytes.toString('utf8')) };
   } catch {
-    // Missing, unreadable, changing and malformed legacy files are optional.
+    // Missing, unreadable, changing and malformed support files are optional.
     return undefined;
   } finally {
     if (descriptor !== undefined) { fs.closeSync(descriptor); }
@@ -157,11 +155,11 @@ export function prepareApplicationSupport(appDataPath: string, portablePath?: st
   const settingsPath = path.join(supportPath, 'settings.json');
   let recoveredSettings = false;
   if (!destinationExists(settingsPath)) {
-    let newest: LegacyFile | undefined;
+    let newest: SupportFile | undefined;
     // Fixed order also makes equal modification times deterministic.
     for (const name of LEGACY_DIRECTORY_NAMES) {
-      const candidate = readLegacyFile(path.join(appDataPath, name), 'settings.json', SETTINGS_MAX_BYTES, validSettings);
-      if (candidate && (!newest || candidate.modified > newest.modified)) {
+      const candidate = readSupportFile(path.join(appDataPath, name), 'settings.json', SETTINGS_MAX_BYTES);
+      if (candidate && validSettings(candidate.value) && (!newest || candidate.modified > newest.modified)) {
         newest = candidate;
       }
     }
@@ -173,10 +171,10 @@ export function prepareApplicationSupport(appDataPath: string, portablePath?: st
     // Only this fork's existing main-owned grants can survive its folder rename.
     // Preferences and older upstream/SIN installs never grant file access. Do
     // this only with the initial recovery, so deleting grants is respected.
-    const authority = readLegacyFile(
-      path.join(appDataPath, 'theatrum-ex-machina'), AUTHORITY_FILE_NAME, AUTHORITY_MAX_BYTES, validAuthority,
+    const authority = readSupportFile(
+      path.join(appDataPath, 'theatrum-ex-machina'), AUTHORITY_FILE_NAME, AUTHORITY_MAX_BYTES,
     );
-    if (authority) { publishIfAbsent(authorityPath, authority.bytes); }
+    if (authority && validAuthority(authority.value)) { publishIfAbsent(authorityPath, authority.bytes); }
   }
   return supportPath;
 }

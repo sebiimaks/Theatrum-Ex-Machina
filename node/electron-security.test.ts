@@ -42,6 +42,23 @@ test('uses a context-isolated, sandboxed renderer with a restricted app protocol
   assert.doesNotMatch(mainProcess, /webSecurity:\s*false/);
 });
 
+test('native catalogue history and thumbnail requests go through the main-process privacy controls', () => {
+  const main = source('main.ts');
+  const extraction = source('node/main-extract-async.ts');
+  const ipc = source('node/main-ipc.ts');
+  assert.match(main, /systemPrivacy\.load\(GLOBALS\.settingsPath\)/);
+  assert.match(ipc, /trustedIpcHandle\('get-system-privacy'/);
+  assert.match(ipc, /trustedIpcHandle\('set-system-privacy'/);
+  assert.match(main, /systemPrivacy\.recordCatalogue\([^,]+,\s*file => app\.addRecentDocument\(file\)\)/);
+  assert.match(extraction, /systemPrivacy\.requestThumbnail\(\s*\(\) => nativeImage\.createThumbnailFromPath\(/);
+  const nativeCalls = [main, extraction, ipc].join('\n');
+  assert.equal(nativeCalls.match(/\.addRecentDocument\(/g)?.length, 1);
+  assert.equal(nativeCalls.match(/\.createThumbnailFromPath\(/g)?.length, 1);
+  // Windows file pickers can create their own entries independently of addRecentDocument.
+  assert.match(main, /'openFile', 'dontAddToRecent'/);
+  assert.equal(ipc.match(/'dontAddToRecent'/g)?.length, 2);
+});
+
 test('renderer code has no direct Electron or Node escape hatch', () => {
   const rendererSources = [
     source('src/app/providers/electron.service.ts'),
@@ -175,9 +192,13 @@ test('renderer media requests cannot mint authority through secondary workflows'
   assert.match(ipc, /beginCatalogueMaintenance\(\)[\s\S]*?await removeThumbnailsNotInHub\([\s\S]*?finishCatalogueMaintenance\(\)/);
   assert.match(ipc, /const playlistKeys = new Set<string>\(\)/);
   assert.match(ipc, /catalogueSessionIsCurrent\(playlistSession\)/);
-  assert.match(ipc, /fs\.promises\.mkdtemp\(path\.join\(GLOBALS\.settingsPath, 'playlist-'\)\)/);
-  assert.match(support, /flag: 'wx'/);
-  assert.match(support, /mode: 0o600/);
+  const playlists = source('node/temporary-playlists.ts');
+  assert.match(ipc, /temporaryPlaylists\.create\(GLOBALS\.settingsPath, serializeDotPlsFile\(cleanPlaylist\)\)/);
+  assert.match(support, /!path\.isAbsolute\(entry\.fullPath\)/);
+  assert.match(playlists, /fs\.mkdtempSync\(path\.join\(settingsPath, 'playlist-'\)\)/);
+  assert.match(playlists, /fs\.openSync\(filePath, 'wx', 0o600\)/);
+  assert.match(mainProcess, /if \(!pathToPortableApp\) \{\s*void temporaryPlaylists\.cleanupStale\(GLOBALS\.settingsPath\)/);
+  assert.match(mainProcess, /app\.on\('will-quit', \(\) => temporaryPlaylists\.cleanupOnExit\(\)\)/);
   assert.match(ipc, /configuredMediaFileExtensions\(GLOBALS\.additionalExtensions\)/);
   assert.match(ipc, /isDefaultOpenMediaExtension\(path\.extname\(normalizedMediaPath\)\)/);
   assert.match(extraction, /removeThumbnailsNotInHub[\s\S]*?fs\.promises\.opendir/);

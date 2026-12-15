@@ -49,8 +49,10 @@ const sendChannels = new Set<string>([
 const invokeChannels = new Set<string>([
   'export-catalogue-metadata',
   'export-vha2-catalogue',
+  'get-system-privacy',
   'import-catalogue-metadata',
   'save-current-vha-file',
+  'set-system-privacy',
   'update-source-folder-ignored-subdirectories',
 ]);
 

@@ -1,7 +1,7 @@
 // async & chokidar Code written by Cal2195
 // Was originally added to `main-extract.ts` but was moved here for clarity
 
-const { nativeImage, powerSaveBlocker } = require('electron');
+import { nativeImage, powerSaveBlocker } from 'electron';
 const async = require('async');
 const chokidar = require('chokidar');
 import * as path from 'path';
@@ -11,6 +11,7 @@ const fs = require('fs');
 import { fdir } from 'fdir';
 
 import { GLOBALS } from './main-globals';
+import { systemPrivacy } from './system-privacy';
 
 import type {
   ImageElement,
@@ -430,17 +431,18 @@ const createSystemThumbnail: SystemThumbnailCreator = async (
     throw new Error('A previous system thumbnail request is still running.');
   }
 
-  const request = nativeImage.createThumbnailFromPath(videoPath, { width, height })
-    .then((thumbnail) => {
-      if (!thumbnail || thumbnail.isEmpty()) {
-        throw new Error('The operating system could not create a video thumbnail.');
-      }
-      const jpegData = thumbnail.toJPEG(100);
-      if (!jpegData.length) {
-        throw new Error('The operating system returned an empty video thumbnail.');
-      }
-      return jpegData;
-    });
+  const request = systemPrivacy.requestThumbnail(
+    () => nativeImage.createThumbnailFromPath(videoPath, { width, height }),
+  ).then((thumbnail) => {
+    if (!thumbnail || thumbnail.isEmpty()) {
+      throw new Error('The operating system could not create a video thumbnail.');
+    }
+    const jpegData = thumbnail.toJPEG(100);
+    if (!jpegData.length) {
+      throw new Error('The operating system returned an empty video thumbnail.');
+    }
+    return jpegData;
+  });
   pendingSystemThumbnail = request;
   const singleFlightLease = setTimeout(() => {
     if (pendingSystemThumbnail === request) {
@@ -736,8 +738,8 @@ function enqueueMetadata(file: TempMetadataQueueObject): void {
  * fail without emitting their normal completion event; without this lease the
  * shared thumbnail queue would remain paused indefinitely.
  */
-function pauseQueuesForInitialScan(description: string): () => void {
-  const token = Symbol(description);
+function pauseQueuesForInitialScan(): () => void {
+  const token = Symbol();
   const generation = initialScanQueueGeneration;
   let released = false;
 
@@ -765,7 +767,7 @@ function pauseQueuesForInitialScan(description: string): () => void {
   };
 
   const pauseLimit = setTimeout(() => {
-    console.warn(`Initial folder scan exceeded its queue-pause limit: ${description}. Import work will continue.`);
+    console.warn('Initial folder scan exceeded its queue-pause limit. Import work will continue.');
     release();
   }, INITIAL_SCAN_QUEUE_PAUSE_LIMIT_MS);
   pauseLimit.unref?.();
@@ -786,7 +788,6 @@ function finishInitialFolderScan(releaseScanQueues: () => void): void {
 
 function reportFolderScanFailure(
   session: FolderScanSession,
-  inputDir: string,
   error: unknown,
   relativeScope = '',
 ): void {
@@ -794,7 +795,7 @@ function reportFolderScanFailure(
     return;
   }
   const message = error instanceof Error ? error.message : String(error);
-  console.error('Folder scan failed:', inputDir, error);
+  console.error('Folder scan failed.');
   GLOBALS.angularApp.sender.send(
     'folder-scan-failed',
     session.inputSource,
@@ -818,8 +819,8 @@ function thumbQueueRunner(element: ThumbnailQueueElement, done): void {
       throw new Error('Generated-preview cleanup is in progress for this item.');
     }
     safeQueueElement = requireSafeThumbnailQueueElement(element);
-  } catch (error) {
-    console.warn('Skipped an unsafe thumbnail queue item:', error);
+  } catch {
+    console.warn('Skipped an unsafe thumbnail queue item.');
     automaticThumbnailHashesQueued.delete(element?.hash);
     done();
     return;
@@ -858,8 +859,8 @@ function thumbQueueRunner(element: ThumbnailQueueElement, done): void {
   } else {
     try {
       previewAssetRoot = requireCurrentCanonicalPreviewAssetRoot();
-    } catch (error) {
-      console.warn('Skipped preview extraction outside the active catalogue assets:', error);
+    } catch {
+      console.warn('Skipped preview extraction outside the active catalogue assets.');
       automaticThumbnailHashesQueued.delete(element.hash);
       done();
       return;
@@ -966,7 +967,7 @@ function thumbQueueRunner(element: ThumbnailQueueElement, done): void {
         }
         await hasAllThumbs(element, generatedOutputFolder, screenshotSettings, false);
         if (!extractionSucceeded && extractionError && GLOBALS.debug) {
-          console.warn('Core previews recovered, but optional preview extraction was incomplete:', extractionError);
+          console.warn('Core previews recovered, but optional preview extraction was incomplete.');
         }
         if (!regenerationStillCurrent()) {
           throw new Error('Thumbnail regeneration was cancelled.');
@@ -1113,7 +1114,7 @@ function thumbQueueRunner(element: ThumbnailQueueElement, done): void {
         });
     })
     .catch((error: Error) => {
-      console.warn('Skipped preview extraction outside the active catalogue assets:', error);
+      console.warn('Skipped preview extraction outside the active catalogue assets.');
       finishQueueItem(
         screenshotOutputFolder,
         false,
@@ -1239,8 +1240,8 @@ async function removeRegenerationStagingFolder(
       return;
     }
     await fs.promises.rm(canonicalStagingFolder, { force: true, recursive: true });
-  } catch (error) {
-    console.warn('Unable to remove thumbnail regeneration staging folder:', stagingFolder, error);
+  } catch {
+    console.warn('Unable to remove thumbnail regeneration staging folder.');
   }
 }
 
@@ -1341,16 +1342,16 @@ async function commitRegeneratedPreviewFiles(
     for (const backup of backups.reverse()) {
       try {
         await fs.promises.rename(backup.backup, backup.original);
-      } catch (restoreError) {
-        console.error('Unable to restore a preview after regeneration failed:', backup.original, restoreError);
+      } catch {
+        console.error('Unable to restore a preview after regeneration failed.');
       }
     }
     throw error;
   }
 
   await Promise.all(backups.map((backup) => {
-    return fs.promises.unlink(backup.backup).catch((error: NodeJS.ErrnoException) => {
-      console.warn('Unable to remove a completed thumbnail backup:', backup.backup, error);
+    return fs.promises.unlink(backup.backup).catch(() => {
+      console.warn('Unable to remove a completed thumbnail backup.');
     });
   }));
 }
@@ -1493,11 +1494,11 @@ export function metadataQueueRunner(file: TempMetadataQueueObject, done): void {
         }
         return extractMetadataAsync(pathToProbe, GLOBALS.screenshotSettings);
       }) as ImageElementPlus;
-    } catch (probeError) {
+    } catch {
       if (!await scanStillCurrent()) {
         return;
       }
-      console.warn('Metadata probe failed; adding path-only catalogue entry:', pathToProbe, probeError);
+      console.warn('Metadata probe failed. Adding a path-only catalogue entry.');
       imageElement = await createImportErrorElement(pathToProbe) as ImageElementPlus;
     }
     if (!await scanStillCurrent()) {
@@ -1514,8 +1515,8 @@ export function metadataQueueRunner(file: TempMetadataQueueObject, done): void {
       file.scanSession?.sourcePath,
       file.generateAutomaticPreviews ?? file.scanSession?.generateAutomaticPreviews ?? true,
     );
-  })().catch((error) => {
-    console.warn('Could not create an import-error catalogue entry:', file.fullPath, error);
+  })().catch(() => {
+    console.warn('Could not create an import-error catalogue entry.');
   }).finally(() => {
     activeMetadataFiles.delete(file);
     if (metadataQueueGeneration === initialScanQueueGeneration
@@ -1569,7 +1570,7 @@ async function scanConfiguredFolderScope(
   preventSleep();
   GLOBALS.angularApp.sender.send('started-watching-this-dir', inputSource, relativeScope);
   let scanRoot = configuredRoot;
-  const releaseScanQueues = pauseQueuesForInitialScan(configuredRoot);
+  const releaseScanQueues = pauseQueuesForInitialScan();
   const finishCrawlerScan = (): void => {
     if (activeCrawlerScans.get(inputSource) === scanSession) {
       activeCrawlerScans.delete(inputSource);
@@ -1645,8 +1646,7 @@ async function scanConfiguredFolderScope(
       .withErrors()
       .crawl(scanRoot);
   } catch (error) {
-    console.error('Unable to begin folder scan:', scanRoot, error);
-    reportFolderScanFailure(scanSession, scanRoot, error, relativeScope);
+    reportFolderScanFailure(scanSession, error, relativeScope);
     scanAbortController.abort();
     finishCrawlerScan();
     return;
@@ -1732,7 +1732,7 @@ async function scanConfiguredFolderScope(
       Array.from(discoveredRelativeFolders).sort(),
     );
   }).catch((error: Error) => {
-    reportFolderScanFailure(scanSession, scanRoot, error, relativeScope);
+    reportFolderScanFailure(scanSession, error, relativeScope);
     scanAbortController.abort();
   }).finally(finishCrawlerScan);
 
@@ -1826,11 +1826,6 @@ export function startFileSystemWatching(
 
   const t0 = performance.now();
 
-  console.log('================================================================');
-  console.log('SHOULD ONLY RUN ON PERSISTENT SCAN !!!');
-
-  console.log('starting watcher ', inputSource, typeof(inputSource), authorizedInputDir);
-
   const ignoredSubdirectories = compileIgnoredSubdirectories(
     sourceFolder.ignoredSubdirectories,
   );
@@ -1901,7 +1896,7 @@ export function startFileSystemWatching(
   const watcher: FSWatcher = chokidar.watch(authorizedInputDir, watcherConfig);
   watcherMap.set(inputSource, watcher);
 
-  const releaseScanQueues = pauseQueuesForInitialScan(authorizedInputDir);
+  const releaseScanQueues = pauseQueuesForInitialScan();
   const discoveredRelativeFolders = new Set<string>();
   let initialScanReady = false;
   let initialScanFailed = false;
@@ -1931,7 +1926,7 @@ export function startFileSystemWatching(
     }
     if (!authorizationFailureReported) {
       authorizationFailureReported = true;
-      console.warn('Stopped a source watcher after its catalogue authorization changed:', inputSource);
+      console.warn('Stopped a source watcher after its catalogue authorization changed.');
       closeWatcher(inputSource);
       finishInitialFolderScan(releaseScanQueues);
       GLOBALS.angularApp.sender.send(
@@ -1968,8 +1963,8 @@ export function startFileSystemWatching(
             sendDirectoryDiscoveryUpdate();
           }
         }
-      } catch (error) {
-        console.warn('Ignored an invalid discovered source subfolder:', folderPath, error);
+      } catch {
+        console.warn('Ignored an invalid discovered source subfolder.');
       }
     })
     .on('unlinkDir', (folderPath: string) => {
@@ -1995,8 +1990,8 @@ export function startFileSystemWatching(
         if (initialScanReady && directoriesChanged) {
           sendDirectoryDiscoveryUpdate();
         }
-      } catch (error) {
-        console.warn('Ignored an invalid removed source subfolder:', folderPath, error);
+      } catch {
+        console.warn('Ignored an invalid removed source subfolder.');
       }
     })
     .on('add', (filePath: string) => {
@@ -2017,8 +2012,8 @@ export function startFileSystemWatching(
       let fullPath: string;
       try {
         fullPath = resolveExistingMediaPath(authorizedInputDir, partialPath, fileName);
-      } catch (error) {
-        console.warn('Ignored media outside the configured source folder:', filePath, error);
+      } catch {
+        console.warn('Ignored media outside the configured source folder.');
         return;
       }
 
@@ -2065,8 +2060,8 @@ export function startFileSystemWatching(
       let fullPath: string;
       try {
         fullPath = resolveExistingMediaPath(authorizedInputDir, partialPath, fileName);
-      } catch (error) {
-        console.warn('Ignored changed media outside the configured source folder:', filePath, error);
+      } catch {
+        console.warn('Ignored changed media outside the configured source folder.');
         return;
       }
 
@@ -2088,7 +2083,6 @@ export function startFileSystemWatching(
       if (failClosedForUnauthorizedSource()) {
         return;
       }
-      console.log(' !!! FILE DELETED, updating Angular:', partialFilePath);
       GLOBALS.angularApp.sender.send('single-file-deleted', inputSource, partialFilePath);
       const fullPath = path.join(authorizedInputDir, partialFilePath);
       folderScanCoordinator.remove(scanSession, fullPath);
@@ -2123,11 +2117,9 @@ export function startFileSystemWatching(
       }
       finishInitialFolderScan(releaseScanQueues);
 
-      if (persistent) {
-        console.log('^^^^^^^^ - CONTINUING to watch this directory!');
-      } else {
-        console.log('^^^^^^^^ - stopping watching this directory');
-        watcher.close();  // chokidar seems to disregard `persistent` when `fsevents` is not enabled
+      if (!persistent) {
+        // Some watcher backends keep a non-persistent watcher running.
+        watcher.close().catch(() => console.warn('Unable to close folder watcher.'));
       }
 
       logPerformance('Chokidar took ', t0);
@@ -2138,18 +2130,18 @@ export function startFileSystemWatching(
           return;
         }
         initialScanFailed = true;
-        reportFolderScanFailure(scanSession, authorizedInputDir, error, '');
+        reportFolderScanFailure(scanSession, error);
         finishInitialFolderScan(releaseScanQueues);
         if (watcherMap.get(inputSource) === watcher) {
           watcherMap.delete(inputSource);
         }
-        watcher.close().catch((closeError: Error) => {
-          console.warn('Unable to close a failed source-folder watcher:', authorizedInputDir, closeError);
+        watcher.close().catch(() => {
+          console.warn('Unable to close a failed source-folder watcher.');
         });
         return;
       }
 
-      console.error('Active folder watcher reported an error:', authorizedInputDir, error);
+      console.error('Active folder watcher reported an error.');
       GLOBALS.angularApp.sender.send(
         'folder-watch-error',
         inputSource,
@@ -2194,8 +2186,8 @@ export function buildKnownCataloguePathsBySource(
           location.fileName,
         ));
       });
-    } catch (error) {
-      console.warn('Ignored invalid media locations while restoring folder watchers:', error);
+    } catch {
+      console.warn('Ignored invalid media locations while restoring folder watchers.');
     }
   });
   return result;
@@ -2240,8 +2232,8 @@ export function resetWatchers(finalArray: ImageElement[]): void {
           ));
         }
       });
-    } catch (error) {
-      console.warn('Ignored invalid media locations while restoring failed imports:', error);
+    } catch {
+      console.warn('Ignored invalid media locations while restoring failed imports.');
     }
   });
 }
@@ -2420,7 +2412,6 @@ export function hasSourceWatcher(inputSource: number): boolean {
  * @param inputSource
  */
 export function closeWatcher(inputSource: number): void {
-  console.log('stop watching', inputSource);
   activeCrawlerAbortControllers.get(inputSource)?.abort();
   activeCrawlerAbortControllers.delete(inputSource);
   folderScanCoordinator.invalidate(inputSource);
@@ -2429,10 +2420,8 @@ export function closeWatcher(inputSource: number): void {
   const watcher = watcherMap.get(inputSource);
   watcherMap.delete(inputSource);
   if (watcher) {
-    console.log('closing ', inputSource);
     watcher.close()
-      .then(() => console.log(inputSource, ' closed!'))
-      .catch((error: Error) => console.warn('Unable to close folder watcher:', inputSource, error));
+      .catch(() => console.warn('Unable to close folder watcher.'));
   }
 }
 
@@ -2475,8 +2464,6 @@ export function startWatcher(
   persistent: boolean,
   generateAutomaticPreviews = true,
 ): void {
-  console.log('start watching !!!!', inputSource, typeof(inputSource), folderPath, persistent);
-
   if (!Number.isSafeInteger(inputSource) || inputSource < 0) {
     throw new Error('The source folder index is invalid.');
   }
@@ -2599,8 +2586,8 @@ export function extractAnyMissingThumbs(fullArray: ImageElement[]): void {
         automaticThumbnailHashesQueued.add(element.hash);
         importCompletionSent = false;
         thumbQueue.push(element);
-      } catch (error) {
-        console.warn('Skipped an unsafe missing-thumbnail request:', error);
+      } catch {
+        console.warn('Skipped an unsafe missing-thumbnail request.');
       }
     }
   });
@@ -2956,14 +2943,14 @@ export async function removeThumbnailsNotInHub(
         || !sameFilesystemPath(canonicalPreviewDirectory, previewDirectory)
         || !fs.statSync(canonicalPreviewDirectory).isDirectory()
       ) {
-        console.warn('Skipped an invalid generated-preview directory:', previewDirectory);
+        console.warn('Skipped an invalid generated-preview directory.');
         return false;
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         continue;
       }
-      console.warn('Unable to open a generated-preview directory for cleanup:', error);
+      console.warn('Unable to open a generated-preview directory for cleanup.');
       return false;
     }
 
@@ -2998,8 +2985,8 @@ export async function removeThumbnailsNotInHub(
           numberOfThumbsDeleted++;
         }
       }
-    } catch (error) {
-      console.warn('Unable to enumerate generated previews for cleanup:', error);
+    } catch {
+      console.warn('Unable to enumerate generated previews for cleanup.');
       return false;
     }
   }
@@ -3059,13 +3046,12 @@ async function deletePreviewCleanupTask(
     return false;
   }
 
-  console.log('deleting:', canonicalPathToFile);
   try {
     await fs.promises.unlink(canonicalPathToFile);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      console.warn('Unable to delete a stale generated preview:', error);
+      console.warn('Unable to delete a stale generated preview.');
     }
     return false;
   }
