@@ -98,7 +98,7 @@
     [class.input-sources-editing]="removeFoldersMode || folderThumbnailRegenerationStatus() !== null"
   >
 
-  @for (item of inputFolders() | keyvalue | alphabetizeSourceFolders : 'value.path'; track trackByFn(i, item); let i = $index) {
+  @for (item of inputFolders() | keyvalue | alphabetizeSourceFolders; track trackByFn(i, item); let i = $index) {
     @let sourceIndex = folderSourceIndex(item.key);
 
     @for (row of visibleFolderRows(item.key); track folderRowTrackBy($index, row)) {

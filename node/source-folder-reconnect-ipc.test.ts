@@ -3,6 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { createIpcTestHarness } from './ipc-test-harness';
+import type { VhaGlobals } from './main-globals';
+import type * as Ipc from './main-ipc';
+import type * as Extract from './main-extract-async';
 import { NewImageElement } from '../interfaces/final-object.interface';
 import { buildCatalogueMediaLocationAuthority } from './catalogue-media-authority';
 
@@ -23,9 +27,14 @@ test('reconnect acknowledges a path-only change and an explicit rescan reuses ex
   const NodeModule = require('node:module');
   const originalLoad = NodeModule._load;
   const image = { isEmpty: () => false, resize() { return this; }, toPNG: () => Buffer.alloc(0) };
-  let loaded: any;
+  let loaded: {
+    GLOBALS: VhaGlobals;
+    setUpIpcMessages: typeof Ipc.setUpIpcMessages;
+    resetWatchers: typeof Extract.resetWatchers;
+    closeAllWatchers: typeof Extract.closeAllWatchers;
+  };
   try {
-    NodeModule._load = function(request: string, ...args: any[]) {
+    NodeModule._load = function(request: string, ...args: unknown[]) {
       if (request === 'electron') {
         return {
           app: {}, BrowserWindow: { getFocusedWindow: () => undefined },
@@ -45,15 +54,16 @@ test('reconnect acknowledges a path-only change and an explicit rescan reuses ex
   }
   const { GLOBALS, setUpIpcMessages, resetWatchers, closeAllWatchers } = loaded;
   const saved = { ...GLOBALS };
-  const messages: any[][] = [];
-  const waiters = new Map<string, (...args: any[]) => void>();
-  const waitFor = (channel: string, accept: (args: any[]) => boolean = () => true): Promise<void> => new Promise((resolve, reject) => {
+  type Message = [channel: string, ...args: unknown[]];
+  const messages: Message[] = [];
+  const waiters = new Map<string, (...args: Message) => void>();
+  const waitFor = (channel: string, accept: (args: Message) => boolean = () => true): Promise<void> => new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`No ${channel}: ${JSON.stringify(messages)}`)), 8_000);
     waiters.set(channel, (...args) => { if (accept(args)) { clearTimeout(timeout); resolve(); } });
   });
   const sender = {
     id: 1, isDestroyed: () => false,
-    send: (...args: any[]) => { messages.push(args); waiters.get(args[0])?.(...args); },
+    send: (...args: Message) => { messages.push(args); waiters.get(args[0])?.(...args); },
   };
   try {
     const authority = buildCatalogueMediaLocationAuthority([element]);
@@ -68,9 +78,8 @@ test('reconnect acknowledges a path-only change and an explicit rescan reuses ex
       authorizedSourceWatchPaths: new Set(), settingsPath: directory, winRef: windowStub,
     });
     resetWatchers([element]);
-    const listeners = new Map<string, (...args: any[]) => void>();
-    setUpIpcMessages({ on: (name: string, fn: any) => listeners.set(name, fn), handle: () => undefined },
-      windowStub, directory, {}, () => true);
+    const { ipc, listeners } = createIpcTestHarness();
+    setUpIpcMessages(ipc, windowStub, directory, {}, () => true);
     const reconnected = waitFor('old-folder-reconnected');
     listeners.get('reconnect-this-folder')!({ sender }, 0);
     await reconnected;
@@ -89,6 +98,7 @@ test('reconnect acknowledges a path-only change and an explicit rescan reuses ex
     await imported;
     await new Promise<void>(resolve => setImmediate(resolve));
     const snapshot = messages.find(([name]) => name === 'all-files-found-in-dir')[2];
+    assert.ok(snapshot instanceof Map);
     assert.equal(snapshot.size, 1);
     assert.equal(snapshot.has(path.join(newRoot, 'video.mp4')), true);
     assert.equal(messages.some(([name]) => name === 'new-video-meta'), false, 'Known media must not be re-probed');

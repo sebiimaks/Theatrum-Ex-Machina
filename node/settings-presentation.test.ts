@@ -260,9 +260,10 @@ test('keeps the legacy catalogue choices, read-only state, and compatibility exp
   assert.match(homeTemplate, /@if \(catalogueReadOnly\)[\s\S]*class="catalogue-read-only-badge"[\s\S]*role="status"/);
   assert.match(homeTemplate, /SYSTEM\.catalogueReadOnly/);
 
+  assert.match(catalogueOpenCoordinator, /import type \{ CatalogueOpenIntent \} from .*interfaces\/catalogue-session/);
   assert.match(catalogueSession, /CatalogueAccessMode = 'read-only' \| 'read-write'/);
   assert.match(
-    catalogueOpenCoordinator,
+    catalogueSession,
     /CatalogueOpenIntent = CatalogueAccessMode \| 'duplicate-scaena'/,
   );
   assert.match(homeComponent, /openChoiceDialog<LegacyCatalogueOpenChoice>/);

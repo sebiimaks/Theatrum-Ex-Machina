@@ -1,13 +1,46 @@
 import { Injectable } from '@angular/core';
+import * as path from 'path';
 
-import type { SourceFolderScanProgress } from '../../../../interfaces/source-folder-scan';
-import type { InputSources } from '../../../../interfaces/final-object.interface';
 import {
+  attachKnownLocationsFromSnapshot,
+  type FolderFileSnapshot,
+  reconcileMissingFolderEntriesInScope,
+} from '../../../../interfaces/folder-rescan';
+import type { SourceFolderScanProgress } from '../../../../interfaces/source-folder-scan';
+import type { ImageElement, InputSources } from '../../../../interfaces/final-object.interface';
+import {
+  configuredSourceRootsEqual,
   isSourceFolderWithinScope,
   normalizeSourceFolderRelativePath,
-} from '../../../../interfaces/source-folder-tree';
+} from '../../../../interfaces/source-folder-path';
 
 export type InputSourceConnected = Record<number, boolean>; // matches InputSources number, boolean represents if folder is connected
+
+type ScanResult =
+  | { status: 'stale' }
+  | { status: 'invalid'; scope: string }
+  | { status: 'applied'; scope: string; changed: boolean; ambiguousPaths: number };
+
+/** A partial or malformed file list cannot establish that other files are missing. */
+function validSnapshot(files: FolderFileSnapshot, root: string, scope: string): boolean {
+  if (!(files instanceof Map)) {
+    return false;
+  }
+  const directory = path.resolve(root, scope);
+  for (const [file, present] of files) {
+    if (present !== 1 || typeof file !== 'string' || file.includes('\0') || !path.isAbsolute(file)) {
+      return false;
+    }
+    const relative = path.relative(directory, file);
+    // Missing-file checks use exact Map keys. Accept only the same spelling
+    // that path.join produces, even if a different spelling resolves inside.
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep)
+        || path.isAbsolute(relative) || path.join(directory, relative) !== file) {
+      return false;
+    }
+  }
+  return true;
+}
 
 @Injectable()
 export class SourceFolderService {
@@ -22,6 +55,48 @@ export class SourceFolderService {
   private readonly activeRelativeScanScopes = new Map<number, string>();
   private readonly discoveredDirectoryPaths = new Map<number, Set<string>>();
   private discoveredDirectoryRevision = 0;
+
+  matchesSourcePath(sourceIndex: number, root: string): boolean {
+    const current = this.selectedSourceFolder[sourceIndex]?.path;
+    return typeof current === 'string' && path.isAbsolute(current)
+      && typeof root === 'string' && path.isAbsolute(root)
+      && configuredSourceRootsEqual(current, root);
+  }
+
+  reconcileScan(
+    catalogue: ImageElement[],
+    sourceIndex: number,
+    files: FolderFileSnapshot,
+    root: string,
+    relativeScope: string,
+    directories: string[],
+  ): ScanResult {
+    let scope: string;
+    try {
+      scope = normalizeSourceFolderRelativePath(relativeScope);
+    } catch {
+      return { status: 'stale' };
+    }
+    // A previous root can finish after the same index and scope have been reused.
+    if (this.getActiveScanScope(sourceIndex) !== scope || !this.matchesSourcePath(sourceIndex, root)) {
+      return { status: 'stale' };
+    }
+    // Use the verified scan root for both validation and lookup. On Windows
+    // its case may differ from the catalogue's spelling of the same folder.
+    if (!validSnapshot(files, root, scope)
+        || !this.replaceDiscoveredDirectoriesInScope(sourceIndex, scope, directories)) {
+      return { status: 'invalid', scope };
+    }
+
+    const attached = attachKnownLocationsFromSnapshot(catalogue, sourceIndex, this.selectedSourceFolder, files);
+    const missing = reconcileMissingFolderEntriesInScope(catalogue, sourceIndex, root, scope, files);
+    return {
+      status: 'applied',
+      scope,
+      changed: attached.changedEntries > 0 || missing.changedEntries > 0,
+      ambiguousPaths: attached.ambiguousPaths,
+    };
+  }
 
   getDiscoveredDirectoryRevision(): number {
     return this.discoveredDirectoryRevision;

@@ -38,9 +38,11 @@ import { resolveTheatrumAssetDirectory } from './node/theatrum-protocol-paths';
 import { THEATRUM_APP_HOST, THEATRUM_APP_PROTOCOL } from './interfaces/theatrum-protocol';
 
 // Interfaces
-import { FinalObject, type ImageLocation } from './interfaces/final-object.interface';
-import { SettingsObject } from './interfaces/settings-object.interface';
-import { WizardOptions } from './interfaces/wizard-options.interface';
+import type { RendererToMainArgs } from './interfaces/electron-bridge';
+import type { FinalObject, ImageLocation } from './interfaces/final-object.interface';
+import type { CatalogueOpenIntent } from './interfaces/catalogue-session';
+import type { SavedSettings } from './interfaces/settings-object.interface';
+import type { WizardOptions } from './interfaces/wizard-options.interface';
 import {
   closeAllWatchers,
   closeWatcher,
@@ -119,7 +121,7 @@ loadAuthorizedCataloguePaths(GLOBALS.settingsPath).forEach((cataloguePath: strin
 });
 
 const English = require('./i18n/en.json');
-let systemMessages = English.SYSTEM; // Set English as default; update via `system-messages-updated`
+let systemMessages: Record<string, string> = English.SYSTEM; // Set English as default; update via `system-messages-updated`
 
 let screenWidth;
 let screenHeight;
@@ -129,8 +131,6 @@ let rendererCanReceiveCatalogueOpenRequests = false;
 let catalogueOpenOperationActive = false;
 let activeCatalogueOpenGeneration: number | undefined;
 const catalogueOpenQueue = new CatalogueOpenQueue();
-
-type CatalogueOpenIntent = CatalogueAccessMode | 'duplicate-scaena';
 
 interface CatalogueOpenResult {
   loadedFromBackup: boolean;
@@ -808,7 +808,7 @@ electron.Menu.setApplicationMenu(null);
 
 // =================================================================================================
 
-let win;
+let win: BrowserWindow | null;
 const args = process.argv.slice(1);
 const serve: boolean = !app.isPackaged && args.some(val => val === '--serve');
 
@@ -883,10 +883,7 @@ function isAllowedRendererUrl(rawUrl: string): boolean {
   }
 }
 
-function isTrustedRenderer(event: {
-  sender?: Electron.WebContents;
-  senderFrame?: Electron.WebFrameMain;
-}): boolean {
+function isTrustedRenderer(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   return Boolean(
     win
     && !win.isDestroyed()
@@ -899,8 +896,17 @@ function isTrustedRenderer(event: {
   );
 }
 
-function trustedIpcOn(channel: string, listener: (event: Electron.IpcMainEvent, ...args: any[]) => void): void {
-  ipcMain.on(channel, (event, ...args: any[]): void => {
+// Preload-only and legacy messages stay outside the renderer allowlist.
+type MainWindowMessages = RendererToMainArgs & {
+  'register-user-file-path': [filePath: unknown];
+  'open-file': [filePath: unknown];
+};
+
+function trustedIpcOn<C extends keyof MainWindowMessages>(
+  channel: C,
+  listener: (event: Electron.IpcMainEvent, ...args: MainWindowMessages[C]) => void,
+): void {
+  ipcMain.on(channel, (event, ...args: MainWindowMessages[C]): void => {
     if (!isTrustedRenderer(event)) {
       console.warn('Ignored IPC message from an untrusted renderer:', channel);
       return;
@@ -1655,7 +1661,7 @@ trustedIpcOn('just-started', (event) => {
     } else {
 
       try {
-        const previouslySavedSettings: SettingsObject = JSON.parse(data);
+        const previouslySavedSettings: SavedSettings = JSON.parse(data);
         const savedCurrentCatalogue = previouslySavedSettings.appState?.currentVhaFile;
         const hasPendingSystemOpen = catalogueOpenQueue.waitingCount > 0;
         if (hasPendingSystemOpen) {
@@ -1671,7 +1677,7 @@ trustedIpcOn('just-started', (event) => {
           }
         }
         previouslySavedSettings.vhaFileHistory = Array.isArray(previouslySavedSettings.vhaFileHistory)
-          ? previouslySavedSettings.vhaFileHistory.filter((historyItem: any): boolean => {
+          ? previouslySavedSettings.vhaFileHistory.filter((historyItem): boolean => {
             try {
               historyItem.vhaFilePath = requireAuthorizedCataloguePath(historyItem.vhaFilePath);
               return true;
@@ -2074,7 +2080,7 @@ function writeVhaFileAndStartExtraction(
  * Summon system modal to choose a catalogue JSON file
  * open via `openThisDamnFile` method
  */
-trustedIpcOn('system-open-file-through-modal', (event, somethingElse) => {  // TODO -- check -- do I need to save vha to disk?
+trustedIpcOn('system-open-file-through-modal', (event) => {
   dialog.showOpenDialog(win, {
     title: systemMessages.selectPreviousHub,
     ...(GLOBALS.macVersion ? {} : {
@@ -2114,7 +2120,7 @@ trustedIpcOn('system-open-file-through-modal', (event, somethingElse) => {  // T
 trustedIpcOn('load-this-vha-file', (
   event,
   pathToVhaFile: string,
-  finalObjectToSave: FinalObject,
+  finalObjectToSave: FinalObject | null,
   intent: unknown = 'read-write',
   deliveryRevision: number,
 ) => {
@@ -2277,6 +2283,7 @@ trustedIpcOn('system-messages-updated', (event, newSystemMessages): void => {
       || typeof newSystemMessages !== 'object'
       || Array.isArray(newSystemMessages)
       || serializedMessages.length > 128 * 1024
+      || Object.values(newSystemMessages).some(value => typeof value !== 'string')
     ) {
       throw new Error('The localized system messages are invalid.');
     }
@@ -2291,7 +2298,9 @@ trustedIpcOn('system-messages-updated', (event, newSystemMessages): void => {
  */
 trustedIpcOn('open-file', (event, pathToVhaFile) => {
   event.preventDefault();
-  requestCatalogueOpenFromSystem(pathToVhaFile);
+  if (typeof pathToVhaFile === 'string') {
+    requestCatalogueOpenFromSystem(pathToVhaFile);
+  }
 });
 
 /**

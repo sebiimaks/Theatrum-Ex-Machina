@@ -1,9 +1,11 @@
 {
   "compileOnSave": false,
   "angularCompilerOptions": {
+    "strictInjectionParameters": true,
     "strictTemplates": false
   },
   "compilerOptions": {
+    "noUnusedLocals": true,
     "baseUrl": "",
     "declaration": false,
     "experimentalDecorators": true,

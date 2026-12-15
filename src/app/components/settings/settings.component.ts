@@ -34,10 +34,10 @@ import type { SettingsCategoryId, SettingsWorkspaceResult } from '../../common/s
 export class SettingsComponent implements OnInit, OnChanges {
 
   readonly changeLanguage = output<string>();
-  readonly chooseDefaultVideoPlayer = output<any>();
-  readonly decreaseZoomLevel = output<any>();
-  readonly increaseZoomLevel = output<any>();
-  readonly resetZoomLevel = output<any>();
+  readonly chooseDefaultVideoPlayer = output<void>();
+  readonly decreaseZoomLevel = output<void>();
+  readonly increaseZoomLevel = output<void>();
+  readonly resetZoomLevel = output<void>();
   readonly scrollSettingsToTop = output<void>();
   readonly toggleButton = output<string>();
   readonly toggleHideButton = output<string>();

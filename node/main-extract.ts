@@ -21,10 +21,12 @@
 
 // const { performance } = require('perf_hooks');  // for logging time taken during debug
 
-const fs = require('fs');
+import { spawn } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import type { EventEmitter } from 'events';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-const spawn = require('child_process').spawn;
 
 const CUSTOM_THUMBNAIL_TIMEOUT_MS = 30 * 1000;
 // Two independent seeks are enough to approach the measured QD1-QD8 gain on
@@ -49,7 +51,13 @@ interface ActiveCustomImage {
 }
 
 const activeCustomImages = new Map<string, ActiveCustomImage>();
-const activeMediaProcesses = new Set<any>();
+interface MediaProcess extends Pick<ChildProcess, 'exitCode' | 'signalCode' | 'kill'> {
+  on: EventEmitter['on'];
+  stdout: Pick<EventEmitter, 'on'>;
+  stderr: Pick<EventEmitter, 'on'>;
+}
+
+const activeMediaProcesses = new Set<MediaProcess>();
 let mediaProcessCancellationGeneration = 0;
 const generatedImageVersions = new Map<string, number>();
 const imagePublicationLocks = new Map<string, Promise<void>>();
@@ -751,10 +759,8 @@ export function setExtractionDurations(
  * @param pathToFile string
  */
 function checkFileExists(pathToFile: string): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    fs.access(pathToFile, fs.constants.F_OK, (err: any) => {
-      return(resolve(!err));
-    });
+  return new Promise(resolve => {
+    fs.access(pathToFile, fs.constants.F_OK, error => resolve(!error));
   });
 }
 
@@ -1604,7 +1610,7 @@ export type SpawnMediaProcess = (
   executablePath: string,
   args: string[],
   options: { windowsHide: boolean },
-) => any;
+) => MediaProcess;
 
 export interface MediaProcessResult {
   exitCode: number | null;
@@ -1616,7 +1622,7 @@ export interface MediaProcessResult {
 /** Stop decoder processes owned by an import that has been cancelled/reset. */
 export function cancelActiveMediaProcesses(): void {
   mediaProcessCancellationGeneration++;
-  activeMediaProcesses.forEach((mediaProcess: any) => {
+  activeMediaProcesses.forEach(mediaProcess => {
     const stillRunning = mediaProcess.exitCode === null && mediaProcess.signalCode === null;
     if (!stillRunning) {
       activeMediaProcesses.delete(mediaProcess);

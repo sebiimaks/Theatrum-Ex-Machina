@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import type { registerTheatrumProtocols } from './theatrum-protocol';
 import { GLOBALS } from './main-globals';
 import { normalPreviewValidation } from './normal-preview-validation';
 import { normalOperationScope } from './normal-operation-scope';
@@ -20,7 +21,7 @@ let fetchFile: (url: string, options: FetchOptions) => Promise<Response>;
 const mediaUrl = 'theatrum://app/media/thumbnails/known.jpg';
 const NodeModule = require('node:module');
 const originalLoad = NodeModule._load;
-let register: typeof import('./theatrum-protocol').registerTheatrumProtocols;
+let register: typeof registerTheatrumProtocols;
 try {
   NodeModule._load = function(request: string, ...args: unknown[]) {
     if (request === 'electron') {

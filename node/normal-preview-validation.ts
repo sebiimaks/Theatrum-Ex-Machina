@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { NormalOperationScope, normalOperationScope, type NormalOperationContext } from './normal-operation-scope';
+import { type NormalOperationScope, normalOperationScope, type NormalOperationContext } from './normal-operation-scope';
 import type { PreviewValidationInput } from './normal-preview-validation-worker';
 
 type ValidationWorker = Pick<Worker, 'postMessage' | 'on' | 'terminate'>;

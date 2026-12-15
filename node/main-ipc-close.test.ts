@@ -4,7 +4,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 
-import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
+import { createIpcTestHarness } from './ipc-test-harness';
+import type { VhaGlobals } from './main-globals';
+import type { setUpIpcMessages } from './main-ipc';
 import { NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
 import {
   addCatalogueMediaLocationAuthority,
@@ -13,7 +15,6 @@ import {
 import { readVhaFileWithBackup } from './vha-file-persistence';
 import { systemPrivacy } from './system-privacy';
 
-type IpcListener = (event: any, ...args: any[]) => void;
 const clipboardStub = { writeText: async (_text: string): Promise<void> => undefined };
 
 /**
@@ -22,8 +23,8 @@ const clipboardStub = { writeText: async (_text: string): Promise<void> => undef
  * so intercept the import long enough to load the real handler under Node.
  */
 function loadMainIpcWithElectronStub(): {
-  GLOBALS: any;
-  setUpIpcMessages: (...args: any[]) => void;
+  GLOBALS: VhaGlobals;
+  setUpIpcMessages: typeof setUpIpcMessages;
 } {
   const NodeModule = require('node:module');
   const originalLoad = NodeModule._load;
@@ -55,7 +56,7 @@ function loadMainIpcWithElectronStub(): {
   };
 
   try {
-    NodeModule._load = function loadWithElectronStub(request: string, ...args: any[]) {
+    NodeModule._load = function loadWithElectronStub(request: string, ...args: unknown[]) {
       if (request === 'electron') {
         return electronStub;
       }
@@ -73,11 +74,10 @@ test('clipboard writes require a trusted caller and acknowledge only completed n
   const { setUpIpcMessages } = loadMainIpcWithElectronStub();
   const trusted = {};
   const channel = 'write-clipboard-text';
-  let write: (event: object, text: unknown) => Promise<boolean>;
-  setUpIpcMessages({
-    handle(name, handler) { if (name === channel) { write = handler; } },
-    on(name) { assert.notEqual(name, channel); },
-  }, undefined, '', {}, event => event === trusted);
+  const { ipc, listeners, handlers } = createIpcTestHarness();
+  setUpIpcMessages(ipc, undefined, '', {}, event => event === trusted);
+  assert.equal(listeners.has(channel), false);
+  const write = handlers.get(channel);
   assert.ok(write);
 
   let complete: () => void;
@@ -94,7 +94,9 @@ test('clipboard writes require a trusted caller and acknowledge only completed n
   assert.equal(native.mock.callCount(), 0);
 
   let acknowledged = false;
-  const result = write(trusted, 'hash').then(ok => { acknowledged = true; return ok; });
+  const pendingWrite = write(trusted, 'hash');
+  assert.ok(pendingWrite instanceof Promise);
+  const result = pendingWrite.then(ok => { acknowledged = true; return ok; });
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(acknowledged, false);
   assert.deepEqual(native.mock.calls[0].arguments, ['hash']);
@@ -103,6 +105,30 @@ test('clipboard writes require a trusted caller and acknowledge only completed n
   assert.equal(await write(trusted, 'failed'), false);
   assert.equal(warnings.mock.callCount(), 1); // Only the rejected sender is logged.
   assert.equal(errors.mock.callCount(), 0);
+});
+
+test('malformed thumbnail and source requests stop before touching previews or folders', t => {
+  const { GLOBALS, setUpIpcMessages } = loadMainIpcWithElectronStub();
+  const previous = { ...GLOBALS };
+  t.after(() => Object.assign(GLOBALS, previous));
+  GLOBALS.catalogueAccessMode = 'read-write';
+  GLOBALS.cataloguePersistenceActive = false;
+  GLOBALS.catalogueTransitionActive = false;
+  const warnings = t.mock.method(console, 'warn', () => undefined);
+  const sender = { isDestroyed: () => false, send: t.mock.fn() };
+  const { ipc, listeners, handlers } = createIpcTestHarness();
+  setUpIpcMessages(ipc, undefined, '', {}, () => true);
+  const event = { sender };
+  listeners.get('regenerate-thumbnails')!(event, null);
+  listeners.get('regenerate-thumbnails')!(event, { hash: 1 });
+  listeners.get('reconnect-this-folder')!(event, '__proto__');
+  listeners.get('rescan-source-folder-scope')!(event, -1, '', true);
+  assert.throws(
+    () => handlers.get('update-source-folder-ignored-subdirectories')!(event, 0.5, [], []),
+    /source folder index is invalid/,
+  );
+  assert.equal(warnings.mock.callCount(), 4);
+  assert.equal(sender.send.mock.callCount(), 0);
 });
 
 test('close-window saves settings and closes before a catalogue has committed', async () => {
@@ -129,13 +155,7 @@ test('close-window saves settings and closes before a catalogue has committed', 
   };
 
   try {
-    const listeners = new Map<string, IpcListener>();
-    const ipc = {
-      handle: () => undefined,
-      on: (channel: string, listener: IpcListener): void => {
-        listeners.set(channel, listener);
-      },
-    };
+    const { ipc, listeners } = createIpcTestHarness();
     let closeCalls = 0;
     let resolveClosed: () => void;
     const closed = new Promise<void>((resolve) => {
@@ -170,12 +190,12 @@ test('close-window saves settings and closes before a catalogue has committed', 
     const closeWindow = listeners.get('close-window');
     assert.ok(closeWindow, 'The close-window IPC handler was not registered.');
 
-    const rendererMessages: any[][] = [];
+    const rendererMessages: unknown[][] = [];
     const event = {
       sender: {
         id: 1,
         isDestroyed: () => false,
-        send: (...args: any[]): void => {
+        send: (...args: unknown[]): void => {
           rendererMessages.push(args);
         },
       },
@@ -186,7 +206,7 @@ test('close-window saves settings and closes before a catalogue has committed', 
         preferredVideoPlayer: '',
         videoPlayerArgs: '',
       },
-      shortcuts: new Map(),
+      shortcuts: new Map([['t', 'showThumbnails']]),
       vhaFileHistory: [{
         hubName: 'Legacy Read Only',
         vhaFilePath: staleCataloguePath,
@@ -212,6 +232,8 @@ test('close-window saves settings and closes before a catalogue has committed', 
       fs.readFileSync(path.join(temporaryDirectory, 'settings.json'), 'utf8'),
     );
     assert.equal(savedSettings.appState.currentVhaFile, '');
+    assert.deepEqual(savedSettings.shortcuts, { t: 'showThumbnails' });
+    assert.equal(settings.shortcuts.get('t'), 'showThumbnails');
     assert.equal(closeCalls, 1);
     assert.equal(GLOBALS.readyToQuit, true);
     assert.equal(GLOBALS.cataloguePersistenceActive, false);
@@ -283,23 +305,24 @@ test('a manual save preserves incoming scanner authority and close persists the 
     winRef: windowStub,
   });
 
-  const listeners = new Map<string, IpcListener>();
-  const handlers = new Map<string, (...args: unknown[]) => Promise<CatalogueSaveResult>>();
-  setUpIpcMessages({
-    handle: (channel, handler) => handlers.set(channel, handler),
-    on: (channel, listener) => listeners.set(channel, listener),
-  }, windowStub, directory, {});
+  const { ipc, listeners, handlers } = createIpcTestHarness();
+  setUpIpcMessages(ipc, windowStub, directory, {});
   const save = handlers.get('save-current-vha-file');
   const close = listeners.get('close-window');
   assert.ok(save);
   assert.ok(close);
+  const saveStatus = async (document: FinalObject, revision: number | undefined) => {
+    const result = await save(event, document, revision);
+    assert.ok(result && typeof result === 'object' && 'status' in result);
+    return result.status;
+  };
   const settings = () => ({ appState: { currentVhaFile: cataloguePath }, shortcuts: new Map() });
 
   GLOBALS.catalogueAccessMode = 'read-only';
-  assert.equal((await save(event, manual, 1)).status, 'read-only');
+  assert.equal(await saveStatus(manual, 1), 'read-only');
   GLOBALS.catalogueAccessMode = 'read-write';
   GLOBALS.catalogueTransitionActive = true;
-  assert.equal((await save(event, manual, 1)).status, 'busy');
+  assert.equal(await saveStatus(manual, 1), 'busy');
   GLOBALS.catalogueTransitionActive = false;
 
   // The real writer queues the disk operation. Deliver a scan synchronously after
@@ -309,7 +332,7 @@ test('a manual save preserves incoming scanner authority and close persists the 
   addCatalogueMediaLocationAuthority(GLOBALS.authorizedCatalogueMediaLocations, incoming);
   GLOBALS.authorizedCatalogueImageHashes.add(incoming.hash);
   GLOBALS.catalogueDeliveryRevision++;
-  assert.equal((await save(event, latest, 2)).status, 'busy');
+  assert.equal(await saveStatus(latest, 2), 'busy');
   assert.deepEqual(await pending, { status: 'saved' });
   assert.equal(GLOBALS.cataloguePersistenceActive, false);
   assert.deepEqual(GLOBALS.authorizedCatalogueMediaLocations, buildCatalogueMediaLocationAuthority(latest.images));
@@ -319,7 +342,7 @@ test('a manual save preserves incoming scanner authority and close persists the 
   assert.equal(saved.source, 'primary');
   assert.deepEqual(saved.finalObject.images.map(item => item.notes), ['First edit']);
   const unauthorized = { ...latest, images: [{ ...incoming, hash: 'unknown' }] };
-  assert.equal((await save(event, unauthorized, 2)).status, 'error');
+  assert.equal(await saveStatus(unauthorized, 2), 'error');
   assert.equal(GLOBALS.cataloguePersistenceActive, false);
   // Even a clean close must stay open if a scanner delivery races the
   // asynchronous settings write. A retry can include the latest document.
@@ -332,7 +355,7 @@ test('a manual save preserves incoming scanner authority and close persists the 
   assert.equal(GLOBALS.cataloguePersistenceActive, false);
 
   for (const revision of [1, undefined]) {
-    assert.equal((await save(event, original, revision)).status, 'busy');
+    assert.equal(await saveStatus(original, revision), 'busy');
     messages.length = 0;
     close(event, settings(), null, revision);
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -366,13 +389,11 @@ test('privacy IPC accepts only the trusted window and a failed opt-out warns bef
   }));
   const update = t.mock.method(systemPrivacy, 'update', async () => null);
   const messages: string[] = [];
-  const event = { sender: { id: 1, isDestroyed: () => false, send: (name: string) => messages.push(name) } };
-  const handlers = new Map<string, (...args: unknown[]) => unknown>();
-  let close: IpcListener;
-  setUpIpcMessages({
-    on(name, listener) { if (name === 'close-window') { close = listener; } },
-    handle(name, handler) { handlers.set(name, handler); },
-  }, undefined, '', {}, sender => sender === event);
+  const send = (name: string, ..._args: unknown[]) => messages.push(name);
+  const event = { sender: { id: 1, isDestroyed: () => false, send } };
+  const { ipc, handlers, listeners } = createIpcTestHarness();
+  setUpIpcMessages(ipc, undefined, '', {}, sender => Object.is(sender, event));
+  const close = listeners.get('close-window');
   const get = handlers.get('get-system-privacy');
   const set = handlers.get('set-system-privacy');
   assert.ok(get && set && close);

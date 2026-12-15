@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "noUnusedLocals": true,
     "declaration": false,
     "experimentalDecorators": true,
     "lib": [

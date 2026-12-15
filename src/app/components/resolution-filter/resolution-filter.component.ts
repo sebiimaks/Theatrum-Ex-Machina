@@ -11,7 +11,7 @@ import type { ResolutionString } from '../../../../interfaces/final-object.inter
 })
 export class ResolutionFilterComponent {
 
-  readonly newResFilterSelected = output<any>();
+  readonly newResFilterSelected = output<number[]>();
 
   readonly freqLeftBound = input<number>();
   readonly freqRightBound = input<number>();

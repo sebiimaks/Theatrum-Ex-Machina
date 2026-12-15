@@ -4,22 +4,19 @@
  * https://stackoverflow.com/a/2450976/5017391
  * @param arr
  */
-export function randomizeArray(arr: any[], currentIndex?: number): any[] {
+export function randomizeArray<T>(arr: readonly T[], currentIndex?: number): T[] {
 
   currentIndex = currentIndex ? currentIndex : 0;
-
-  let temporaryValue: any;
-  let randomIndex: number;
 
   const newArray = [...arr];
 
   // While there remain elements to shuffle...
   while (currentIndex !== arr.length) {
     // Pick a remaining element...
-    randomIndex = currentIndex + Math.floor(Math.random() * (arr.length - currentIndex));
+    const randomIndex = currentIndex + Math.floor(Math.random() * (arr.length - currentIndex));
 
     // And swap it with the current element.
-    temporaryValue = newArray[currentIndex];
+    const temporaryValue = newArray[currentIndex];
     newArray[currentIndex] = newArray[randomIndex];
     newArray[randomIndex] = temporaryValue;
 

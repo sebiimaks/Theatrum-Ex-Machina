@@ -27,7 +27,7 @@ import { SettingsButtons } from '../../common/settings-buttons';
 })
 export class MetaComponent implements OnInit, OnDestroy {
 
-  readonly yearInput = viewChild<ElementRef>('yearInput');
+  readonly yearInput = viewChild<ElementRef<HTMLInputElement>>('yearInput');
 
   readonly filterTag = output<TagEmit>();
 
@@ -159,7 +159,7 @@ export class MetaComponent implements OnInit, OnDestroy {
    * Handle tag right-click event - show color picker via service
    * @param event - Object containing tag and mouse event
    */
-  onTagRightClick(event: { tag: any, event: PointerEvent }): void {
+  onTagRightClick(event: TagEmit): void {
     const colourPath = event.tag.colourPath || event.tag.name;
     this.selectedTagForColor = colourPath;
 
@@ -228,10 +228,9 @@ export class MetaComponent implements OnInit, OnDestroy {
 
   /**
    * Validate the year and save it to model
-   * @param event
    */
-  validateYear(event: any): void {
-    const currVal = event.target.valueAsNumber;
+  validateYear(): void {
+    const currVal = this.yearInput().nativeElement.valueAsNumber;
 
     if (currVal < 1800 || currVal > 3000) {
       this.yearHack = 2000;

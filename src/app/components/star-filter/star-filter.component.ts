@@ -9,7 +9,7 @@ import type { SettingsButtonsType } from '../../common/settings-buttons';
 })
 export class StarFilterComponent {
 
-  readonly newStarFilterSelected = output<any>();
+  readonly newStarFilterSelected = output<number[]>();
 
   readonly settingsButtons = input<SettingsButtonsType>();
   readonly starLeftBound = input<number>();

@@ -49,7 +49,7 @@ export class StatisticsComponent implements DoCheck, OnInit, OnDestroy {
 
   readonly deleteInputSourceFiles = output<number>();
   readonly cancelFolderThumbnailRegeneration = output<void>();
-  readonly finalArrayNeedsSaving = output<any>();
+  readonly finalArrayNeedsSaving = output<boolean>();
   readonly regenerateFolderThumbnails = output<FolderScopeTarget>();
   readonly toggleIgnoredSubdirectory = output<FolderScopeTarget>();
   readonly exportVha2Catalogue = output<void>();
