@@ -43,7 +43,6 @@ test('completed extraction retries thumbnail and filmstrip URLs on the same sele
     ));
     const item = video();
     card.video = item;
-    card.ngOnInit();
     const earlyThumbnail = card.firstFilePath();
     const earlyFilmstrip = card.fullFilePath();
 
@@ -60,7 +59,8 @@ test('completed extraction retries thumbnail and filmstrip URLs on the same sele
     assert.equal(item.selected, true);
     assert.equal(card.hover, true);
     assert.equal(card.percentOffset, 40);
-    assert.equal(card.defaultScreenOffset({ ...item, defaultScreen: 0 }), 0);
+    item.defaultScreen = 0;
+    assert.equal(card.percentOffset, 0);
 
     const firstCompletedUrl = card.firstFilePath();
     paths.refreshGeneratedPreviews();

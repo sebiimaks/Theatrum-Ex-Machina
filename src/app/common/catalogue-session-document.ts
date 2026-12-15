@@ -11,6 +11,11 @@ export class CatalogueChanges {
   private revision = 0;
   private savedRevision = 0;
 
+  /** Advances on edits and hub loads, even while dirty or reloading the same path. */
+  get currentRevision(): number {
+    return this.revision;
+  }
+
   get dirty(): boolean {
     return this.revision !== this.savedRevision;
   }

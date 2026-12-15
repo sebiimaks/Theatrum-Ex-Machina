@@ -35,12 +35,11 @@ export class WordFrequencyPipe implements PipeTransform {
     showAutoFileTags: boolean,
     showAutoFolderTags: boolean,
     folderViewNavigationPath: string,
+    // An excluded automatic tag can change without replacing the gallery rows.
+    autoTagRevision = 0,
   ): ImageElement[] {
 
-    if (render && finalArray.length > 0) {
-
-      // console.log('Word frequency pipe RUNNING !!!');
-
+    if (render) {
       this.wordFrequencyService.resetMap();
 
       finalArray.filter((element: ImageElement) => {
@@ -61,9 +60,7 @@ export class WordFrequencyPipe implements PipeTransform {
         }
       });
 
-      // this.wordFrequencyService.cleanMap();
-
-      this.wordFrequencyService.computeFrequencyArray(finalArray.length, 165);
+      this.wordFrequencyService.computeFrequencyArray(165);
     }
 
     return finalArray;
