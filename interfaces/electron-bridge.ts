@@ -12,6 +12,7 @@ import type {
   ThumbnailCoreStatus,
 } from './thumbnail-regeneration';
 import type { WizardOptions } from './wizard-options.interface';
+import type { SupportedLanguage } from '../src/app/common/app-state';
 import type { SettingsButtonKey } from '../src/app/common/settings-buttons';
 
 /**
@@ -168,7 +169,7 @@ export interface RendererToMainArgs {
   'start-the-import': [wizard: WizardOptions, document: FinalObject | null, deliveryRevision: number];
   'start-watching-folder': [sourceIndex: number, root: string, persistent: boolean, previews: boolean];
   'stop-watching-folder': [sourceIndex: number];
-  'system-messages-updated': [messages: Record<string, string>];
+  'system-messages-updated': [language: SupportedLanguage];
   'system-open-file-through-modal': [];
   'try-to-rename-this-file': [item: ImageElement, name: string, index: number];
   'un-maximize-window': [];

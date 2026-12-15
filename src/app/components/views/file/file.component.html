@@ -4,6 +4,7 @@
   [class.file-row-larger]="largerFont()"
   [class.file-row-without-meta]="!showMeta()"
 >
+  <app-gallery-preview [video]="video" />
   @if (video.cleanName === '*FOLDER*') {
     <span class="file-leading" aria-hidden="true">
       <app-icon

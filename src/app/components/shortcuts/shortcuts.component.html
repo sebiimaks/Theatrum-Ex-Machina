@@ -2,9 +2,9 @@
   <header class="shortcut-review-header">
     <div>
       <h2>{{ 'SETTINGS.tabShortcuts' | translate }}</h2>
-      <p>{{ 'SHORTCUTS.clickToRename' | translate }}</p>
+      <p>{{ 'SHORTCUTS.galleryKeys' | translate }}</p>
     </div>
-    <span class="shortcut-review-summary">{{ shortcutsInOrder.length + 2 }} commands</span>
+    <span class="shortcut-review-summary">{{ 'SHORTCUTS.commandCount' | translate: { count: shortcutsInOrder.length + 2 } }}</span>
   </header>
 
   <p class="shortcut-review-context">
@@ -20,7 +20,7 @@
   <section class="shortcut-review-section">
     <div class="shortcut-review-index">
       <span class="shortcut-review-number" aria-hidden="true"></span>
-      <h3>Pointer and Modifier Gestures</h3>
+      <h3>{{ 'SHORTCUTS.gestures' | translate }}</h3>
     </div>
 
     <div class="shortcut-review-rows shortcut-gesture-rows">
@@ -66,7 +66,7 @@
     <section class="shortcut-review-section">
       <div class="shortcut-review-index">
         <span class="shortcut-review-number" aria-hidden="true"></span>
-        <h3>{{ section.heading }}</h3>
+        <h3>{{ section.heading | translate }}</h3>
       </div>
 
       <div class="shortcut-review-rows">
@@ -78,6 +78,7 @@
               (click)="changeThisShortcut(item)"
               (blur)="cancelShortcutChange()"
               [attr.aria-pressed]="item === shortcutToChange"
+              [attr.aria-label]="('SHORTCUTS.' + item | translate) + ' · ' + (shortcutService.actionToKeyMap.get(item) || ('SHORTCUTS.unassigned' | translate))"
               [ngClass]="{
                 'selected-for-change': item === shortcutToChange,
                 'empty': !shortcutService.actionToKeyMap.get(item)
@@ -93,7 +94,7 @@
   <section class="shortcut-review-section">
     <div class="shortcut-review-index">
       <span class="shortcut-review-number" aria-hidden="true"></span>
-      <h3>Reserved</h3>
+      <h3>{{ 'SHORTCUTS.reserved' | translate }}</h3>
     </div>
 
     <div class="shortcut-review-rows">
@@ -111,7 +112,7 @@
   <section class="shortcut-review-section">
     <div class="shortcut-review-index">
       <span class="shortcut-review-number" aria-hidden="true"></span>
-      <h3>Shortcut Editing</h3>
+      <h3>{{ 'SHORTCUTS.editing' | translate }}</h3>
     </div>
 
     <div class="shortcut-review-rows shortcut-review-guidance">

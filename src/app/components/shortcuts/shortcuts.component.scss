@@ -15,6 +15,7 @@
   align-items: end;
   border-bottom: 1px solid var(--app-border-strong);
   display: flex;
+  gap: 18px;
   justify-content: space-between;
   margin-bottom: 0;
   padding: 10px 0 18px;
@@ -35,6 +36,7 @@
 }
 
 .shortcut-review-summary {
+  flex-shrink: 0;
   background: var(--app-accent-soft);
   border: 1px solid var(--app-accent);
   border-radius: var(--app-control-radius);
@@ -138,7 +140,7 @@ button.shortcut-key {
   &:focus-visible {
     background: var(--app-control-hover);
     border-color: var(--app-accent);
-    outline: 2px solid var(--app-accent-soft);
+    outline: 2px solid var(--app-accent);
     outline-offset: 1px;
   }
 }

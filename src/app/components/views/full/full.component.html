@@ -6,7 +6,7 @@
     width: computedWidth + 'px'
   }"
   >
-  <!-- the 30 px added above is the padding for the text  -->
+  <app-gallery-preview [video]="video()" />
 
 @if (showFavorites()) {
   <button
@@ -30,10 +30,10 @@
     (contextmenu)="rightClick.emit({ mouseEvent: $event, item: video() })"
     class="filmstrip-container import-error-placeholder"
     [ngStyle]="{ height: _imgHeight + 'px' }"
-    title="import_error"
+    [title]="'SHORTCUTS.previewError' | translate"
   >
     <app-icon [icon]="'icon-video-x'" [size]="32" />
-    <span>import_error</span>
+    <span>{{ 'SHORTCUTS.previewError' | translate }}</span>
   </div>
 }
 

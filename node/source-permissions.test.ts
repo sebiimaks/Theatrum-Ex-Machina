@@ -7,6 +7,7 @@ import * as ts from 'typescript';
 
 import { configuredSourceRootsEqual } from '../interfaces/source-folder-path';
 import { normalizeAbsolutePath, reviewPersistedSourceAccessRequests } from './local-operation-safety';
+import { formatSystemCounts, setSystemLanguage, systemMessages } from './system-messages';
 import { SourceFolderConnections, sourceProbeTimeoutMs } from './source-folder-connections';
 
 // Exercise the real permission sheets and coordinator together without starting
@@ -28,6 +29,7 @@ function fixture() {
   const events: string[] = [];
   const watching = new Map<number, string>();
   const dialogs: string[] = [];
+  const details: string[] = [];
   const inputDirs = { 0: { path: root, watch: true } };
   const state = {
     catalogueSessionGeneration: 1,
@@ -57,7 +59,7 @@ function fixture() {
       },
     })
   `, {
-    catalogue, inputDirs, current, path, configuredSourceRootsEqual,
+    catalogue, inputDirs, current, path, configuredSourceRootsEqual, formatSystemCounts, systemMessages,
     GLOBALS: state, CatalogueOpenSupersededError: Error,
     SourceFolderConnections, sourceProbeTimeoutMs,
     win: { isVisible: () => true, isDestroyed: () => false },
@@ -65,8 +67,11 @@ function fixture() {
     isCurrentCatalogueOpenOperation: current,
     normalizeAbsolutePath, reviewPersistedSourceAccessRequests,
     resolveReconnectSourceRoot: () => native.probe(),
-    dialog: { showMessageBox: async (_window: unknown, options: { title: string }) => {
+    dialog: { showMessageBox: async (_window: unknown, options: { title: string; detail: string; defaultId: number; cancelId: number }) => {
+      assert.equal(options.defaultId, 1);
+      assert.equal(options.cancelId, 1);
       dialogs.push(options.title);
+      details.push(options.detail);
       return { response: await native.respond() };
     } },
     sourceAccessDecision: (_settings: string, _hub: string, identity: string) => access.get(identity),
@@ -86,7 +91,7 @@ function fixture() {
     connections: SourceFolderConnections;
     open(): Promise<{paths: Set<string>; watches: Set<string>}>;
   };
-  return { ...api, state, native, events, watching, access, watch, dialogs };
+  return { ...api, state, native, events, watching, access, watch, dialogs, details };
 }
 
 test('startup and reconnect each require watching permission and a writable catalogue', async () => {
@@ -110,6 +115,20 @@ test('startup and reconnect each require watching permission and a writable cata
   await f.connections.refresh();
   assert.equal(f.watching.size, 0);
   assert.equal(f.dialogs.length, 2);
+});
+
+test('translated access and watch requests still show the reviewed path and batch counts', async t => {
+  t.after(() => { setSystemLanguage('en'); });
+  assert.equal(setSystemLanguage('ja'), true);
+  const f = fixture();
+  const review = await f.open();
+  assert.deepEqual(f.dialogs, [systemMessages.accessTitle, systemMessages.watchTitle]);
+  for (const detail of f.details) {
+    assert.ok(detail.split('\n').includes(root));
+    assert.ok(detail.includes(formatSystemCounts(systemMessages.folderGroup, { group: 1, total: 1 })));
+    assert.doesNotMatch(detail, /{{|undefined/);
+  }
+  assert.deepEqual([...review.watches], [root]);
 });
 
 test('a changed source while the startup watching sheet is open gains no watching grant', async () => {

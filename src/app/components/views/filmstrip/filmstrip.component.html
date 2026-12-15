@@ -18,10 +18,11 @@
         'background-size': 'auto ' + imgHeight() + 'px'
       }"
   >
+    <app-gallery-preview [video]="video()" />
     @if (video().metadataImportFailed) {
-      <div class="import-error-placeholder" title="import_error">
+      <div class="import-error-placeholder" [title]="'SHORTCUTS.previewError' | translate">
         <app-icon [icon]="'icon-video-x'" [size]="32" />
-        <span>import_error</span>
+        <span>{{ 'SHORTCUTS.previewError' | translate }}</span>
       </div>
     }
     @if (showMeta()) {

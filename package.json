@@ -126,6 +126,7 @@
     "verify:linux:release": "node ./bin/verify-packaged-linux.mjs ./release/linux-unpacked ./release/theatrum-ex-machina-media-source-v$npm_package_version-linux-amd64.tar.xz",
     "verify:linux:test": "node ./bin/verify-packaged-linux.mjs ./release-test/linux-unpacked ./release-test/theatrum-ex-machina-media-source-v$npm_package_version-linux-amd64.tar.xz",
     "test:settings-workspace": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/settings-workspace.test.ts",
+    "test:gallery-keyboard": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/gallery-keyboard.test.ts",
     "test:workbench-navigation": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/workbench-navigation.test.ts",
     "test:dialog-keyboard": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/dialog-keyboard.test.ts",
     "test:normal-operation-scope": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/normal-operation-scope.test.ts",

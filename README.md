@@ -48,6 +48,8 @@ The gallery toolbar provides **Word cloud**, **Similar**, **Recent**, **Details*
 
 Select a video to work with its tags, rating, and notes in **Details**. Enable **Auto-open Details** to open that panel whenever you select a video. In double-click mode, one click highlights a video, a later separate click deselects it, and a double-click opens it for playback. Deselecting also closes Details when Auto-open Details is enabled. These controls work in both regular and compact layouts.
 
+To use the keyboard, press **Tab** to focus a preview. Move with the **arrow keys**, or use **Home** and **End** to jump to the first or last result. Press **Space** to select or deselect a video and **Enter** to play it. In batch tagging mode, both keys toggle selection. On a folder, either key opens it. Use **Tab** and **Shift+Tab** to reach the other controls on a card.
+
 Right-click a video for actions such as **Rename file**, **Open folder**, and **Regenerate thumbnails**. Actions that need the original video are unavailable while its source is disconnected or access has not been granted.
 
 Open **Settings** to search preferences or browse categories for appearance, playback, previews, filters, tags, and keyboard shortcuts. Use the eye controls beside settings to choose which controls appear in the pinned toolbar. **Pinned** shows or hides that toolbar.

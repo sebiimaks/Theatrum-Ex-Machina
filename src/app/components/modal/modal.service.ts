@@ -51,6 +51,7 @@ export interface DialogData extends Partial<ConfirmationDialogOptions>, Partial<
   cancelLabel?: string;
   choices?: readonly DialogChoice[];
   confirmLabel?: string;
+  descriptionId: string;
   kind: 'choice' | 'confirmation' | 'message';
   summary: string;
   title: string;
@@ -59,6 +60,7 @@ export interface DialogData extends Partial<ConfirmationDialogOptions>, Partial<
 
 @Injectable()
 export class ModalService {
+  private nextDescription = 0;
 
   constructor(
     public dialog: MatDialog,
@@ -74,11 +76,14 @@ export class ModalService {
    */
   openDialog(title: string, content: string, details: string) {
 
+    const descriptionId = `app-dialog-description-${++this.nextDescription}`;
     const dialogRef = this.dialog.open(
       ModalComponent,
       {
+        ariaDescribedBy: descriptionId,
         ariaLabel: title,
         data: {
+          descriptionId,
           kind: 'message',
           details: details,
           summary: content,
@@ -99,13 +104,16 @@ export class ModalService {
    * Opens a confirmation dialog and emits `true` only when the user confirms.
    */
   openConfirmationDialog(options: ConfirmationDialogOptions) {
+    const descriptionId = `app-dialog-description-${++this.nextDescription}`;
     const dialogRef = this.dialog.open(
       ModalComponent,
       {
+        ariaDescribedBy: descriptionId,
         ariaLabel: options.title,
         autoFocus: 'first-tabbable',
         data: {
           ...options,
+          descriptionId,
           kind: 'confirmation',
           tone: options.tone || 'primary',
         },
@@ -127,13 +135,16 @@ export class ModalService {
    * from every valid choice.
    */
   openChoiceDialog<T extends string>(options: ChoiceDialogOptions<T>) {
+    const descriptionId = `app-dialog-description-${++this.nextDescription}`;
     const dialogRef = this.dialog.open(
       ModalComponent,
       {
+        ariaDescribedBy: descriptionId,
         ariaLabel: options.title,
         autoFocus: 'first-tabbable',
         data: {
           ...options,
+          descriptionId,
           kind: 'choice',
         },
         maxHeight: 'calc(100vh - 32px)',

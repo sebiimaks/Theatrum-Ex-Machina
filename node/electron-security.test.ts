@@ -149,13 +149,16 @@ test('renderer-requested destructive media operations require native confirmatio
   const packageJson = JSON.parse(source('package.json'));
 
   assert.match(ipc, /trustedIpcOn\('delete-video-file', async/);
-  assert.match(ipc, /'Delete Permanently' : 'Move to Trash'/);
+  assert.match(ipc, /buttons: \[permanent \? systemMessages\.deleteForever : systemMessages\.trashAction, systemMessages\.cancel\],\s*cancelId: 1,\s*defaultId: 1/);
+  assert.match(ipc, /message: permanent \? systemMessages\.deleteQuestion : systemMessages\.trashQuestion/);
+  assert.match(ipc, /pathForNativeDialog\(fileToDelete\)/);
   assert.match(ipc, /The media file changed while confirmation was open/);
   assert.match(ipc, /await shell\.trashItem\(fileToDelete\)/);
   assert.doesNotMatch(ipc, /require\(['"]trash['"]\)/);
   assert.equal(packageJson.dependencies.trash, undefined);
   assert.match(ipc, /trustedIpcOn\('try-to-rename-this-file', async/);
-  assert.match(ipc, /message: 'Rename this media file\?'/);
+  assert.match(ipc, /message: systemMessages\.renameQuestion/);
+  assert.match(ipc, /buttons: \[systemMessages\.renameAction, systemMessages\.cancel\],\s*cancelId: 1,\s*defaultId: 1/);
   assert.match(ipc, /reconcileSelectedSourceFolders/);
   assert.match(ipc, /GLOBALS\.authorizedSourceWatchPaths\.delete\(currentPath\)/);
 });

@@ -80,6 +80,7 @@ import {
   rememberSourceWatchDecision,
   sourceWatchDecision,
 } from './path-authority-store';
+import { formatSystemCounts } from './system-messages';
 import { prepareAuthorizedCatalogueWrite } from './catalogue-write-authority';
 import {
   catalogueMediaAuthorityHashes,
@@ -531,13 +532,13 @@ export function setUpIpcMessages(
 
     const owner = activeWindow();
     const options = {
-      buttons: ['Allow Automatic Watching', 'Cancel'],
+      buttons: [systemMessages.allowWatch, systemMessages.cancel],
       cancelId: 1,
       defaultId: 1,
-      detail: `${pathForNativeDialog(authorizedSourcePath)}\n\nAutomatic watching continuously scans this folder and its subfolders for changes.`,
-      message: 'Allow automatic folder watching?',
+      detail: `${pathForNativeDialog(authorizedSourcePath)}\n\n${systemMessages.watchOneHelp}`,
+      message: systemMessages.watchOne,
       noLink: true,
-      title: 'Allow Automatic Folder Watching?',
+      title: systemMessages.watchTitle,
       type: 'warning' as const,
     };
     const choice = owner
@@ -877,7 +878,7 @@ export function setUpIpcMessages(
   trustedIpcOn('select-default-video-player', (event) => {
     console.log('asking for default video player');
     showOpenDialog({
-      title: systemMessages.selectDefaultPlayer, // TODO: check if errors out now that this is in `main-ipc.ts`
+      title: systemMessages.selectDefaultPlayer,
       filters: [
         {
           name: 'Executable', // TODO: i18n fixme
@@ -1028,15 +1029,15 @@ export function setUpIpcMessages(
       const owner = activeWindow();
       const permanent = dangerousDelete === true;
       const options = {
-        buttons: [permanent ? 'Delete Permanently' : 'Move to Trash', 'Cancel'],
+        buttons: [permanent ? systemMessages.deleteForever : systemMessages.trashAction, systemMessages.cancel],
         cancelId: 1,
         defaultId: 1,
         detail: `${pathForNativeDialog(fileToDelete)}\n\n${permanent
-          ? 'This cannot be undone.'
-          : 'The file can normally be recovered from the system Trash.'}`,
-        message: permanent ? 'Permanently delete this media file?' : 'Move this media file to Trash?',
+          ? systemMessages.irreversible
+          : systemMessages.trashHelp}`,
+        message: permanent ? systemMessages.deleteQuestion : systemMessages.trashQuestion,
         noLink: true,
-        title: permanent ? 'Delete Media Permanently?' : 'Move Media to Trash?',
+        title: permanent ? systemMessages.deleteForever : systemMessages.trashAction,
         type: 'warning' as const,
       };
       const choice = owner
@@ -1734,21 +1735,18 @@ export function setUpIpcMessages(
       );
       const owner = activeWindow();
       const options = {
-        buttons: ['Remove Generated Previews', 'Cancel'],
+        buttons: [systemMessages.cleanAction, systemMessages.cancel],
         cancelId: 1,
         defaultId: 1,
-        detail: omittedHashes.length > 0
-          ? [
-            `Generated previews for ${omittedHashes.length} removed catalogue ${omittedHashes.length === 1 ? 'entry' : 'entries'} will be deleted.`,
-            'The source videos and the catalogue file will not be changed.',
-          ].join('\n')
-          : [
-            'Generated preview folders will be checked for stale files that are no longer referenced by this catalogue.',
-            'The source videos and the catalogue file will not be changed.',
-          ].join('\n'),
-        message: 'Clean generated previews?',
+        detail: [
+          omittedHashes.length > 0
+            ? formatSystemCounts(systemMessages.cleanCount, { count: omittedHashes.length })
+            : systemMessages.cleanCheck,
+          systemMessages.cleanHelp,
+        ].join('\n'),
+        message: systemMessages.cleanQuestion,
         noLink: true,
-        title: 'Clean Generated Previews?',
+        title: systemMessages.cleanAction,
         type: 'warning' as const,
       };
       const choice = owner
@@ -2091,16 +2089,16 @@ export function setUpIpcMessages(
     try {
       const owner = activeWindow();
       const options = {
-        buttons: ['Rename', 'Cancel'],
+        buttons: [systemMessages.renameAction, systemMessages.cancel],
         cancelId: 1,
         defaultId: 1,
         detail: [
-          `From: ${pathForNativeDialog(original)}`,
-          `To: ${pathForNativeDialog(newName)}`,
+          `${systemMessages.renameFrom}: ${pathForNativeDialog(original)}`,
+          `${systemMessages.renameTo}: ${pathForNativeDialog(newName)}`,
         ].join('\n'),
-        message: 'Rename this media file?',
+        message: systemMessages.renameQuestion,
         noLink: true,
-        title: 'Rename Media File?',
+        title: systemMessages.renameAction,
         type: 'warning' as const,
       };
       const choice = owner
@@ -2203,7 +2201,7 @@ export function setUpIpcMessages(
         buttons: ['OK'],
         detail: errorMessage,
         message,
-        title: 'Unable to Close Safely',
+        title: systemMessages.closeFailed,
         type: 'error' as const,
       };
       if (ownerWindow && !ownerWindow.isDestroyed()) {
@@ -2244,13 +2242,13 @@ export function setUpIpcMessages(
       event.sender.send('close-window-save-failed', errorMessage);
       const ownerWindow = activeWindow();
       const dialogOptions = {
-        buttons: ['Keep Working', 'Quit Without Saving Catalogue Changes'],
+        buttons: [systemMessages.keepWorking, systemMessages.quitUnsaved],
         cancelId: 0,
         defaultId: 0,
-        detail: `${errorMessage}\n\nThe catalogue file has not been changed. You can keep working and correct the problem, or quit without saving the current catalogue changes.`,
-        message: 'The current catalogue could not be saved.',
+        detail: `${errorMessage}\n\n${systemMessages.unsavedHelp}`,
+        message: systemMessages.saveFailed,
         noLink: true,
-        title: 'Unable to Close Safely',
+        title: systemMessages.closeFailed,
         type: 'error' as const,
       };
       const response = ownerWindow && !ownerWindow.isDestroyed()
@@ -2381,11 +2379,11 @@ export function setUpIpcMessages(
     // the previous opt-in on the next launch, even after Settings has closed.
     if ((await systemPrivacy.read()).unsaved) {
       const options = {
-        buttons: ['Keep Working', 'Continue Closing'],
+        buttons: [systemMessages.keepWorking, systemMessages.continueClosing],
         cancelId: 0,
         defaultId: 0,
-        detail: 'The previous setting may be active next time you open the app. To retry, go to Settings → Maintenance → Privacy.',
-        message: 'A privacy setting was turned off for this session only.',
+        detail: systemMessages.privacyHelp,
+        message: systemMessages.privacyUnsaved,
         noLink: true,
         type: 'warning' as const,
       };
@@ -2418,13 +2416,13 @@ export function setUpIpcMessages(
 
     const ownerWindow = activeWindow();
     const dialogOptions = {
-      buttons: ['Keep Working', 'Cancel Generation and Quit'],
+      buttons: [systemMessages.keepWorking, systemMessages.cancelAndQuit],
       cancelId: 0,
       defaultId: 0,
-      detail: 'Completed thumbnail changes will be kept. Unfinished thumbnail generation will be cancelled safely.',
-      message: 'Thumbnail generation is still in progress.',
+      detail: systemMessages.cancelHelp,
+      message: systemMessages.generationActive,
       noLink: true,
-      title: 'Cancel Thumbnail Generation?',
+      title: systemMessages.cancelQuestion,
       type: 'warning' as const,
     };
     const closeChoice = ownerWindow && !ownerWindow.isDestroyed()

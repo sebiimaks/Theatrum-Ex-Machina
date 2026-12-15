@@ -579,18 +579,19 @@ export class TagTrayComponent {
       return;
     }
     const confirmedScopeSignature = this.exactRemovalSignature(tagPath);
-    const videoLabel = affectedVideoCount === 1 ? 'video' : 'videos';
+    const summaryKey = affectedVideoCount === 1
+      ? 'TAGS.confirmRemoveTagMessageSingle'
+      : 'TAGS.confirmRemoveTagMessage';
 
     this.modalService.openConfirmationDialog({
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant('TAGS.removeFromCatalogue'),
       facts: [
-        { label: 'Tag', value: tagPath },
-        { label: 'Videos affected', value: affectedVideoCount },
-        { label: 'Catalogue definitions removed', value: definitionCount },
+        { label: this.translate.instant('TAGS.tagActionShort'), value: tagPath },
+        { label: this.translate.instant('DIALOG.affected'), value: affectedVideoCount },
+        { label: this.translate.instant('DIALOG.definitionsRemoved'), value: definitionCount },
       ],
-      summary: `“${tagPath}” will be removed from ${affectedVideoCount} ${videoLabel}.`,
-      supportingText: 'This cannot be undone.',
+      summary: this.translate.instant(summaryKey, { tagName: tagPath, count: affectedVideoCount }),
       title: this.translate.instant('TAGS.confirmRemoveTagTitle'),
       tone: 'destructive',
     }).subscribe((confirmed: boolean) => {
@@ -627,19 +628,26 @@ export class TagTrayComponent {
       return;
     }
     const confirmedScopeSignature = this.branchRemovalSignature(plan);
-    const videoLabel = plan.affectedEntryCount === 1 ? 'video' : 'videos';
+    const summaryKey = plan.affectedEntryCount === 1
+      ? 'TAGS.confirmRemoveBranchMessageSingle'
+      : 'TAGS.confirmRemoveBranchMessage';
 
     this.modalService.openConfirmationDialog({
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant('TAGS.removeBranchFromCatalogue'),
       facts: [
-        { label: 'Tag branch', value: branchPath },
-        { label: 'Videos affected', value: plan.affectedEntryCount },
-        { label: 'Exact tag paths removed', value: plan.affectedTagValues.length },
-        { label: 'Catalogue definitions removed', value: definitionCount },
+        { label: this.translate.instant('TAGS.branchActionShort'), value: branchPath },
+        { label: this.translate.instant('DIALOG.affected'), value: plan.affectedEntryCount },
+        { label: this.translate.instant('DIALOG.pathsRemoved'), value: plan.affectedTagValues.length },
+        { label: this.translate.instant('DIALOG.definitionsRemoved'), value: definitionCount },
       ],
-      summary: `The “${branchPath}” branch will be removed from ${plan.affectedEntryCount} ${videoLabel}.`,
-      supportingText: 'Every descendant in this branch will be removed. This cannot be undone.',
+      summary: this.translate.instant(summaryKey, {
+        tagName: branchPath,
+        count: plan.affectedEntryCount,
+        definitionCount,
+        tagCount: plan.affectedTagValues.length,
+      }),
+      supportingText: this.translate.instant('DIALOG.descendantsRemoved'),
       title: this.translate.instant('TAGS.confirmRemoveBranchTitle'),
       tone: 'destructive',
     }).subscribe((confirmed: boolean) => {
@@ -783,36 +791,35 @@ export class TagTrayComponent {
         : 'TAGS.moveBranch';
     const confirmedScopeSignature = this.tagBranchMoveSignature(plan, colourPlan, definitionPlan);
 
-    const videoLabel = plan.affectedEntryCount === 1 ? 'video' : 'videos';
-    const pathLabel = plan.affectedTagPathCount === 1 ? 'path' : 'paths';
-    const assignmentLabel = plan.affectedAssignmentCount === 1 ? 'assignment' : 'assignments';
-    const definitionLabel = definitionPlan.affectedDefinitionCount === 1
-      ? 'catalogue definition'
-      : 'catalogue definitions';
-
     this.modalService.openConfirmationDialog({
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant(confirmKey),
       facts: [
-        { label: 'Videos affected', value: plan.affectedEntryCount },
-        { label: 'Tag paths affected', value: plan.affectedTagPathCount },
-        { label: 'Tag assignments rewritten', value: plan.affectedAssignmentCount },
-        { label: 'Duplicate assignments consolidated', value: plan.deduplicatedAssignmentCount },
-        { label: 'Catalogue tag definitions moved', value: definitionPlan.affectedDefinitionCount },
-        { label: 'Equivalent definitions consolidated', value: definitionPlan.deduplicatedDefinitionCount },
-        { label: 'Existing destination colours retained', value: colourPlan.conflictCount },
-        { label: 'Temporarily unavailable videos', value: unavailableCount },
-        { label: 'Entries pending deletion', value: pendingDeletionCount },
+        { label: this.translate.instant('DIALOG.affected'), value: plan.affectedEntryCount },
+        { label: this.translate.instant('DIALOG.paths'), value: plan.affectedTagPathCount },
+        { label: this.translate.instant('DIALOG.assignments'), value: plan.affectedAssignmentCount },
+        { label: this.translate.instant('DIALOG.duplicates'), value: plan.deduplicatedAssignmentCount },
+        { label: this.translate.instant('DIALOG.definitions'), value: definitionPlan.affectedDefinitionCount },
+        { label: this.translate.instant('DIALOG.merged'), value: definitionPlan.deduplicatedDefinitionCount },
+        { label: this.translate.instant('DIALOG.colours'), value: colourPlan.conflictCount },
+        { label: this.translate.instant('DIALOG.unavailable'), value: unavailableCount },
+        { label: this.translate.instant('SYSTEM.exportVha2DeletedEntriesLabel'), value: pendingDeletionCount },
       ],
-      summary: `${plan.affectedEntryCount} ${videoLabel}, ${plan.affectedTagPathCount} ${pathLabel}, and ${plan.affectedAssignmentCount} ${assignmentLabel} will change.`,
-      supportingText: `${definitionPlan.affectedDefinitionCount} ${definitionLabel} and all descendants will move with the branch.`,
+      summary: this.translate.instant('DIALOG.moveSummary', {
+        videoCount: plan.affectedEntryCount,
+        tagCount: plan.affectedTagPathCount,
+        assignmentCount: plan.affectedAssignmentCount,
+      }),
+      supportingText: this.translate.instant('DIALOG.moveHelp', {
+        definitionCount: definitionPlan.affectedDefinitionCount,
+      }),
       title: this.translate.instant(titleKey),
       tone: combinesBranches ? 'warning' : 'primary',
       transition: {
         from: plan.sourcePath,
-        fromLabel: 'Current',
+        fromLabel: this.translate.instant('DIALOG.current'),
         to: plan.destinationPath,
-        toLabel: destinationParentPath === null ? 'Top level' : 'After',
+        toLabel: this.translate.instant(destinationParentPath === null ? 'TAGS.topLevel' : 'DIALOG.after'),
       },
     }).subscribe((confirmed: boolean) => {
       if (!confirmed) {
