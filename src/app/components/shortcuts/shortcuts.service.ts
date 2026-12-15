@@ -87,7 +87,10 @@ export class ShortcutsService {
    * Restore user's preferred keys
    * @param keyToAction
    */
-  initializeFromSaved(keyToAction: Map<string, ShortcutAction> | Record<string, ShortcutAction>): void {
+  initializeFromSaved(
+    keyToAction: Map<string, ShortcutAction> | Record<string, ShortcutAction>,
+    settingsSchemaVersion = 0,
+  ): void {
     const bindings = keyToAction instanceof Map ? [...keyToAction] : Object.entries(keyToAction);
     this.actionToKeyMap.clear();
     this.keyToActionMap.clear();
@@ -97,8 +100,9 @@ export class ShortcutsService {
       this.keyToActionMap.set(key, value);
     }
 
-    // Migrate older settings without overriding a custom key in either direction.
-    if (!this.keyToActionMap.has('0') && !this.actionToKeyMap.has('clearAllFilters')) {
+    // Versioned settings already supported Clear all filters. A missing binding
+    // there means the user removed it, even when the default key is available.
+    if (settingsSchemaVersion < 1 && !this.keyToActionMap.has('0') && !this.actionToKeyMap.has('clearAllFilters')) {
       this.keyToActionMap.set('0', 'clearAllFilters');
       this.actionToKeyMap.set('clearAllFilters', '0');
     }
@@ -121,11 +125,13 @@ export class ShortcutsService {
     const oldKey = this.actionToKeyMap.get(action);
     const oldAction = this.keyToActionMap.get(key);
 
-    // Remove old entries first so confirming the same key keeps the binding.
     this.keyToActionMap.delete(oldKey);
     this.actionToKeyMap.delete(oldAction);
-    this.keyToActionMap.set(key, action);
-    this.actionToKeyMap.set(action, key);
+    // Pressing the assigned key again is the shortcut editor's remove gesture.
+    if (oldKey !== key) {
+      this.keyToActionMap.set(key, action);
+      this.actionToKeyMap.set(action, key);
+    }
 
   }
 

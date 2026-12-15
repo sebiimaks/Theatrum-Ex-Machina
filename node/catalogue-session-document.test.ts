@@ -592,6 +592,22 @@ test('late scans leave a newer scan active and only a valid result changes the m
   assert.equal(refreshes, 2);
 });
 
+test('a scan through an equivalent source root uses the spelling carried by the snapshot', t => {
+  const { emit, images, sources } = renderer();
+  // Simulate a Windows source match on case-sensitive test hosts.
+  const scannedRoot = resolve('/MEDIA');
+  t.mock.method(sources, 'matchesSourcePath', (index: number, root: string) =>
+    index === 0 && root === scannedRoot);
+  images.finalArrayNeedsSaving = false;
+  emit('started-watching-this-dir', 0, '');
+  emit('all-files-found-in-dir', 0, new Map([[join(scannedRoot, 'first.mp4'), 1]]), scannedRoot, '', ['Seen']);
+  assert.equal(sources.areAllFinishedScanning(), true);
+  assert.deepEqual(sources.getDiscoveredDirectories(0), ['Seen']);
+  assert.notEqual(images.imageElements[0].missing, true);
+  assert.equal(images.finalArrayNeedsSaving, false);
+  assert.equal(sources.selectedSourceFolder[0].path, '/media');
+});
+
 test('malformed scan results leave catalogue entries and cached directories unchanged', () => {
   const { emit, images, sources } = renderer();
   sources.replaceDiscoveredDirectoriesInScope(0, '', ['Known']);
@@ -600,6 +616,9 @@ test('malformed scan results leave catalogue entries and cached directories unch
   for (const [files, directories] of [
     [new Map(), ['../invalid']],
     [new Map([['/media/first.mp4', 0]]), []],
+    [new Map([['/media/./first.mp4', 1]]), []],
+    [new Map([['/media/first.mp4/', 1]]), []],
+    [new Map([['/media/other/../first.mp4', 1]]), []],
     [new Map([['/media-other/first.mp4', 1]]), []],
     [new Map([[null, 1]]), []],
     [new Map([['relative.mp4', 1]]), []],
@@ -623,12 +642,36 @@ test('shortcut restoration keeps custom keys and supplies the legacy filter shor
   shortcuts.initializeFromSaved(new Map([['c', 'clearAllFilters']]));
   assert.equal(shortcuts.keyToActionMap.has('0'), false);
   assert.equal(shortcuts.actionToKeyMap.get('clearAllFilters'), 'c');
-  shortcuts.setNewKeyBinding('c', 'clearAllFilters');
-  assert.equal(shortcuts.keyToActionMap.get('c'), 'clearAllFilters');
-  assert.equal(shortcuts.actionToKeyMap.get('clearAllFilters'), 'c');
   shortcuts.initializeFromSaved({ 0: 'darkMode' });
   assert.equal(shortcuts.keyToActionMap.get('0'), 'darkMode');
   assert.equal(shortcuts.actionToKeyMap.has('clearAllFilters'), false);
+});
+
+test('pressing an assigned shortcut again removes it and current settings preserve the removal', () => {
+  const shortcuts = new ShortcutsService();
+  shortcuts.setNewKeyBinding('d', 'darkMode');
+  shortcuts.setNewKeyBinding('0', 'clearAllFilters');
+  assert.equal(shortcuts.keyToActionMap.has('d'), false);
+  assert.equal(shortcuts.actionToKeyMap.has('darkMode'), false);
+  assert.equal(shortcuts.keyToActionMap.has('0'), false);
+  assert.equal(shortcuts.actionToKeyMap.has('clearAllFilters'), false);
+
+  const { emit, home } = renderer();
+  home.restoreSettingsFromBefore = home.syncAppIconTheme = () => undefined;
+  home.settingsButtons = { darkMode: {} };
+  home.shortcutService = new ShortcutsService();
+  emit('settings-returning', {
+    appState: { currentZoomLevel: 1 },
+    settingsSchemaVersion: 1,
+    shortcuts: Object.fromEntries(shortcuts.keyToActionMap),
+  }, 'en', true, 5);
+  assert.deepEqual(home.shortcutService.keyToActionMap, shortcuts.keyToActionMap);
+  assert.equal(home.shortcutService.actionToKeyMap.has('clearAllFilters'), false);
+  home.shortcutService.setNewKeyBinding('x', 'darkMode');
+  assert.equal(home.shortcutService.actionToKeyMap.has('makeLarger'), false);
+  assert.equal(home.shortcutService.keyToActionMap.get('x'), 'darkMode');
+  home.shortcutService.setNewKeyBinding('q', 'darkMode');
+  assert.equal(home.shortcutService.keyToActionMap.get('q'), 'quit');
 });
 
 test('language restoration only selects supported dictionaries', () => {

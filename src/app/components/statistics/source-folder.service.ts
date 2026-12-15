@@ -32,7 +32,10 @@ function validSnapshot(files: FolderFileSnapshot, root: string, scope: string): 
       return false;
     }
     const relative = path.relative(directory, file);
-    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    // Missing-file checks use exact Map keys. Accept only the same spelling
+    // that path.join produces, even if a different spelling resolves inside.
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep)
+        || path.isAbsolute(relative) || path.join(directory, relative) !== file) {
       return false;
     }
   }
@@ -78,14 +81,15 @@ export class SourceFolderService {
     if (this.getActiveScanScope(sourceIndex) !== scope || !this.matchesSourcePath(sourceIndex, root)) {
       return { status: 'stale' };
     }
-    const source = this.selectedSourceFolder[sourceIndex];
-    if (!validSnapshot(files, source.path, scope)
+    // Use the verified scan root for both validation and lookup. On Windows
+    // its case may differ from the catalogue's spelling of the same folder.
+    if (!validSnapshot(files, root, scope)
         || !this.replaceDiscoveredDirectoriesInScope(sourceIndex, scope, directories)) {
       return { status: 'invalid', scope };
     }
 
     const attached = attachKnownLocationsFromSnapshot(catalogue, sourceIndex, this.selectedSourceFolder, files);
-    const missing = reconcileMissingFolderEntriesInScope(catalogue, sourceIndex, source.path, scope, files);
+    const missing = reconcileMissingFolderEntriesInScope(catalogue, sourceIndex, root, scope, files);
     return {
       status: 'applied',
       scope,
