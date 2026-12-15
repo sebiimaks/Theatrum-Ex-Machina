@@ -866,8 +866,18 @@
       </div>
     }
 
+    <span id="gallery-key-help" hidden>{{ 'SHORTCUTS.galleryKeys' | translate }}</span>
     <virtual-scroller
       #scroll
+      appGalleryKeyboard
+      tabindex="-1"
+      role="region"
+      [attr.aria-label]="workspaceCollectionLabel | translate"
+      aria-describedby="gallery-key-help"
+      [selectedVideo]="selectedVideo"
+      [batchTagging]="batchTaggingMode"
+      (galleryAction)="onGalleryAction($event)"
+      (galleryMenu)="rightMouseClicked($event.event, $event.item)"
       id="scrollDiv"
       class="gallery-container"
       [style.margin-top.px]="workspaceGalleryInset"
@@ -1017,7 +1027,7 @@
     @if (appState.currentView === 'showThumbnails') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-thumbnail
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (videoClick)=" (item.cleanName === '*FOLDER*') ? handleFolderIconClicked(item.partialPath) : handleClick($event, item)"
           (rightClick)=" (item.cleanName === '*FOLDER*') ? doNothing()                               : rightMouseClicked($event.mouseEvent, $event.item)"
 
@@ -1066,7 +1076,7 @@
     @if (appState.currentView === 'showFilmstrip') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-filmstrip-item
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (videoClick)="handleClick($event, item)"
           (rightClick)="(item.cleanName === '*FOLDER*') ? doNothing() : rightMouseClicked($event.mouseEvent, $event.item)"
 
@@ -1105,7 +1115,7 @@
     @if (appState.currentView === 'showFullView') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-full-item
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (videoClick)="handleClick($event, item)"
           (rightClick)="rightMouseClicked($event.mouseEvent, $event.item)"
 
@@ -1137,7 +1147,7 @@
     @if (appState.currentView === 'showFiles') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-file-item
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (click)="      (item.cleanName === '*FOLDER*') ? handleFolderIconClicked(item.partialPath) : handleClick({ mouseEvent: $event }, item)"
           (dblclick)="   (item.cleanName === '*FOLDER*') ? handleFolderIconClicked(item.partialPath) : handleClick({ mouseEvent: $event }, item, true)"
           (contextmenu)="(item.cleanName === '*FOLDER*') ? doNothing()                               : rightMouseClicked($event, item)"
@@ -1163,7 +1173,7 @@
     @if (appState.currentView === 'showDetails' || appState.currentView === 'showDetails2') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-details-item
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (videoClick)="handleClick($event, item)"
           (rightClick)="rightMouseClicked($event.mouseEvent, $event.item)"
           (filterTag)="handleTagWordClicked($event.tag.name, $event.event)"
@@ -1212,7 +1222,7 @@
     @if (appState.currentView === 'showClips') {
       @for (item of scroll.viewPortItems; track item.uuid) {
         <app-clip-item
-          [class.workbench-video-selected]="settingsButtons['doubleClickMode'].toggled && !batchTaggingMode && selectedVideo === item"
+          [class.workbench-video-selected]="(settingsButtons['doubleClickMode'].toggled || keyboardSelection) && !batchTaggingMode && selectedVideo === item"
           (videoClick)="(item.cleanName === '*FOLDER*') ? handleFolderIconClicked(item.partialPath) : handleClick($event, item)"
           (rightClick)="(item.cleanName === '*FOLDER*') ? doNothing()                               : rightMouseClicked($event.mouseEvent, $event.item)"
 

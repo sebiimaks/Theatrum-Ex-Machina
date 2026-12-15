@@ -30,6 +30,7 @@ import { ThumbnailRegenerationIpcService } from '../services/thumbnail-regenerat
 import { WordFrequencyService, type WordFreqAndHeight } from '../pipes/word-frequency.service';
 
 // Components
+import { GalleryKeyboardDirective, type GalleryAction } from './views/gallery-keyboard.directive';
 import { SettingsWorkspaceCategories } from '../common/settings-workspace';
 import type { SettingsCategoryId } from '../common/settings-workspace';
 import { activeWorkspaceCollection, workspaceCollectionPlan } from '../common/workbench-navigation';
@@ -214,6 +215,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly renameModal = viewChild(RenameModalComponent);
 
   readonly virtualScroller = viewChild(VirtualScrollerComponent);
+  readonly galleryKeyboard = viewChild(GalleryKeyboardDirective);
   readonly getVirtualScrollBufferAmount = getVirtualScrollBufferAmount;
 
   defaultSettingsButtons = JSON.parse(JSON.stringify(SettingsButtons));
@@ -490,6 +492,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   currentClickedItemName = '';
   // Single-video selection is separate from the catalogue's batch-tagging flags.
   selectedVideo: ImageElement | undefined;
+  keyboardSelection = false;
   private currentClickedItemRefreshTimeout: ReturnType<typeof setTimeout> | undefined;
   private pendingClickedItem: ImageElement | undefined;
   currentPlayingFolder = '';
@@ -568,9 +571,15 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent) {
 
+    // A native button would also click on keyup, even with random playback turned off.
+    const previewShortcut = event.ctrlKey && event.key === ' ' && event.target instanceof Element
+      && event.target.matches('button.gallery-preview');
+    const handled = event.defaultPrevented;
+    if (previewShortcut) { event.preventDefault(); }
+
     // Material owns its nested confirmations, including Escape and restoration.
     if (this.isClosing || this.catalogueOpenCoordinator.isOpening()
-        || event.defaultPrevented || event.isComposing || this.modalService.dialog.openDialogs.length) {
+        || handled || event.isComposing || this.modalService.dialog.openDialogs.length) {
       return;
     }
 
@@ -604,10 +613,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     if (event.ctrlKey && event.key === ' ' && this.settingsButtons['spacePlaysRandom'].toggled) {
-      const gallery = this.pipeSideEffectService.galleryShowing;
-      if (!gallery.length) { return; }
       event.preventDefault();
-      const video = gallery[Math.floor(Math.random() * gallery.length)];
+      if (event.repeat) { return; }
+      const videos = this.pipeSideEffectService.galleryShowing.filter(item => item.cleanName !== '*FOLDER*');
+      if (!videos.length) { return; }
+      const video = videos[Math.floor(Math.random() * videos.length)];
       this.openVideo(video, Math.floor(Math.random() * video.screens));
     } else if (event.ctrlKey || event.metaKey) {
       const shortcutAction = this.shortcutService.keyToActionMap.get(event.key);
@@ -1662,7 +1672,14 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const gallery = document.getElementById('scrollDiv');
     if (gallery && typeof ResizeObserver !== 'undefined') {
       this.observedGalleryWidth = gallery.getBoundingClientRect().width;
+      let previousHeight = gallery.clientHeight;
       this.galleryResizeObserver = new ResizeObserver((entries: ResizeObserverEntry[]) => {
+        // Auto-open Details can otherwise hide the focused row as the tray expands.
+        if (gallery.clientHeight < previousHeight && gallery.contains(document.activeElement)
+            && document.activeElement.matches('button.gallery-preview')) {
+          document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        previousHeight = gallery.clientHeight;
         const width = entries.find((entry: ResizeObserverEntry) => entry.target === gallery)
           ?.contentRect.width;
         if (
@@ -1983,12 +2000,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant('STATISTICS.ignoreSubdirectory'),
       facts: [
-        { label: 'Folder', value: folderPath },
-        { label: 'Source locations removed', value: plan.removedLocationCount },
-        { label: 'Catalogue entries removed', value: plan.removedEntryCount },
-        { label: 'Entries kept via another location', value: plan.retainedSharedEntryCount },
-        { label: 'Metadata-bearing entries removed', value: plan.metadataRemovedEntryCount },
-        { label: 'Metadata preserved via another location', value: plan.metadataRetainedSharedEntryCount },
+        { label: this.translate.instant('DIALOG.folder'), value: folderPath },
+        { label: this.translate.instant('DIALOG.removedLocations'), value: plan.removedLocationCount },
+        { label: this.translate.instant('DIALOG.removedEntries'), value: plan.removedEntryCount },
+        { label: this.translate.instant('DIALOG.retainedEntries'), value: plan.retainedSharedEntryCount },
+        { label: this.translate.instant('DIALOG.removedMetadata'), value: plan.metadataRemovedEntryCount },
+        { label: this.translate.instant('DIALOG.retainedMetadata'), value: plan.metadataRetainedSharedEntryCount },
       ],
       summary: this.translate.instant('STATISTICS.confirmIgnoreSubdirectorySummary', {
         folderName,
@@ -2499,6 +2516,39 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  onGalleryAction({ item, action, frame }: GalleryAction): void {
+    if (this.isClosing || this.catalogueOpenCoordinator.isOpening() || this.modalService.dialog.openDialogs.length
+        || this.catalogueEditorOpen || this.renamingNow || this.sheetOverlayShowing || this.settingsModalOpen
+        || this.wizard.showWizard || this.rightClickShowing || this.showTagColorPicker
+        || this.settingsButtons.showTags.toggled) { return; }
+    if (action === 'folder') {
+      this.galleryKeyboard()?.focusAfterFolderChange(item.fileName === '*UP*' ? this.folderViewNavigationPath : undefined);
+      this.handleFolderIconClicked(item.partialPath);
+    } else if (this.batchTaggingMode) {
+      this.toggleBatchSelection(item);
+    } else if (action === 'select' && this.selectedVideo === item) {
+      this.deselectVideo();
+    } else {
+      this.assignSelectedFile(item, true);
+      if (action === 'play') {
+        if (this.showRecentlyPlayedOnly) { this.galleryKeyboard()?.followPlayback(item); }
+        this.openVideo(item, frame);
+      }
+    }
+  }
+
+  private toggleBatchSelection(item: ImageElement): void {
+    this.tagBatchModeSelectionChangedTrigger = Date.now();
+    item.selected = !item.selected;
+  }
+
+  private deselectVideo(): void {
+    this.clearVideoSelection();
+    if (this.settingsButtons.autoOpenDetails.toggled && this.settingsButtons.showDetailsTray.toggled) {
+      this.toggleButton('showDetailsTray');
+    }
+  }
+
   /**
    * Handle clicking on an item in the gallery
    *
@@ -2515,9 +2565,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   ) {
 
     if (this.batchTaggingMode) {
-      this.tagBatchModeSelectionChangedTrigger = Date.now();
-      item.selected = !item.selected;
-
+      this.toggleBatchSelection(item);
       return;
     }
 
@@ -2531,11 +2579,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       const modifiedClick = eventObject.mouseEvent.ctrlKey || eventObject.mouseEvent.metaKey
         || eventObject.mouseEvent.shiftKey;
       if (this.selectedVideo === item && !repeatedClick && !modifiedClick) {
-        this.clearVideoSelection();
-        if (this.settingsButtons.autoOpenDetails.toggled
-            && this.settingsButtons.showDetailsTray.toggled) {
-          this.toggleButton('showDetailsTray');
-        }
+        this.deselectVideo();
       } else {
         // The second click of a double-click preserves selection before playback.
         this.assignSelectedFile(item);
@@ -3820,7 +3864,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     event.preventDefault();
     this.currentRightClickedItem = item;
     const target = event.target instanceof Element ? event.target : null;
-    this.contextMenuOrigin = target?.closest<HTMLElement>('button, [tabindex]')
+    this.contextMenuOrigin = target?.closest<HTMLElement>('button')
+      || target?.closest('.workbench-card, .element-container')?.querySelector<HTMLElement>('button.gallery-preview')
+      || target?.closest<HTMLElement>('[tabindex]')
       || target?.closest('.video-box')?.querySelector<HTMLElement>('button')
       || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     this.contextMenuOrigin?.focus({ preventScroll: true });
@@ -3853,7 +3899,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /** Select a video without changing the batch-tagging selection. */
-  assignSelectedFile(item: ImageElement): void {
+  assignSelectedFile(item: ImageElement, keyboard = false): void {
+    this.keyboardSelection = keyboard;
     this.selectedVideo = item;
     this.currentClickedItemName = item.cleanName;
     this.updateCurrentClickedItem(item);
@@ -3888,6 +3935,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.currentClickedItemRefreshTimeout = undefined;
     this.pendingClickedItem = undefined;
     this.selectedVideo = undefined;
+    this.keyboardSelection = false;
     this.currentClickedItem = undefined;
     this.currentClickedItemName = '';
   }
@@ -4025,20 +4073,23 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       ? path.join(sourceFolderPath, ...relativePath.split('/'))
       : sourceFolderPath;
     const folderName = path.basename(folderPath) || folderPath;
-    const videoLabel = plan.videoCount === 1 ? 'video' : 'videos';
 
     const hubFile = this.appState.currentVhaFile;
     this.modalService.openConfirmationDialog({
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant('STATISTICS.regenerateFolderThumbnails'),
       facts: [
-        { label: 'Folder', value: folderPath },
-        { label: 'Eligible videos', value: plan.videoCount },
-        { label: 'Skipped videos', value: plan.skippedVideos },
-        { label: 'Extraction settings', value: 'Current catalogue settings' },
+        { label: this.translate.instant('DIALOG.folder'), value: folderPath },
+        { label: this.translate.instant('DIALOG.eligible'), value: plan.videoCount },
+        { label: this.translate.instant('DIALOG.skipped'), value: plan.skippedVideos },
+        { label: this.translate.instant('DIALOG.extraction'), value: this.translate.instant('DIALOG.currentSettings') },
       ],
-      summary: `${plan.videoCount} eligible ${videoLabel} in “${folderName}” will have thumbnails regenerated.`,
-      supportingText: 'Existing thumbnails will be replaced using the catalogue’s current extraction settings. This may take some time.',
+      summary: this.translate.instant(
+        plan.videoCount === 1
+          ? 'STATISTICS.confirmRegenerateFolderThumbnailsMessageSingle'
+          : 'STATISTICS.confirmRegenerateFolderThumbnailsMessage',
+        { count: plan.videoCount, folderName },
+      ),
       title: this.translate.instant('STATISTICS.confirmRegenerateFolderThumbnailsTitle'),
       tone: 'warning',
     }).subscribe((confirmed: boolean) => {
@@ -4403,23 +4454,21 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel: this.translate.instant('RIGHTCLICK.delete'),
       facts: [
-        { label: 'File', value: item.fileName },
+        { label: this.translate.instant('WORKBENCH.filename'), value: item.fileName },
         {
-          label: 'Action',
-          value: dangerously ? 'Permanent deletion' : 'Move to Trash / Recycle Bin',
+          label: this.translate.instant('DIALOG.action'),
+          value: this.translate.instant(dangerously ? 'DIALOG.permanent' : 'DIALOG.moveToTrash'),
         },
       ],
       summary: this.translate.instant(messageKey, { fileName: item.fileName }),
-      supportingText: dangerously
-        ? 'This action bypasses the Trash / Recycle Bin.'
-        : 'The operating system will move the file to the Trash / Recycle Bin.',
+      supportingText: this.translate.instant(dangerously ? 'DIALOG.bypass' : 'DIALOG.moveToTrash'),
       title: this.translate.instant('RIGHTCLICK.confirmDeleteTitle'),
       tone: dangerously ? 'destructive' : 'warning',
       transition: {
         from: item.fileName,
-        fromLabel: 'File',
-        to: dangerously ? 'Permanently deleted' : 'Trash / Recycle Bin',
-        toLabel: 'Destination',
+        fromLabel: this.translate.instant('WORKBENCH.filename'),
+        to: this.translate.instant(dangerously ? 'DIALOG.permanent' : 'DIALOG.trash'),
+        toLabel: this.translate.instant('DIALOG.destination'),
       },
     }).subscribe((confirmed: boolean) => {
       if (!confirmed) {
@@ -4469,29 +4518,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    * @param language
    */
   changeLanguage(language: SupportedLanguage): void {
+    document.documentElement.lang = language;
     this.translate.use(language);
     this.translate.setTranslation(language, LanguageLookup[language]);
     this.appState.language = language;
 
-    this.updateSystemMessages();
-  }
-
-  /**
-   * Update the systemMessages `main.ts`
-   * so that ... i18n everywhere!
-   */
-  updateSystemMessages() {
-    const newMessages: Record<string, string> = {};
-
-    for (const key in LanguageLookup['en'].SYSTEM) {
-      if (LanguageLookup['en'].SYSTEM[key]) {
-        newMessages[key] = this.translate.instant('SYSTEM.' + key);
-      }
-    }
-
-    this.electronService.ipcRenderer.send(
-      'system-messages-updated', newMessages
-    );
+    this.electronService.ipcRenderer.send('system-messages-updated', language);
   }
 
   /**

@@ -1,5 +1,6 @@
 import type { OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { Component, ElementRef, EventEmitter, Input, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import type { ImageElement, StarRating } from '../../../../interfaces/final-object.interface';
 import { formatDateAddedForInput, parseDateAddedInput } from '../../../../interfaces/date-added';
@@ -62,6 +63,18 @@ interface TagDraftParseResult {
 }
 
 type CatalogueLocationField = 'fileName' | 'partialPath';
+
+const fieldLabelKeys: Record<CatalogueMetadataCategory | CatalogueOverwriteField, string> = {
+  cleanName: 'DIALOG.cleanName',
+  dateAdded: 'SIDEBAR.sortAdded',
+  defaultScreen: 'DIALOG.defaultScreen',
+  lastPlayed: 'SIDEBAR.sortLastPlayed',
+  notes: 'WORKBENCH.videoNotes',
+  stars: 'WORKBENCH.rating',
+  tags: 'WORKBENCH.tags',
+  timesPlayed: 'WORKBENCH.timesPlayed',
+  year: 'WORKBENCH.year',
+};
 
 @Component({
   standalone: false,
@@ -167,6 +180,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
     public imageElementService: ImageElementService,
     public manualTagsService: ManualTagsService,
     private modalService: ModalService,
+    private translate: TranslateService,
   ) { }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -519,12 +533,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    const categoryNames = categories.map((category: CatalogueMetadataCategory) => (
-      catalogueMetadataCategoryLabels[category]
-    ));
-    const categorySummary = categoryNames.join(', ');
-    const entryLabel = plan.changedEntryCount === 1 ? 'entry' : 'entries';
-    const fieldLabel = plan.changedFieldCount === 1 ? 'value' : 'values';
+    const categorySummary = categories.map(category => this.translate.instant(fieldLabelKeys[category])).join(', ');
     const skippedCount = plan.unmatchedRecordCount
       + plan.missingHashRecordCount
       + plan.duplicateHashRecordCount
@@ -532,17 +541,20 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
     this.captureBusyFocus();
     this.metadataTransferBusy = true;
     this.modalService.openConfirmationDialog({
-      cancelLabel: 'Cancel',
-      confirmLabel: `Import into ${plan.changedEntryCount} ${entryLabel}`,
+      cancelLabel: this.translate.instant('SYSTEM.cancel'),
+      confirmLabel: this.translate.instant('DIALOG.importAction'),
       facts: [
-        { label: 'Categories', value: categorySummary },
-        { label: 'Imported records skipped', value: skippedCount },
-        { label: 'Matches outside displayed results', value: plan.outsideScopeRecordCount },
-        { label: 'Matching method', value: 'File hash only' },
+        { label: this.translate.instant('DIALOG.categories'), value: categorySummary },
+        { label: this.translate.instant('DIALOG.importSkipped'), value: skippedCount },
+        { label: this.translate.instant('DIALOG.outsideScope'), value: plan.outsideScopeRecordCount },
+        { label: this.translate.instant('DIALOG.matching'), value: this.translate.instant('DIALOG.hashOnly') },
       ],
-      summary: `${plan.changedFieldCount} selected metadata ${fieldLabel} across ${plan.changedEntryCount} displayed ${entryLabel} will be replaced.`,
-      supportingText: 'Only the currently displayed results are in scope. Filenames are reference-only and are never used for matching.',
-      title: 'Import Selected Metadata?',
+      summary: this.translate.instant('DIALOG.importSummary', {
+        values: plan.changedFieldCount,
+        entries: plan.changedEntryCount,
+      }),
+      supportingText: this.translate.instant('DIALOG.importHelp'),
+      title: this.translate.instant('DIALOG.importTitle'),
       tone: 'warning',
     }).subscribe((confirmed: boolean) => {
       if (this.destroyed) {
@@ -759,40 +771,34 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    const fieldLabel = catalogueOverwriteFieldLabels[field];
+    const fieldName = this.translate.instant(fieldLabelKeys[field]);
     const entryCount = targetEntries.length;
-    const entryLabel = entryCount === 1 ? 'entry' : 'entries';
-    const entryPossessive = entryCount === 1 ? 'its' : 'their';
     const clearingField = validation.action === 'clear';
-    const title = clearingField
-      ? `Clear ${fieldLabel} for Displayed Results?`
-      : `Overwrite ${fieldLabel} for Displayed Results?`;
-    const displayValuePreview = this.getOverwriteConfirmationPreview(validation.displayValue);
-    const confirmLabel = clearingField
-      ? `Clear ${entryCount} ${entryLabel}`
-      : `Overwrite ${entryCount} ${entryLabel}`;
+    const confirmLabel = this.translate.instant(clearingField ? 'DIALOG.clearAction' : 'DIALOG.overwriteAction');
+    const fieldCaption = this.translate.instant('DIALOG.field');
+    const valueCaption = this.translate.instant(clearingField ? 'DIALOG.action' : 'DIALOG.newValue');
+    const valuePreview = clearingField ? confirmLabel : this.getOverwriteConfirmationPreview(validation.displayValue);
 
     this.modalService.openConfirmationDialog({
-      cancelLabel: 'Cancel',
+      cancelLabel: this.translate.instant('SYSTEM.cancel'),
       confirmLabel,
       facts: [
-        { label: 'Displayed entries', value: entryCount },
-        { label: 'Field', value: fieldLabel },
-        { label: clearingField ? 'Action' : 'New value', value: clearingField ? 'Clear field' : displayValuePreview },
+        { label: this.translate.instant('DIALOG.entries'), value: entryCount },
+        { label: fieldCaption, value: fieldName },
+        { label: valueCaption, value: valuePreview },
       ],
-      summary: clearingField
-        ? `${entryCount} displayed ${entryLabel} will have ${entryPossessive} ${fieldLabel} value cleared.`
-        : `${entryCount} displayed ${entryLabel} will have ${entryPossessive} ${fieldLabel} value overwritten.`,
-      supportingText: clearingField
-        ? 'Existing values in this field will be removed.'
-        : 'Existing values in this field will be replaced.',
-      title,
+      summary: this.translate.instant(clearingField ? 'DIALOG.clearSummary' : 'DIALOG.overwriteSummary', {
+        field: fieldName,
+        count: entryCount,
+      }),
+      supportingText: this.translate.instant(clearingField ? 'DIALOG.clearHelp' : 'DIALOG.overwriteHelp'),
+      title: this.translate.instant(clearingField ? 'DIALOG.clearTitle' : 'DIALOG.overwriteTitle'),
       tone: clearingField ? 'destructive' : 'warning',
       transition: {
-        from: fieldLabel,
-        fromLabel: 'Field',
-        to: clearingField ? 'Cleared' : displayValuePreview,
-        toLabel: clearingField ? 'Action' : 'New value',
+        from: fieldName,
+        fromLabel: fieldCaption,
+        to: valuePreview,
+        toLabel: valueCaption,
       },
     }).subscribe((confirmed: boolean) => {
       if (!confirmed || this.destroyed || this.isSaving || this.metadataTransferBusy || this.metadataImportPreviewActive) {
@@ -824,6 +830,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
       }
 
       const updatedEntryCount = applyCatalogueOverwrite(targetEntries, field, confirmedValidation.value);
+      const fieldLabel = catalogueOverwriteFieldLabels[field];
 
       if (updatedEntryCount === 0) {
         this.batchOverwriteStatus = clearingField
