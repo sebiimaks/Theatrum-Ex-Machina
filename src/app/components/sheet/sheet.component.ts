@@ -146,12 +146,11 @@ export class SheetComponent implements OnInit {
     });
   }
 
-  copyToClipboard(): void {
-    if (this.electronService.isElectron()) {
-      this.electronService.copyText(this.pathToVideoFile);
-      return;
+  async copyToClipboard(): Promise<void> {
+    const copied = await this.electronService.copyText(this.pathToVideoFile);
+    if (!copied) {
+      console.warn('Could not copy the video path.');
     }
-    void navigator.clipboard?.writeText(this.pathToVideoFile);
   }
 
   /**

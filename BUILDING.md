@@ -6,7 +6,9 @@ Use the [release downloads](https://github.com/sebiimaks/Theatrum-Ex-Machina/rel
 
 ## Prerequisites
 
-Use a Node.js version supported by `package.json` (`^22.12.0` or `>=24.0.0`) and install dependencies with `npm ci`. Build natively on Apple Silicon macOS or AMD64 Linux. Media-tool compilation requires `curl`, `make`, `pkg-config`, `tar`, and a C compiler; Linux also requires `nasm` and `xz`.
+Use Node.js 24 (the version in `.nvmrc`) or Node.js 22.13 or later in the 22.x line. Run `npm ci` to install the locked dependencies. Build natively on Apple Silicon with macOS 13 Ventura or later, or on AMD64 Linux. Media-tool compilation requires `curl`, `make`, `pkg-config`, `tar` and a C compiler. Linux also requires `nasm` and `xz`.
+
+Run `npm run media:ensure` before the first test or development session and after a media-tool update. It checks both executables and rebuilds them from pinned sources when needed. Electron downloads its runtime on first use. The notice generator also requests the pinned runtime so it can include the matching Chromium licences.
 
 Review [LICENSE](./LICENSE), [third-party notices](./legal/THIRD_PARTY_NOTICES.txt), and [media-tool licensing](./legal/MEDIA-TOOLS.md) before distributing a package.
 

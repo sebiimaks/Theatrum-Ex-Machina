@@ -27,7 +27,7 @@ function createFixture(): {
   fs.mkdirSync(legalDirectory, { recursive: true });
 
   for (const fileName of [
-    'ffmpeg-8.1.2.tar.xz',
+    'ffmpeg-8.1.4.tar.xz',
     'x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz',
     'BUILD-MANIFEST.txt',
   ]) {
@@ -93,10 +93,8 @@ test('media-source packaging safely appends a platform suffix', () => {
   assert.ok(fs.existsSync(archivePath));
   const listing = spawnSync('tar', ['-tJf', archivePath], { encoding: 'utf8' });
   assert.equal(listing.status, 0, listing.stderr);
-  assert.match(
-    listing.stdout,
-    new RegExp(`^theatrum-ex-machina-media-source-v${packageVersion}-linux-amd64/`, 'm'),
-  );
+  const archiveRoot = `theatrum-ex-machina-media-source-v${packageVersion}-linux-amd64`;
+  assert.ok(listing.stdout.split(/\r?\n/).includes(`${archiveRoot}/sources/ffmpeg-8.1.4.tar.xz`));
 });
 
 test('media-source packaging rejects unsafe platform suffixes', () => {

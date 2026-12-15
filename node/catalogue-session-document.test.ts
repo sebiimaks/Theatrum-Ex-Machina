@@ -247,6 +247,31 @@ function renderer() {
   return { autoTags, closes, editor, emit, entry, home, images, load, opens, saves };
 }
 
+test('hash copy feedback waits for confirmation and ignores older results', async () => {
+  const electron = new ElectronService();
+  const editor = new CatalogueEditorComponent(electron, undefined, undefined, undefined);
+  const first = { ...NewImageElement(), hash: 'one' };
+  const second = { ...NewImageElement(), hash: 'two', index: 1 };
+  let confirm: (ok: boolean) => void;
+  electron.copyText = text => {
+    assert.equal(text, first.hash);
+    return new Promise<boolean>(resolve => { confirm = resolve; });
+  };
+  const pending = editor.copyHash(first);
+  assert.equal(editor.hashCopyButtonText(first), 'Copy');
+  confirm(true);
+  await pending;
+  assert.equal(editor.hashCopyButtonText(first), 'Copied');
+
+  const older = editor.copyHash(first);
+  electron.copyText = async () => false;
+  await editor.copyHash(second);
+  confirm(true);
+  await older;
+  assert.equal(editor.hashCopyButtonText(first), 'Copy');
+  assert.equal(editor.hashCopyButtonText(second), 'Copy failed');
+});
+
 test('a delayed save keeps a new scan for one deferred close', async () => {
   const { autoTags, closes, emit, entry, home, images, saves } = renderer();
   images.finalArrayNeedsSaving = true;

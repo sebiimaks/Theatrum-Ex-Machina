@@ -44,7 +44,6 @@ export const RENDERER_TO_MAIN_CHANNELS = [
   'try-to-rename-this-file',
   'un-maximize-window',
   'update-additional-extensions',
-  'write-clipboard-text',
 ] as const;
 
 export const RENDERER_TO_MAIN_INVOKE_CHANNELS = [
@@ -118,7 +117,7 @@ export interface TheatrumIpcBridge {
 
 export interface TheatrumElectronBridge {
   clipboard: {
-    writeText(text: string): void;
+    writeText(text: string): Promise<boolean>;
   };
   files: {
     getPathForFile(file: File): string;
