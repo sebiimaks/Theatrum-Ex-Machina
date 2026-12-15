@@ -49,8 +49,10 @@ export const RENDERER_TO_MAIN_CHANNELS = [
 export const RENDERER_TO_MAIN_INVOKE_CHANNELS = [
   'export-catalogue-metadata',
   'export-vha2-catalogue',
+  'get-system-privacy',
   'import-catalogue-metadata',
   'save-current-vha-file',
+  'set-system-privacy',
   'update-source-folder-ignored-subdirectories',
 ] as const;
 

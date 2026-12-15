@@ -49,8 +49,8 @@ export class CataloguePersistenceIpcService implements OnDestroy {
   disconnect(): void {
     try {
       this.coordinator.disconnect();
-    } catch (error) {
-      console.error('Unable to remove a catalogue persistence listener cleanly:', error);
+    } catch {
+      console.error('Unable to remove a catalogue persistence listener cleanly.');
     }
   }
 

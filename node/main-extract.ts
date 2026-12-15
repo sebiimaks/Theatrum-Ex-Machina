@@ -677,7 +677,7 @@ export function extractAll(
         }
       } else {
         if (GLOBALS.debug) {
-          console.error('Preview extraction stopped:', err);
+          console.error('Preview extraction stopped.');
         }
         done(false, err instanceof Error ? err : new Error(String(err)));
       }
@@ -874,7 +874,7 @@ async function removeFileIfPresent(filePath: string): Promise<void> {
     await fs.promises.unlink(filePath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && GLOBALS.debug) {
-      console.error('Unable to remove incomplete preview file:', filePath, error);
+      console.error('Unable to remove incomplete preview file.');
     }
   }
 }
@@ -986,9 +986,9 @@ async function generateValidatedJpeg(
       published = true;
       return true;
     });
-  } catch (error) {
+  } catch {
     if (GLOBALS.debug) {
-      console.error(`${description} failed`, error);
+      console.error(`${description} failed`);
     }
     return false;
   } finally {
@@ -1049,9 +1049,9 @@ async function generatePublishedPreviewFile(
       published = true;
       return true;
     });
-  } catch (error) {
+  } catch {
     if (GLOBALS.debug) {
-      console.error(`${description} failed`, error);
+      console.error(`${description} failed`);
     }
     return false;
   } finally {
@@ -1124,7 +1124,7 @@ async function extractSystemThumbnail(
 
     temporaryDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vha-system-thumbnail-'));
     const sourcePath = path.join(temporaryDirectory, 'system-thumbnail.jpg');
-    await fs.promises.writeFile(sourcePath, jpegData);
+    await fs.promises.writeFile(sourcePath, jpegData, { flag: 'wx', mode: 0o600 });
 
     return await generateValidatedJpeg(
       savePath,
@@ -1143,18 +1143,18 @@ async function extractSystemThumbnail(
       true,
       spawnMediaProcess,
     );
-  } catch (error) {
+  } catch {
     if (GLOBALS.debug) {
-      console.error('System thumbnail recovery failed', error);
+      console.error('System thumbnail recovery failed');
     }
     return false;
   } finally {
     if (temporaryDirectory) {
       try {
         await fs.promises.rm(temporaryDirectory, { force: true, recursive: true });
-      } catch (error) {
+      } catch {
         if (GLOBALS.debug) {
-          console.error('System thumbnail recovery files could not be removed', error);
+          console.error('System thumbnail recovery files could not be removed');
         }
       }
     }
@@ -1490,9 +1490,9 @@ export async function extractFilmstripWithRecovery(
   } finally {
     try {
       await fs.promises.rm(recoveryDirectory, { force: true, recursive: true });
-    } catch (error) {
+    } catch {
       if (GLOBALS.debug) {
-        console.error('Filmstrip recovery files could not be removed', error);
+        console.error('Filmstrip recovery files could not be removed');
       }
     }
   }
@@ -1546,7 +1546,7 @@ export async function replaceThumbnailWithNewImage(
       }
       temporaryDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vha-custom-thumbnail-'));
       sourceFile = path.join(temporaryDirectory, 'decoded-image.jpg');
-      await fs.promises.writeFile(sourceFile, jpegData);
+      await fs.promises.writeFile(sourceFile, jpegData, { flag: 'wx', mode: 0o600 });
     }
 
     return await generateValidatedJpeg(
@@ -1570,9 +1570,9 @@ export async function replaceThumbnailWithNewImage(
     if (temporaryDirectory) {
       try {
         await fs.promises.rm(temporaryDirectory, { force: true, recursive: true });
-      } catch (error) {
+      } catch {
         if (GLOBALS.debug) {
-          console.error('Temporary custom thumbnail files could not be removed', error);
+          console.error('Temporary custom thumbnail files could not be removed');
         }
       }
     }
@@ -1703,18 +1703,18 @@ export function spawn_ffmpeg_and_run_detailed(
       timedOut = true;
       try {
         ffmpeg_process.kill();
-      } catch (error) {
+      } catch {
         if (GLOBALS.debug) {
-          console.error(description + ' could not be stopped after timing out', error);
+          console.error(description + ' could not be stopped after timing out');
         }
       }
       forceKillTimeout = setTimeout(() => {
         if (processStillRunning()) {
           try {
             ffmpeg_process.kill('SIGKILL');
-          } catch (error) {
+          } catch {
             if (GLOBALS.debug) {
-              console.error(description + ' could not be force-stopped', error);
+              console.error(description + ' could not be force-stopped');
             }
           }
         }
@@ -1735,18 +1735,10 @@ export function spawn_ffmpeg_and_run_detailed(
       forceKillTimeout.unref?.();
     }, maxRunningTime);
 
-    // Note from past Cal to future Cal:
-    // ALWAYS READ THE DATA, EVEN IF YOU DO NOTHING WITH IT
-    ffmpeg_process.stdout.on('data', data => {
-      if (GLOBALS.debug) {
-        console.log(data);
-      }
-    });
-    ffmpeg_process.stderr.on('data', data => {
-      if (GLOBALS.debug) {
-        console.log('grep stderr: ' + data);
-      }
-    });
+    // Drain both pipes so the child can finish. FFmpeg output can include
+    // file paths, titles and embedded metadata, even with -hide_banner.
+    ffmpeg_process.stdout.on('data', () => undefined);
+    ffmpeg_process.stderr.on('data', () => undefined);
     ffmpeg_process.on('error', () => {
       clearTimeout(killProcessTimeout);
       // A failed termination can emit `error`. Keep the scheduled SIGKILL in

@@ -287,7 +287,7 @@ async function removeTemporaryFile(filePath: string): Promise<void> {
   } catch (error) {
     const fileError = error as NodeJS.ErrnoException;
     if (fileError.code !== 'ENOENT') {
-      console.log('Unable to remove temporary file:', filePath, fileError);
+      console.warn('Unable to remove a temporary JSON file.');
     }
   }
 }
@@ -375,14 +375,14 @@ async function syncParentDirectory(filePath: string): Promise<void> {
   try {
     directoryHandle = await fs.promises.open(path.dirname(filePath), 'r');
     await directoryHandle.sync();
-  } catch (error) {
-    console.log('Unable to sync parent directory after replacing JSON file:', filePath, error);
+  } catch {
+    console.warn('Unable to sync parent directory after replacing JSON file.');
   } finally {
     if (directoryHandle) {
       try {
         await directoryHandle.close();
-      } catch (error) {
-        console.log('Unable to close parent directory after syncing JSON file:', filePath, error);
+      } catch {
+        console.warn('Unable to close parent directory after syncing JSON file.');
       }
     }
   }

@@ -855,8 +855,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             // if successful rename, and `watch` directory enabled, this video might appear twice
             // use `lastRenamedFileHack` to prevent it!
             const renamedFile: ImageElement = this.imageElementService.imageElements[index];
-            console.log('Rename success:');
-            console.log(renamedFile);
             this.lastRenamedFileHack = renamedFile;
           }
 
@@ -1045,7 +1043,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         !this.sourceFolderService.selectedSourceFolder[sourceIndex]
         || !this.sourceFolderService.setActiveScanScope(sourceIndex, relativeScope)
       ) {
-        console.error('Ignoring an invalid folder scan start:', sourceIndex, relativeScope);
+        console.error('Ignoring an invalid folder scan start.');
         return;
       }
       this.allFinishedScanning = false;
@@ -1066,12 +1064,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       try {
         normalizedScope = normalizeSourceFolderRelativePath(relativeScope);
       } catch {
-        console.error('Ignoring a folder scan result with an invalid scope:', sourceIndex, relativeScope);
+        console.error('Ignoring a folder scan result with an invalid scope.');
         return;
       }
 
       if (this.sourceFolderService.getActiveScanScope(sourceIndex) !== normalizedScope) {
-        console.warn('Ignoring a stale folder scan result:', sourceIndex, normalizedScope);
+        console.warn('Ignoring a stale folder scan result.');
         return;
       }
 
@@ -1082,7 +1080,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         || !Array.isArray(discoveredRelativeFolders)
         || !this.folderScanPathMatches(sourceIndex, scannedSourcePath)
       ) {
-        console.error('Ignoring an invalid folder scan result:', sourceIndex);
+        console.error('Ignoring an invalid folder scan result.');
         this.finishFolderScan(sourceIndex, normalizedScope);
         return;
       }
@@ -1171,7 +1169,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       message: string,
       relativeScope = '',
     ) => {
-      console.warn('Folder scan did not complete; catalogue entries were left unchanged:', message);
+      console.warn('Folder scan did not complete. Catalogue entries were left unchanged.');
       let normalizedScope: string;
       try {
         normalizedScope = normalizeSourceFolderRelativePath(relativeScope);
@@ -1185,24 +1183,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     });
 
-    this.electronService.ipcRenderer.on('folder-watch-error', (
-      event,
-      sourceIndex: number,
-      message: string,
-    ) => {
-      console.warn(
-        'The active folder watcher reported a transient error; catalogue metadata was left unchanged:',
-        sourceIndex,
-        message,
-      );
+    this.electronService.ipcRenderer.on('folder-watch-error', () => {
+      console.warn('The active folder watcher reported an error. Catalogue metadata was left unchanged.');
     });
 
-    this.electronService.ipcRenderer.on('folder-scan-request-rejected', (
-      event,
-      sourceIndex: number,
-      message: string,
-    ) => {
-      console.warn('Folder scan request was rejected:', sourceIndex, message);
+    this.electronService.ipcRenderer.on('folder-scan-request-rejected', () => {
+      console.warn('Folder scan request was rejected.');
       this.zone.run(() => {
         this.modalService.openSnackbar(
           this.translate.instant('STATISTICS.folderScanBusy'),
@@ -1278,7 +1264,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       });
 
       if (changed) {
-        console.log('FILE MISSING:', partialPath);
         this.imageElementService.finalArrayNeedsSaving = true;
         this.deletePipeTrigger = !this.deletePipeTrigger;
       }
@@ -1686,10 +1671,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     if (matches.length > 1) {
-      console.warn(
-        'An overlapping import matched multiple existing entries; the incoming duplicate was suppressed.',
-        incomingPhysicalPath,
-      );
+      console.warn('An overlapping import matched multiple entries. The incoming duplicate was suppressed.');
       return true;
     }
     if (matches.length === 0) {
@@ -1789,7 +1771,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
           this.loadThisVhaFile(fullPath);
         }
       } catch (error) {
-        console.error('Unable to resolve the dropped catalogue path:', error);
+        console.error('Unable to resolve the dropped catalogue path.');
       }
     };
   }
@@ -1877,7 +1859,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         this.imageElementService.finalArrayNeedsSaving = true;
       } catch (error) {
-        console.warn('Unable to detach an invalid media location safely:', error);
+        console.warn('Unable to detach an invalid media location safely.');
       }
     });
     this.deletePipeTrigger = !this.deletePipeTrigger;
@@ -2222,7 +2204,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
           this.electronService.ipcRenderer.send('replace-thumbnail', pathToNewImage, galleryItem);
         }
       } catch (error) {
-        console.error('Unable to resolve the dropped image path:', error);
+        console.error('Unable to resolve the dropped image path.');
       }
       return;
     }
@@ -2597,8 +2579,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     doubleClick?: boolean,
     origin: 'gallery' | 'details-preview' = 'gallery',
   ) {
-
-    console.log(item);
 
     if (this.batchTaggingMode) {
       this.tagBatchModeSelectionChangedTrigger = Date.now();
