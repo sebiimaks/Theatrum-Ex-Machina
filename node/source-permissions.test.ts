@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 
+import type { InputSources } from '../interfaces/final-object.interface';
 import { configuredSourceRootsEqual } from '../interfaces/source-folder-path';
 import { normalizeAbsolutePath, reviewPersistedSourceAccessRequests } from './local-operation-safety';
 import { formatSystemCounts, setSystemLanguage, systemMessages } from './system-messages';
@@ -23,14 +24,13 @@ const catalogue = path.resolve('synthetic.scaena');
 const root = path.resolve('synthetic-media');
 const replacement = path.resolve('different-media');
 
-function fixture() {
+function fixture(inputDirs: InputSources = { 0: { path: root, watch: true } }) {
   const access = new Map<string, boolean>();
   const watch = new Map<string, boolean>();
   const events: string[] = [];
   const watching = new Map<number, string>();
   const dialogs: string[] = [];
   const details: string[] = [];
-  const inputDirs = { 0: { path: root, watch: true } };
   const state = {
     catalogueSessionGeneration: 1,
     currentlyOpenVhaFile: catalogue,
@@ -45,7 +45,7 @@ function fixture() {
     } },
   };
   const native = {
-    probe: async (): Promise<string | undefined> => root,
+    probe: async (_sourcePath: string): Promise<string | undefined> => root,
     respond: async () => 0,
   };
   const current = () => state.catalogueSessionGeneration === 1;
@@ -66,7 +66,7 @@ function fixture() {
     assertCurrentCatalogueOpenOperation: () => assert.ok(current()),
     isCurrentCatalogueOpenOperation: current,
     normalizeAbsolutePath, reviewPersistedSourceAccessRequests,
-    resolveReconnectSourceRoot: () => native.probe(),
+    resolveReconnectSourceRoot: (sourcePath: string) => native.probe(sourcePath),
     dialog: { showMessageBox: async (_window: unknown, options: { title: string; detail: string; defaultId: number; cancelId: number }) => {
       assert.equal(options.defaultId, 1);
       assert.equal(options.cancelId, 1);
@@ -129,6 +129,23 @@ test('translated access and watch requests still show the reviewed path and batc
     assert.doesNotMatch(detail, /{{|undefined/);
   }
   assert.deepEqual([...review.watches], [root]);
+});
+
+test('access groups count only distinct watched paths shown in that group', async () => {
+  const folders = Array.from({ length: 11 }, (_, index) => path.join(root, String(index)));
+  const sources: InputSources = folders.map((folder, index) => ({ path: folder, watch: index === 10 }));
+  sources[11] = { path: folders[10], watch: true };
+  const f = fixture(sources);
+  f.native.probe = async sourcePath => sourcePath;
+  const review = await f.open();
+
+  assert.deepEqual(f.dialogs, [systemMessages.accessTitle, systemMessages.accessTitle, systemMessages.watchTitle]);
+  assert.ok(f.details[0].includes(systemMessages.watchNone));
+  assert.ok(!f.details[0].split('\n').includes(folders[10]));
+  assert.ok(f.details[1].includes(formatSystemCounts(systemMessages.watchCount, { count: 1 })));
+  assert.equal(f.details[1].split('\n').filter(line => line === folders[10]).length, 1);
+  assert.deepEqual([...review.paths], folders);
+  assert.deepEqual([...review.watches], [folders[10]]);
 });
 
 test('a changed source while the startup watching sheet is open gains no watching grant', async () => {

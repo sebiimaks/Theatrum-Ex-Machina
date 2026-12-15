@@ -84,6 +84,25 @@ export class GalleryKeyboardDirective {
     this.move(event.currentTarget as HTMLElement, item, event.key);
   }
 
+  /** Recently played can move the activated card outside the mounted rows. */
+  followPlayback(item: ImageElement): void {
+    const gallery = this.host.nativeElement;
+    const origin = gallery.ownerDocument.activeElement;
+    const position = this.currentPosition(item);
+    if (position < 0 || gallery.querySelectorAll('button.gallery-preview')[position] !== origin) { return; }
+    const previous = this.scroller.items;
+    const request = ++this.request;
+    requestAnimationFrame(() => {
+      const items = this.scroller.items;
+      if (request !== this.request || items === previous || !this.canRestoreFocus(origin)) { return; }
+      const index = items.indexOf(item);
+      if (index < 0) { return; }
+      // Angular may move or unmount the original button during the scroller's refresh.
+      gallery.focus({ preventScroll: true });
+      this.focusIndex(gallery, index, 1);
+    });
+  }
+
   /** Keep focus within the gallery while the folder's cards are replaced. */
   focusAfterFolderChange(previousPath?: string): void {
     const gallery = this.host.nativeElement;
@@ -122,18 +141,22 @@ export class GalleryKeyboardDirective {
     if (index !== current) { this.focusIndex(origin, index, columns); }
   }
 
-  private focusIndex(origin: HTMLElement, index: number, columns: number): void {
+  private canRestoreFocus(origin: Element): boolean {
     const gallery = this.host.nativeElement;
     const doc = gallery.ownerDocument;
+    return gallery.isConnected && (doc.activeElement === origin || (!origin.isConnected && doc.activeElement === doc.body));
+  }
+
+  private focusIndex(origin: Element, index: number, columns: number): void {
+    const gallery = this.host.nativeElement;
     const scroller = this.scroller;
     const items = scroller.items;
     const target = items[index];
     const request = ++this.request;
     const focus = () => {
       // Filtering, changing hubs, or tabbing away cancels a pending move.
-      if (this.request !== request || !gallery.isConnected || scroller.items !== items
-          || items[index] !== target || (doc.activeElement !== origin
-            && (origin.isConnected || doc.activeElement !== doc.body))) { return; }
+      if (this.request !== request || scroller.items !== items || items[index] !== target
+          || !this.canRestoreFocus(origin)) { return; }
       const offset = index - scroller.viewPortInfo.startIndexWithBuffer;
       if (scroller.viewPortItems[offset] !== target) { return; }
       const button = gallery.querySelectorAll<HTMLButtonElement>('button.gallery-preview')[offset];
@@ -145,7 +168,8 @@ export class GalleryKeyboardDirective {
       focus();
     } else {
       const rowStart = index - index % columns;
-      scroller.scrollToIndex(rowStart, true, 0, 0, focus);
+      // The scroller publishes its next slice before Angular paints the buttons.
+      scroller.scrollToIndex(rowStart, true, 0, 0, () => requestAnimationFrame(focus));
     }
   }
 }

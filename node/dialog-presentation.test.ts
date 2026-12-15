@@ -24,7 +24,10 @@ test('renders confirmations with the progressive Option E hierarchy', () => {
   assert.match(template, /<details class="dialog-disclosure">/);
   assert.match(template, /data\.detailsLabel \|\| \('DIALOG\.impact' \| translate\)/);
   assert.equal(service.match(/ariaDescribedBy: descriptionId/g)?.length, 3);
-  assert.match(template, /\[id\]="data.descriptionId"[\s\S]*data\.summary[\s\S]*data\.supportingText/);
+  const description = template.match(/^([ \t]*)<div \[id\]="data\.descriptionId" class="dialog-description">([\s\S]*?)^\1<\/div>/m)?.[2];
+  assert.ok(description, 'The dialog description must have a unique ID.');
+  assert.match(description, /\{\{ data\.transition\.from \}\}[\s\S]*\{\{ data\.transition\.to \}\}/);
+  assert.match(description, /data\.summary[\s\S]*data\.supportingText[\s\S]*data\.details/);
   assert.doesNotMatch(template, /id="app-dialog-description"/);
   assert.match(template, /class="dialog-fact"/);
   assert.ok(
@@ -52,7 +55,10 @@ test('renders typed choice dialogs with a distinct cancellation result', () => {
   assert.match(template, /data\.kind === 'choice'/);
   assert.match(template, /class="dialog-choice-list"/);
   assert.match(template, /class="dialog-choice-description"/);
-  assert.match(template, /\{\{ choice\.description \}\}/);
+  const choiceId = "data.descriptionId + '-choice-' + $index";
+  assert.ok(template.includes(`<span [id]="${choiceId}">{{ choice.description }}</span>`));
+  const choiceAction = template.match(/<button\s+\(click\)="close\(choice\.id\)"[^>]*>/)?.[0];
+  assert.ok(choiceAction?.includes(`[attr.aria-describedby]="${choiceId}"`));
   assert.match(template, /\(click\)="close\(undefined\)"/);
   assert.match(template, /\(click\)="close\(choice\.id\)"/);
   assert.match(template, /\[class\.dialog-button-confirm\]="choice\.primary"/);
@@ -60,7 +66,7 @@ test('renders typed choice dialogs with a distinct cancellation result', () => {
     template.indexOf('close(undefined)') < template.indexOf('close(choice.id)'),
     'Cancel must remain before every choice action in keyboard order.',
   );
-  assert.match(styles, /\.dialog-choice-list/);
+  assert.match(styles, /\.dialog-choice-list\s*\{[^}]*flex-shrink: 0;/);
   assert.match(styles, /\.dialog-choice-description-primary/);
   assert.match(styles, /\.dialog-choice-actions[\s\S]*flex-wrap: wrap;/);
 });

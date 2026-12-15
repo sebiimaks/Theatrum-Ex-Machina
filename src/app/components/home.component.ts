@@ -613,10 +613,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     if (event.ctrlKey && event.key === ' ' && this.settingsButtons['spacePlaysRandom'].toggled) {
-      const gallery = this.pipeSideEffectService.galleryShowing;
-      if (!gallery.length) { return; }
       event.preventDefault();
-      const video = gallery[Math.floor(Math.random() * gallery.length)];
+      if (event.repeat) { return; }
+      const videos = this.pipeSideEffectService.galleryShowing.filter(item => item.cleanName !== '*FOLDER*');
+      if (!videos.length) { return; }
+      const video = videos[Math.floor(Math.random() * videos.length)];
       this.openVideo(video, Math.floor(Math.random() * video.screens));
     } else if (event.ctrlKey || event.metaKey) {
       const shortcutAction = this.shortcutService.keyToActionMap.get(event.key);
@@ -2529,7 +2530,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.deselectVideo();
     } else {
       this.assignSelectedFile(item, true);
-      if (action === 'play') { this.openVideo(item, frame); }
+      if (action === 'play') {
+        if (this.showRecentlyPlayedOnly) { this.galleryKeyboard()?.followPlayback(item); }
+        this.openVideo(item, frame);
+      }
     }
   }
 

@@ -8,21 +8,20 @@
       {{ data.title }}
     </h1>
 
-    @if (data.transition) {
-      <div class="dialog-transition">
-        <div class="dialog-transition-value">
-          <span>{{ data.transition.fromLabel || ('DIALOG.current' | translate) }}</span>
-          <code>{{ data.transition.from }}</code>
-        </div>
-        <span class="dialog-transition-arrow" aria-hidden="true">→</span>
-        <div class="dialog-transition-value">
-          <span>{{ data.transition.toLabel || ('DIALOG.after' | translate) }}</span>
-          <code>{{ data.transition.to }}</code>
-        </div>
-      </div>
-    }
-
     <div [id]="data.descriptionId" class="dialog-description">
+      @if (data.transition) {
+        <div class="dialog-transition">
+          <div class="dialog-transition-value">
+            <span>{{ data.transition.fromLabel || ('DIALOG.current' | translate) }}</span>
+            <code>{{ data.transition.from }}</code>
+          </div>
+          <span class="dialog-transition-arrow" aria-hidden="true">→</span>
+          <div class="dialog-transition-value">
+            <span>{{ data.transition.toLabel || ('DIALOG.after' | translate) }}</span>
+            <code>{{ data.transition.to }}</code>
+          </div>
+        </div>
+      }
       <p class="dialog-summary">{{ data.summary }}</p>
       @if (data.supportingText) {
         <p class="dialog-supporting-text">{{ data.supportingText }}</p>
@@ -41,7 +40,7 @@
             role="listitem"
           >
             <strong>{{ choice.label }}</strong>
-            <span>{{ choice.description }}</span>
+            <span [id]="data.descriptionId + '-choice-' + $index">{{ choice.description }}</span>
           </div>
         }
       </div>
@@ -74,6 +73,7 @@
       @for (choice of data.choices; track choice.id) {
         <button
           (click)="close(choice.id)"
+          [attr.aria-describedby]="data.descriptionId + '-choice-' + $index"
           class="dialog-button"
           [class.dialog-button-confirm]="choice.primary"
           type="button"

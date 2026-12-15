@@ -288,15 +288,19 @@ async function authorizePersistedSourceAccess(
     };
   }
 
-  const watchCount = review.watchSourceKeys.filter((sourceKey: number) => {
+  // The access sheet lists each normalized folder once, even if multiple
+  // catalogue entries request watching the same path.
+  const watchedPaths = new Set<string>();
+  for (const sourceKey of review.watchSourceKeys) {
     const sourcePath = finalObject.inputDirs[sourceKey]?.path;
-    return typeof sourcePath === 'string' && unknownPaths.includes(path.normalize(sourcePath));
-  }).length;
+    if (typeof sourcePath === 'string') { watchedPaths.add(path.normalize(sourcePath)); }
+  }
   const batchSize = 10;
   const batchCount = Math.ceil(unknownPaths.length / batchSize);
   for (let start = 0; start < unknownPaths.length; start += batchSize) {
     assertCurrent();
     const batch = unknownPaths.slice(start, start + batchSize);
+    const watchCount = batch.filter(sourcePath => watchedPaths.has(sourcePath)).length;
     const batchNumber = Math.floor(start / batchSize) + 1;
     const choice = await showSourceDialog(assertCurrent, {
       buttons: [systemMessages.allowFolders, systemMessages.skipFolders],

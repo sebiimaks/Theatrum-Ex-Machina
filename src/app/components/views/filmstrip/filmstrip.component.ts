@@ -47,7 +47,7 @@ export class FilmstripComponent {
     this.folderPath(), this.hubName(), 'filmstrips', this.video().hash,
   ));
   filmXoffset = 0;
-  indexToShow = 1;
+  scrubbedFrame?: number;
 
   constructor(
     public filePathService: FilePathService,
@@ -64,7 +64,7 @@ export class FilmstripComponent {
         holderBounds.width,
         mouseMove.clientX - holderBounds.left,
       );
-      this.indexToShow = position.frameIndex;
+      this.scrubbedFrame = position.frameIndex;
       this.filmXoffset = position.offset;
     }
   }
