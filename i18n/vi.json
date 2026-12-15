@@ -601,6 +601,7 @@
     "recoveredEmpty": "Danh mục bị hỏng trống hoặc không tồn tại nên ứng dụng không tạo thêm bản sao.",
     "recoverFailedTitle": "Khôi phục danh mục thất bại",
     "recoverFailed": "Không thể khôi phục từ bản sao lưu. Cả hai tệp đều không thay đổi.",
+    "recoveryChanged": "Danh mục hoặc bản sao lưu đã thay đổi. Hãy mở lại danh mục để kiểm tra các tệp hiện tại.",
     "openFailedTitle": "Không thể mở danh mục",
     "bothFailed": "Không thể mở danh mục và bản sao lưu. Không có tệp nào bị thay đổi.",
     "backup": "Bản sao lưu",

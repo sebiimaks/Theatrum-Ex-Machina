@@ -602,6 +602,7 @@
     "recoveredEmpty": "Uszkodzony katalog był pusty lub go brakowało, więc nie utworzono dodatkowej kopii.",
     "recoverFailedTitle": "Nie udało się odzyskać katalogu",
     "recoverFailed": "Nie udało się przywrócić kopii zapasowej. Żaden z obu plików nie został zmieniony.",
+    "recoveryChanged": "Katalog lub jego kopia zapasowa uległy zmianie. Otwórz katalog ponownie, aby sprawdzić aktualne pliki.",
     "openFailedTitle": "Nie można otworzyć katalogu",
     "bothFailed": "Nie udało się otworzyć katalogu ani jego kopii zapasowej. Nie zmieniono żadnych plików.",
     "backup": "Kopia zapasowa",

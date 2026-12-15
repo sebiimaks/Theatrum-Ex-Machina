@@ -16,6 +16,7 @@ import { createTouchBar, updateTouchBarFromApp } from './node/main-touch-bar';
 import { setUpIpcMessages } from './node/main-ipc';
 import { insertTemporaryFields, sendFinalObjectToAngular, setUpDirectoryWatchers, upgradeToVersion3, writeVhaFileToDisk, parseAdditionalExtensions } from './node/main-support';
 import {
+  CatalogueRecoveryChangedError,
   parseVhaJson,
   readVhaFileWithBackup,
   recoverVhaFileFromBackup,
@@ -1410,7 +1411,7 @@ async function openCatalogueFile(
 
       try {
         assertCurrentCatalogueOpenOperation(operationGeneration);
-        const recoveryResult = await recoverVhaFileFromBackup(pathToVhaFile);
+        const recoveryResult = await recoverVhaFileFromBackup(pathToVhaFile, readResult);
         assertCurrentCatalogueOpenOperation(operationGeneration);
         finalObject = recoveryResult.finalObject;
         loadedFromBackup = true;
@@ -1432,11 +1433,13 @@ async function openCatalogueFile(
         if (error instanceof CatalogueOpenSupersededError) {
           throw error;
         }
+        const changed = error instanceof CatalogueRecoveryChangedError;
         const recoveryError = error instanceof Error ? error.message : String(error);
+        const preserved = changed && error.corruptPath ? systemMessages.recoveredPath + '\n' + error.corruptPath : '';
         await dialog.showMessageBox(win, {
           buttons: ['OK'],
-          detail: recoveryError,
-          message: systemMessages.recoverFailed,
+          detail: changed ? preserved : recoveryError,
+          message: changed ? systemMessages.recoveryChanged : systemMessages.recoverFailed,
           title: systemMessages.recoverFailedTitle,
           type: 'error',
         });

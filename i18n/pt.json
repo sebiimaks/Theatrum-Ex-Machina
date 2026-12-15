@@ -602,6 +602,7 @@
     "recoveredEmpty": "O catálogo danificado estava vazio ou não foi encontrado. Por isso, nenhuma cópia adicional foi criada.",
     "recoverFailedTitle": "Falha na recuperação do catálogo",
     "recoverFailed": "Não foi possível restaurar a cópia de segurança. Nenhum dos dois arquivos foi alterado.",
+    "recoveryChanged": "Houve alterações no catálogo ou na cópia de segurança. Reabra o catálogo para verificar os arquivos atuais.",
     "openFailedTitle": "Não foi possível abrir o catálogo",
     "bothFailed": "Não foi possível abrir o catálogo nem sua cópia de segurança. Nenhum arquivo foi alterado.",
     "backup": "Cópia de segurança",

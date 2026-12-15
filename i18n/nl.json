@@ -602,6 +602,7 @@
     "recoveredEmpty": "De beschadigde catalogus was leeg of ontbrak. Daarom is er geen extra kopie gemaakt.",
     "recoverFailedTitle": "Herstel van catalogus mislukt",
     "recoverFailed": "Kan de reservekopie niet terugzetten. Beide bestanden zijn ongewijzigd gebleven.",
+    "recoveryChanged": "De catalogus of de reservekopie is gewijzigd. Open de catalogus opnieuw om de huidige bestanden te controleren.",
     "openFailedTitle": "Kan catalogus niet openen",
     "bothFailed": "Kan de catalogus en de reservekopie niet openen. Er zijn geen bestanden gewijzigd.",
     "backup": "Reservekopie",

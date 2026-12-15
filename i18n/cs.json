@@ -602,6 +602,7 @@
     "recoveredEmpty": "Poškozený katalog byl prázdný nebo chyběl, proto se další kopie nevytvořila.",
     "recoverFailedTitle": "Obnovení katalogu se nezdařilo",
     "recoverFailed": "Zálohu se nepodařilo obnovit. Ani jeden soubor se nezměnil.",
+    "recoveryChanged": "Katalog nebo jeho záloha se změnily. Otevřete katalog znovu a zkontrolujte aktuální soubory.",
     "openFailedTitle": "Katalog nelze otevřít",
     "bothFailed": "Katalog ani jeho zálohu se nepodařilo otevřít. Žádný soubor se nezměnil.",
     "backup": "Záloha",

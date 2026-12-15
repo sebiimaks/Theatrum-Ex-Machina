@@ -14,6 +14,7 @@ import {
 export interface VhaFileReadResult {
   backupError?: Error;
   backupRaw?: string;
+  recoveryFiles?: { primary?: fs.Stats; backup: fs.Stats };
   finalObject?: FinalObject;
   primaryError?: Error;
   raw?: string;
@@ -25,7 +26,14 @@ export interface VhaFileRecoveryResult {
   finalObject: FinalObject;
 }
 
+export class CatalogueRecoveryChangedError extends Error {
+  constructor(readonly corruptPath?: string) {
+    super('The catalogue or its backup changed. Reopen the catalogue to review the current files.');
+  }
+}
+
 interface VhaFileCandidate {
+  stats?: fs.Stats;
   error?: Error;
   failure?: 'invalid' | 'missing' | 'unreadable';
   finalObject?: FinalObject;
@@ -192,16 +200,18 @@ export function parseVhaJson(raw: string | Buffer): FinalObject {
 
 async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
   let raw: string;
+  let stats: fs.Stats;
   try {
-    const stats = await fs.promises.stat(filePath);
+    stats = await fs.promises.stat(filePath);
     if (!stats.isFile()) {
       return {
         error: new Error('The catalogue path is not a file.'),
-        failure: 'invalid',
+        failure: 'unreadable',
       };
     }
     if (stats.size > CATALOGUE_FILE_MAX_BYTES) {
       return {
+        stats,
         error: catalogueSizeError(stats.size),
         failure: 'invalid',
       };
@@ -227,12 +237,14 @@ async function readCandidate(filePath: string): Promise<VhaFileCandidate> {
   try {
     return {
       finalObject: parseVhaJson(raw),
+      stats,
       raw,
     };
   } catch (error) {
     return {
       error: asError(error),
       failure: 'invalid',
+      stats,
       raw,
     };
   }
@@ -263,6 +275,7 @@ export async function readVhaFileWithBackup(pathToTheFile: string): Promise<VhaF
   if (backup.finalObject) {
     return {
       backupRaw: backup.raw,
+      recoveryFiles: { primary: primary.stats, backup: backup.stats },
       finalObject: backup.finalObject,
       primaryError: primary.error,
       raw: backup.raw,
@@ -392,7 +405,11 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
-async function renameWithRetry(sourcePath: string, targetPath: string): Promise<void> {
+async function renameWithRetry(
+  sourcePath: string,
+  targetPath: string,
+  beforeRename?: () => Promise<void>,
+): Promise<void> {
   const retryDelays = [0, 30, 90, 180];
 
   for (let attempt = 0; attempt < retryDelays.length; attempt++) {
@@ -400,6 +417,7 @@ async function renameWithRetry(sourcePath: string, targetPath: string): Promise<
       await delay(retryDelays[attempt]);
     }
 
+    if (beforeRename) { await beforeRename(); }
     try {
       await fs.promises.rename(sourcePath, targetPath);
       return;
@@ -427,6 +445,7 @@ async function replaceWithValidatedJson(
   targetPath: string,
   contents: string,
   preserveSharing = false,
+  beforeRename?: () => Promise<void>,
 ): Promise<void> {
   const previous = await replacementPermissions(targetPath);
   const temporaryPath = createTemporaryPath(targetPath, 'tmp');
@@ -437,10 +456,14 @@ async function replaceWithValidatedJson(
     // Close before rename on Windows and on volumes that restrict open-file
     // renames, unless we need this exact descriptor to restore POSIX sharing.
     if (!shared) { await handle.close(); }
-    await renameWithRetry(temporaryPath, targetPath);
+    await renameWithRetry(temporaryPath, targetPath, beforeRename);
     if (shared) { await restoreCatalogueSharing(handle, shared); }
     await syncParentDirectory(targetPath);
   } catch (error) {
+    if (error instanceof CatalogueRecoveryChangedError) {
+      await removeTemporaryFile(temporaryPath);
+      throw error;
+    }
     try {
       const targetContents = await fs.promises.readFile(targetPath, 'utf8');
       if (targetContents === contents) {
@@ -509,46 +532,58 @@ export function writeVhaJsonAtomically(pathToTheFile: string, json: string): Pro
 export function writeVhaJsonExclusively(pathToTheFile: string, json: string): Promise<void> {
   return enqueueWrite(pathToTheFile, async () => {
     parseVhaJson(json);
-    const temporaryPath = createTemporaryPath(pathToTheFile, 'tmp');
-
-    const staged = await stageJson(temporaryPath, json);
-    try {
-      await staged.close();
-      try {
-        await fs.promises.link(temporaryPath, pathToTheFile);
-      } catch (error) {
-        const linkError = error as NodeJS.ErrnoException;
-        if (linkError.code === 'EEXIST') {
-          throw error;
-        }
-        if (!['EPERM', 'EOPNOTSUPP', 'ENOTSUP', 'EXDEV', 'EINVAL'].includes(linkError.code || '')) {
-          throw error;
-        }
-
-        // A network volume may reject hard links. Publish exclusively there
-        // too, with the same private creation mode and read-back checks.
-        const fallback = await stageJson(pathToTheFile, json);
-        await closePublishedFile(fallback);
-      }
-      await syncParentDirectory(pathToTheFile);
-    } catch (error) {
-      const fileError = error as NodeJS.ErrnoException;
-      if (fileError.code === 'EEXIST') {
-        throw error;
-      }
-      try {
-        const destinationContents = await fs.promises.readFile(pathToTheFile, 'utf8');
-        if (destinationContents !== json) {
-          throw error;
-        }
-        parseVhaJson(destinationContents);
-      } catch {
-        throw error;
-      }
-    } finally {
-      await removeTemporaryFile(temporaryPath);
-    }
+    await publishExclusiveCatalogue(pathToTheFile, json);
   });
+}
+
+// The caller owns the path's write queue. Recovery must not enqueue a second
+// write behind itself, or overwrite a primary that appeared during staging.
+async function publishExclusiveCatalogue(
+  pathToTheFile: string,
+  json: string,
+  beforePublish?: () => Promise<void>,
+): Promise<void> {
+  const temporaryPath = createTemporaryPath(pathToTheFile, 'tmp');
+
+  const staged = await stageJson(temporaryPath, json);
+  try {
+    await staged.close();
+    if (beforePublish) { await beforePublish(); }
+    try {
+      await fs.promises.link(temporaryPath, pathToTheFile);
+    } catch (error) {
+      const linkError = error as NodeJS.ErrnoException;
+      if (linkError.code === 'EEXIST') {
+        throw error;
+      }
+      if (!['EPERM', 'EOPNOTSUPP', 'ENOTSUP', 'EXDEV', 'EINVAL'].includes(linkError.code || '')) {
+        throw error;
+      }
+
+      // A network volume may reject hard links. Publish exclusively there
+      // too, with the same private creation mode and read-back checks.
+      if (beforePublish) { await beforePublish(); }
+      const fallback = await stageJson(pathToTheFile, json);
+      await closePublishedFile(fallback);
+    }
+    await syncParentDirectory(pathToTheFile);
+  } catch (error) {
+    const fileError = error as NodeJS.ErrnoException;
+    if (error instanceof CatalogueRecoveryChangedError || fileError.code === 'EEXIST') {
+      throw error;
+    }
+    try {
+      const destinationContents = await fs.promises.readFile(pathToTheFile, 'utf8');
+      if (destinationContents !== json) {
+        throw error;
+      }
+      parseVhaJson(destinationContents);
+    } catch {
+      throw error;
+    }
+  } finally {
+    await removeTemporaryFile(temporaryPath);
+  }
 }
 
 /** Atomically replace a general JSON file without applying catalogue validation. */
@@ -563,23 +598,55 @@ function createCorruptCopyPath(pathToTheFile: string): string {
   return createTemporaryPath(pathToTheFile, 'corrupt');
 }
 
+async function checkRecoveryFile(file: string, reviewed?: fs.Stats): Promise<void> {
+  const current = await fs.promises.lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') { throw error; }
+    return undefined;
+  });
+  if (!reviewed && !current) { return; }
+  if (!reviewed || !current?.isFile() || current.dev !== reviewed.dev || current.ino !== reviewed.ino
+    || current.size !== reviewed.size || current.mtimeMs !== reviewed.mtimeMs || current.ctimeMs !== reviewed.ctimeMs) {
+    throw new CatalogueRecoveryChangedError();
+  }
+}
+
 /**
- * Restore a validated backup while retaining an exact copy of the invalid
- * primary catalogue for inspection or manual salvage.
+ * Recovery consent applies only to the files inspected before showing the
+ * prompt. Check inside the write queue and again after copying and staging,
+ * including on each retry when a shared file was busy.
  */
-export function recoverVhaFileFromBackup(pathToTheFile: string): Promise<VhaFileRecoveryResult> {
+export function recoverVhaFileFromBackup(
+  pathToTheFile: string,
+  review: VhaFileReadResult,
+): Promise<VhaFileRecoveryResult> {
   return enqueueWrite(pathToTheFile, async (): Promise<VhaFileRecoveryResult> => {
-    const backup = await readCandidate(pathToTheFile + '.bak');
-    if (!backup.finalObject || backup.raw === undefined) {
-      throw backup.error || new Error('The catalogue backup is not valid.');
+    if (review.source !== 'backup' || !review.recoveryFiles) {
+      throw review.backupError || new CatalogueRecoveryChangedError();
+    }
+    const { primary, backup } = review.recoveryFiles;
+    const checkFiles = async () => {
+      await checkRecoveryFile(pathToTheFile + '.bak', backup);
+      await checkRecoveryFile(pathToTheFile, primary);
+    };
+    await checkFiles();
+    // Re-read the contents too. Some shares have coarse timestamp resolution.
+    const current = await readVhaFileWithBackup(pathToTheFile);
+    if (current.source !== 'backup' || current.backupRaw !== review.backupRaw) {
+      throw new CatalogueRecoveryChangedError();
+    }
+
+    if (!primary) {
+      try {
+        await publishExclusiveCatalogue(pathToTheFile, current.backupRaw, checkFiles);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') { throw new CatalogueRecoveryChangedError(); }
+        throw error;
+      }
+      return { finalObject: current.finalObject };
     }
 
     let corruptPath: string | undefined;
-    const primary = await fs.promises.stat(pathToTheFile).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') { throw error; }
-      return undefined;
-    });
-    if (primary && primary.size > 0) {
+    if (primary.size > 0) {
       corruptPath = createCorruptCopyPath(pathToTheFile);
       // Damaged input may be larger than the safety limit. Stream it exactly
       // as found, without copying wider permissions or loading it into memory.
@@ -589,10 +656,15 @@ export function recoverVhaFileFromBackup(pathToTheFile: string): Promise<VhaFile
       );
     }
 
-    await replaceWithValidatedJson(pathToTheFile, backup.raw);
+    try {
+      await replaceWithValidatedJson(pathToTheFile, current.backupRaw, false, checkFiles);
+    } catch (error) {
+      if (error instanceof CatalogueRecoveryChangedError) { throw new CatalogueRecoveryChangedError(corruptPath); }
+      throw error;
+    }
     return {
       corruptPath,
-      finalObject: backup.finalObject,
+      finalObject: current.finalObject,
     };
   });
 }

@@ -601,6 +601,7 @@
     "recoveredEmpty": "Hasarlı katalog boş olduğu veya bulunamadığı için ek kopya oluşturulmadı.",
     "recoverFailedTitle": "Katalog kurtarılamadı",
     "recoverFailed": "Yedek geri yüklenemedi. İki dosya da değiştirilmedi.",
+    "recoveryChanged": "Katalog veya yedeği değişti. Güncel dosyaları incelemek için kataloğu yeniden açın.",
     "openFailedTitle": "Katalog açılamıyor",
     "bothFailed": "Katalog ve yedeği açılamadı. Hiçbir dosya değiştirilmedi.",
     "backup": "Yedek",
