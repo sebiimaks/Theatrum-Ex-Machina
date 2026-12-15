@@ -528,8 +528,8 @@
       <!-- Regular search boxes / filters -->
       <app-search-boxes
         (checkTagTypeahead)="checkTagTypeahead($event)"
-        (onBackspace)="onBackspace($event.word, $event.index)"
-        (onEnterKey)="onEnterKey($event.word, $event.index)"
+        (backspacePressed)="onBackspace($event.word, $event.index)"
+        (enterPressed)="onEnterKey($event.word, $event.index)"
         (removeThisFilter)="removeThisFilter($event.item, $event.origin)"
         (typeaheadTabPressed)="typeaheadTabPressed($event)"
 
@@ -1490,6 +1490,6 @@
   [currentColor]="currentTagColor"
   [darkMode]="settingsButtons['darkMode'].toggled"
   (colorSelected)="onTagColorSelected($event)"
-  (close)="onTagColorPickerClose()"
+  (pickerClosed)="onTagColorPickerClose()"
  />
 }

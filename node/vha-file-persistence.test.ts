@@ -343,7 +343,7 @@ test('the exclusive fallback keeps permissions private and never overwrites anot
 });
 
 test('rejects catalogues with an unreasonable number of configured source folders', () => {
-  const catalogue = createCatalogue('Too Many Sources') as unknown as Record<string, any>;
+  const catalogue = createCatalogue('Too Many Sources');
   catalogue.inputDirs = Object.fromEntries(
     Array.from({ length: 4097 }, (_, index) => [index, { path: `/videos/${index}`, watch: false }]),
   );
@@ -453,8 +453,11 @@ test('rejects malformed ignored source subdirectories atomically', () => {
   ];
 
   malformedValues.forEach((ignoredSubdirectories: unknown) => {
-    const catalogue = createCatalogue('Malformed Ignored Folders') as unknown as Record<string, any>;
-    catalogue.inputDirs[0].ignoredSubdirectories = ignoredSubdirectories;
+    const source = createCatalogue('Malformed Ignored Folders');
+    const catalogue = {
+      ...source,
+      inputDirs: { 0: { ...source.inputDirs[0], ignoredSubdirectories } },
+    };
     assert.throws(
       () => parseVhaJson(JSON.stringify(catalogue)),
       /invalid ignored subdirectories/,

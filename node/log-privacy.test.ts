@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { format } from 'node:util';
 import { NewImageElement } from '../interfaces/final-object.interface';
+import { createIpcTestHarness } from './ipc-test-harness';
 import { buildCatalogueMediaLocationAuthority } from './catalogue-media-authority';
 import { spawn_ffmpeg_and_run_detailed } from './main-extract';
 import { GLOBALS } from './main-globals';
@@ -66,17 +67,15 @@ test('watcher setup, native file errors and rename confirmation keep paths out o
   const output = captureLogs(t);
   const received: unknown[][] = [];
   const sender = {
+    id: 1,
     isDestroyed: () => false,
     send: (...args: unknown[]) => received.push(args),
   };
   GLOBALS.angularApp = { sender };
   GLOBALS.authorizedCatalogueMediaLocations = buildCatalogueMediaLocationAuthority([item, missing]);
   GLOBALS.selectedSourceFolders = { 0: { path: root, watch: false } };
-  const listeners = new Map<string, (...args: unknown[]) => void>();
-  setUpIpcMessages({
-    on: (name: string, callback: (...args: unknown[]) => void) => listeners.set(name, callback),
-    handle: () => undefined,
-  }, undefined, root, {}, () => true);
+  const { ipc, listeners } = createIpcTestHarness();
+  setUpIpcMessages(ipc, undefined, root, {}, () => true);
 
   // A skipped source must not leak its path, even before access is approved.
   setUpDirectoryWatchers(GLOBALS.selectedSourceFolders, [item], false);
@@ -103,6 +102,9 @@ test('debug diagnostics drain FFmpeg streams without printing embedded titles or
   t.after(() => { GLOBALS.debug = saved; });
   GLOBALS.debug = true;
   const child = Object.assign(new EventEmitter(), {
+    exitCode: null,
+    signalCode: null,
+    kill: () => true,
     stdout: new EventEmitter(),
     stderr: new EventEmitter(),
   });

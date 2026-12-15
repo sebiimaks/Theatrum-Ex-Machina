@@ -6,7 +6,7 @@ import { SourceFolderService } from '../statistics/source-folder.service';
 import { modalAnimation, similarResultsText } from '../../common/animations';
 
 import type { ImageElement } from '../../../../interfaces/final-object.interface';
-import type { RightClickEmit } from '../../../../interfaces/shared-interfaces';
+import type { RightClickEmit, VideoClickEmit } from '../../../../interfaces/shared-interfaces';
 import type { SettingsButtonsType } from '../../common/settings-buttons';
 
 @Component({
@@ -22,7 +22,7 @@ import type { SettingsButtonsType } from '../../common/settings-buttons';
 })
 export class SimilarTrayComponent {
 
-  readonly handleClick = output<any>(); // TODO: fix up the vague type
+  readonly handleClick = output<{ expectedEvent: VideoClickEmit; item: ImageElement }>();
   readonly openDetailsView = output<ImageElement>();
   readonly refreshPlaylist = output<void>();
   readonly rightMouseClicked = output<RightClickEmit>();

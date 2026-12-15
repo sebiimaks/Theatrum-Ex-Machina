@@ -1,3 +1,5 @@
+import type { BrowserWindow, WebContents } from 'electron';
+import type { MainToRendererArgs } from '../interfaces/electron-bridge';
 import type { ScreenshotSettings, InputSources } from '../interfaces/final-object.interface';
 import type { CatalogueAccessMode } from '../interfaces/catalogue-session';
 
@@ -47,9 +49,13 @@ export const GLOBALS: VhaGlobals = {
   additionalExtensions: [],
 };
 
+type RendererSender = Pick<WebContents, 'id' | 'isDestroyed'> & {
+  send<C extends keyof MainToRendererArgs>(channel: C, ...args: MainToRendererArgs[C]): void;
+};
+
 export interface VhaGlobals {
   additionalExtensions: string[];
-  angularApp: any;
+  angularApp: { sender: RendererSender } | null;
   authorizedCataloguePaths: Set<string>;
   authorizedCatalogueImageHashes: Set<string>;
   authorizedCatalogueMediaLocations: Set<string>;
@@ -78,5 +84,5 @@ export interface VhaGlobals {
   settingsPath: string;
   version: string;
   vhaFileVersion: number;
-  winRef: any;
+  winRef: BrowserWindow | null;
 }

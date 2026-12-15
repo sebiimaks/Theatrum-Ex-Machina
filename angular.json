@@ -89,7 +89,10 @@
           "options": {
             "eslintConfig": ".eslintrc.json",
             "lintFilePatterns": [
-              "**/*.ts"
+              "*.ts",
+              "interfaces/**/*.ts",
+              "node/**/*.ts",
+              "src/**/*.ts"
             ]
           }
         }

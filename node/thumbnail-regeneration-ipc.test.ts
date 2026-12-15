@@ -47,7 +47,7 @@ type FolderFailedListener = (requestId: number, sourceIndex: number) => void;
 
 class FakeThumbnailRegenerationTransport implements ThumbnailRegenerationIpcTransport {
 
-  readonly allListeners: ((...args: any[]) => void)[] = [];
+  readonly allListeners: (() => void)[] = [];
   readonly assetsReplaced = new Set<AssetsListener>();
   readonly folderCommands: FolderThumbnailRegenerationCommand[] = [];
   readonly folderCompleted = new Set<FolderCompletedListener>();
@@ -73,27 +73,27 @@ class FakeThumbnailRegenerationTransport implements ThumbnailRegenerationIpcTran
   }
 
   onFolderCompleted(listener: FolderCompletedListener): () => void {
-    return this.register(this.folderCompleted, listener);
+    return this.register(this.folderCompleted, listener, () => listener(1, 0));
   }
 
   onFolderFailed(listener: FolderFailedListener): () => void {
-    return this.register(this.folderFailed, listener);
+    return this.register(this.folderFailed, listener, () => listener(1, 0));
   }
 
   onFolderProgress(listener: FolderProgressListener): () => void {
-    return this.register(this.folderProgress, listener);
+    return this.register(this.folderProgress, listener, () => listener(1, 0));
   }
 
   onIndividualAssetsReplaced(listener: AssetsListener): () => void {
-    return this.register(this.assetsReplaced, listener);
+    return this.register(this.assetsReplaced, listener, () => listener());
   }
 
   onIndividualCompleted(listener: IndividualCompletedListener): () => void {
-    return this.register(this.individualCompleted, listener);
+    return this.register(this.individualCompleted, listener, () => listener('stale'));
   }
 
   onIndividualFailed(listener: IndividualFailedListener): () => void {
-    return this.register(this.individualFailed, listener);
+    return this.register(this.individualFailed, listener, () => listener('stale'));
   }
 
   regenerateFolder(command: FolderThumbnailRegenerationCommand): void {
@@ -104,13 +104,13 @@ class FakeThumbnailRegenerationTransport implements ThumbnailRegenerationIpcTran
     this.individualItems.push(item);
   }
 
-  private register<T extends (...args: any[]) => void>(listeners: Set<T>, listener: T): () => void {
+  private register<T>(listeners: Set<T>, listener: T, replay: () => void): () => void {
     this.registrationCalls += 1;
     if (this.registrationCalls === this.throwOnRegistration) {
       throw new Error('Listener registration failed.');
     }
     listeners.add(listener);
-    this.allListeners.push(listener);
+    this.allListeners.push(replay);
     let active = true;
     return () => {
       if (!active) {
@@ -253,7 +253,7 @@ test('reconnect and disconnect dispose all listeners and fence retained callback
   const firstEvents: string[] = [];
   const secondEvents: string[] = [];
   coordinator.connect(createHooks(firstEvents, []));
-  const staleAssetsListener = transport.allListeners[0] as AssetsListener;
+  const staleAssetsListener = transport.allListeners[0];
 
   coordinator.connect(createHooks(secondEvents, []));
   assert.equal(transport.disposerCalls, 6);

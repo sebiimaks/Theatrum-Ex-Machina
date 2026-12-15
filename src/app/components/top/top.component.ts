@@ -38,11 +38,11 @@ export class TopComponent {
   }
   get fileString(): string { return this._file; }
 
-  readonly onFileWordClicked = output<string>();
-  readonly onFolderWordClicked = output<string>();
-  readonly onOpenInExplorer = output<boolean>();
-  readonly onPlayVideo = output<ImageElement>();
-  readonly onOpenDetails = output<ImageElement>();
+  readonly fileWordSelected = output<string>();
+  readonly folderWordSelected = output<string>();
+  readonly openInExplorerRequested = output<boolean>();
+  readonly playVideoRequested = output<ImageElement>();
+  readonly openDetailsRequested = output<ImageElement>();
 
   folderNameArray: string[] = [];
   fileNameArray: string[] = [];
@@ -66,26 +66,26 @@ export class TopComponent {
   }
 
   folderWordClicked(item: string): void {
-    this.onFolderWordClicked.emit(item.trim());
+    this.folderWordSelected.emit(item.trim());
   }
 
   fileWordClicked(item: string): void {
     // Strip away any of: {}()[].,
     const regex = /{|}|\(|\)|\[|\]|\.|,/g;
     item = item.replace(regex, '');
-    this.onFileWordClicked.emit(item.trim());
+    this.fileWordSelected.emit(item.trim());
   }
 
   openInExplorer(): void {
-    this.onOpenInExplorer.emit(true);
+    this.openInExplorerRequested.emit(true);
   }
 
   playFile(): void {
-    this.onPlayVideo.emit(this.currentImageElement());
+    this.playVideoRequested.emit(this.currentImageElement());
   }
 
   openDetails(): void {
-    this.onOpenDetails.emit(this.currentImageElement());
+    this.openDetailsRequested.emit(this.currentImageElement());
   }
 
 }

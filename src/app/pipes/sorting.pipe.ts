@@ -1,6 +1,6 @@
 import type { PipeTransform } from '@angular/core';
 import { Pipe } from '@angular/core';
-import type { ImageElement, StarRating } from '../../../interfaces/final-object.interface';
+import type { ImageElement } from '../../../interfaces/final-object.interface';
 import { compareDateAdded } from '../../../interfaces/date-added';
 import { randomizeArray } from '../../../node/utility';
 import { orderBy } from 'natural-orderby';
@@ -41,7 +41,9 @@ export type SortType = 'default'
                      | 'yearAsc'
                      | 'yearDesc';
 
-type SortOrderType =  keyof ImageElement | 'folderSize' | 'alphabetical' | 'aspectRatio';
+type SortOrderType = 'folderSize' | 'alphabetical' | 'aspectRatio' | 'tags'
+  | 'dateAdded' | 'birthtime' | 'fps' | 'hash' | 'lastPlayed' | 'mtime' | 'playlist'
+  | 'fileSize' | 'stars' | 'duration' | 'timesPlayed' | 'year' | 'index';
 
 const sortMapping: Partial<Record<SortType, [SortOrderType, boolean]>> = {
   addedAsc:        ['dateAdded',    true],
@@ -92,10 +94,10 @@ export class SortingPipe implements PipeTransform {
    * @param property
    * @param decreasing -- boolean to tell whether `ascending` or `descending`
    */
-  sortFunctionLol(
+  private compareImages(
     x: ImageElement,
     y: ImageElement,
-    property: string,
+    property: SortOrderType,
     decreasing: boolean
   ): number {
 
@@ -105,7 +107,7 @@ export class SortingPipe implements PipeTransform {
 
     const orderFactor = decreasing ? -1 : 1;
 
-    const compareValues = (a: any, b: any): number => {
+    const compareValues = (a: string | number, b: string | number): number => {
       if (a < b) return 1 * orderFactor;
       if (a > b) return -1 * orderFactor;
       return 0;
@@ -133,8 +135,8 @@ export class SortingPipe implements PipeTransform {
 
       case 'stars': {
         // handle `stars` case:  show properties that are not empty first
-        const xStarsValue = x.stars === <StarRating>(<unknown>0.5) ? (decreasing ? Infinity : 0) : x.stars;
-        const yStarsValue = y.stars === <StarRating>(<unknown>0.5) ? (decreasing ? Infinity : 0) : y.stars;
+        const xStarsValue = x.stars === 0.5 ? (decreasing ? Infinity : 0) : x.stars;
+        const yStarsValue = y.stars === 0.5 ? (decreasing ? Infinity : 0) : y.stars;
         return compareValues(xStarsValue, yStarsValue);
       }
 
@@ -201,13 +203,13 @@ export class SortingPipe implements PipeTransform {
 
     if (sortMap) {
       return galleryArray.slice().sort((x: ImageElement, y: ImageElement): number =>
-        this.sortFunctionLol(x, y, sortMap[0], sortMap[1])
+        this.compareImages(x, y, sortMap[0], sortMap[1])
       );
     }
 
     // default sorting
     return galleryArray.slice().sort((x: ImageElement, y: ImageElement): number => {
-      return this.sortFunctionLol(x, y, 'index', true);
+      return this.compareImages(x, y, 'index', true);
     });
 
   }

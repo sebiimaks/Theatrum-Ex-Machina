@@ -49,13 +49,6 @@ interface OverwriteFieldOption {
   value: CatalogueOverwriteField;
 }
 
-interface MetadataFileResult {
-  contents?: string;
-  error?: string;
-  fileName?: string;
-  status: 'cancelled' | 'error' | 'success';
-}
-
 interface MetadataChangePreview {
   category: CatalogueMetadataCategory;
   fullValue: string;
@@ -343,7 +336,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
       const result = await this.electronService.ipcRenderer.invoke(
         'export-catalogue-metadata',
         exportResult.document,
-      ) as MetadataFileResult;
+      );
 
       if (this.destroyed) {
         return;
@@ -409,7 +402,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
     this.setMetadataTransferStatus('Choose a metadata JSON file to import.');
 
     try {
-      const result = await this.electronService.ipcRenderer.invoke('import-catalogue-metadata') as MetadataFileResult;
+      const result = await this.electronService.ipcRenderer.invoke('import-catalogue-metadata');
 
       if (this.destroyed) {
         return;
@@ -419,7 +412,7 @@ export class CatalogueEditorComponent implements OnChanges, OnDestroy {
         this.setMetadataTransferStatus('Metadata import cancelled.');
         return;
       }
-      if (result.status !== 'success' || typeof result.contents !== 'string') {
+      if (result.status !== 'success') {
         this.setMetadataTransferStatus(result.error || 'Metadata import failed.', true);
         return;
       }

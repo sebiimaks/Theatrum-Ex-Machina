@@ -23,8 +23,8 @@ interface FilterEmit {
 export class SearchBoxesComponent {
 
   readonly checkTagTypeahead = output<string>();
-  readonly onBackspace = output<FilterEmit>();
-  readonly onEnterKey = output<FilterEmit>();
+  readonly backspacePressed = output<FilterEmit>();
+  readonly enterPressed = output<FilterEmit>();
   readonly removeThisFilter = output<{ item: number; origin: number; }>();
   readonly typeaheadTabPressed = output<number>();
 

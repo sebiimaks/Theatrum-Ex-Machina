@@ -1,13 +1,17 @@
 import '@angular/compiler';
-import { NEVER } from 'rxjs';
+import { NEVER, Subject, Subscription } from 'rxjs';
 import { strict as assert } from 'assert';
 import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { test } from 'node:test';
 
 import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
+import type { RendererToMainArgs, RendererToMainInvokeArgs } from '../interfaces/electron-bridge';
 import { IMPORT_ERROR_TAG, NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
+import { FolderThumbnailRegenerationSession } from '../src/app/common/folder-thumbnail-regeneration-session';
+import { CatalogueSaveState } from '../src/app/common/catalogue-save-state';
 import { CatalogueEditorComponent } from '../src/app/components/catalogue-editor/catalogue-editor.component';
+import { ShortcutsService } from '../src/app/components/shortcuts/shortcuts.service';
 import { SourceFolderService } from '../src/app/components/statistics/source-folder.service';
 import { AutoTagsSaveService } from '../src/app/components/tags-auto/tags-save.service';
 import { ManualTagsService } from '../src/app/components/tags-manual/manual-tags.service';
@@ -176,25 +180,30 @@ function renderer() {
   }[] = [];
   const closes: { document: FinalObject | null; revision: number }[] = [];
   const opens: { document: FinalObject | null; revision: number }[] = [];
-  electron.ipcRenderer = {
-    on: (channel, callback) => {
+  // Replace just the persistence transport used in this fixture. Keep the
+  // document and revision positions tied to the real channel contracts.
+  Object.assign(electron.ipcRenderer, {
+    on: (channel: string, callback: (...args: unknown[]) => void) => {
       callbacks.set(channel, callback);
       return () => callbacks.delete(channel);
     },
-    invoke: (channel, document, revision) => {
+    invoke: (channel: string, ...[document, revision]: RendererToMainInvokeArgs['save-current-vha-file']) => {
       assert.equal(channel, 'save-current-vha-file');
       return new Promise<CatalogueSaveResult>((finish, reject) => {
         saves.push({ document: structuredClone(document), revision, finish, reject });
       });
     },
-    send: (channel, _settings, document, revision, openRevision) => {
-      if (channel === 'close-window') {
-        closes.push({ document: structuredClone(document), revision });
-      } else if (channel === 'load-this-vha-file') {
-        opens.push({ document: structuredClone(document), revision: openRevision });
+    send: (...request:
+      | ['close-window', ...RendererToMainArgs['close-window']]
+      | ['load-this-vha-file', ...RendererToMainArgs['load-this-vha-file']]
+    ) => {
+      if (request[0] === 'close-window') {
+        closes.push({ document: structuredClone(request[2]), revision: request[3] });
+      } else if (request[0] === 'load-this-vha-file') {
+        opens.push({ document: structuredClone(request[2]), revision: request[4] });
       }
     },
-  };
+  });
   const autoTags = new AutoTagsSaveService();
   const images = new ImageElementService();
   const manualTags = new ManualTagsService();
@@ -211,6 +220,7 @@ function renderer() {
     catalogueOpenCoordinator: new CatalogueOpenCoordinatorService(electron),
     cataloguePersistenceIpc: new CataloguePersistenceIpcService(electron),
     catalogueSessionDocument: new CatalogueSessionDocumentService(autoTags, images, manualTags, sources),
+    catalogueSave: new CatalogueSaveState(),
     catalogueSessionGeneration: 0,
     cd: { detectChanges: noop },
     electronService: electron,
@@ -221,7 +231,10 @@ function renderer() {
     sortOrderRef: () => ({ sortFilterElement: noop }),
     sourceFolderService: sources,
     starFilterService: { finalStarMapBehaviorSubject: NEVER },
-    thumbnailRegenerationIpc: { connect: noop },
+    subscriptions: new Subscription(),
+    folderThumbnailRegenerationSession: new FolderThumbnailRegenerationSession(),
+    thumbnailRegenerationTimer: null,
+    thumbnailRegenerationIpc: { connect: noop, disconnect: noop },
     translate: { setDefaultLang: noop },
     renameFileResponseBehaviorSubject: { next: noop },
     zone: { run: (work: () => void) => work() },
@@ -249,7 +262,7 @@ function renderer() {
     editor.images = images.imageElements;
   }
   load(1);
-  return { autoTags, closes, editor, emit, entry, home, images, load, manualTags, opens, saves, sources };
+  return { autoTags, callbacks, closes, editor, emit, entry, home, images, load, manualTags, opens, saves, sources };
 }
 
 test('an explicit launch skips saved catalogue restoration and the wizard while retaining settings', () => {
@@ -485,6 +498,191 @@ test('a late reply cannot change a new save or close a reloaded hub with the sam
   images.finalArrayNeedsSaving = true;
   home.initiateClose();
   assert.equal(closes[0].document, null);
+});
+
+test('destroying Home detaches desktop and filter listeners and invalidates a deferred close', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const filtersStarted of [false, true]) {
+    const { callbacks, closes, home, images, manualTags, saves } = renderer();
+    const results = new Subject<number>();
+    home.pipeSideEffectService.searchResults = results;
+    if (filtersStarted) {
+      t.mock.timers.tick(100);
+    }
+    assert.equal(results.observed, filtersStarted);
+    assert.equal(manualTags.tagColorPersistenceChangedSubject.observed, true);
+    assert.ok(callbacks.has('all-files-found-in-dir'));
+    images.finalArrayNeedsSaving = true;
+    const saving = home.saveCurrentVhaFile();
+    home.initiateClose();
+    home.ngOnDestroy();
+    t.mock.timers.tick(100);
+    assert.equal(callbacks.size, 0);
+    assert.equal(results.observed, false);
+    assert.equal(manualTags.tagColorPersistenceChangedSubject.observed, false);
+    assert.equal(manualTags.tagDefinitionsPersistenceChangedSubject.observed, false);
+    assert.equal(manualTags.showColorPickerSubject.observed, false);
+    saves[0].finish({ status: 'saved' });
+    await saving;
+    assert.equal(closes.length, 0);
+    assert.equal(images.finalArrayNeedsSaving, true);
+  }
+});
+
+test('save completions acknowledge one write only and discard close requests on reset or read-only', () => {
+  const state = new CatalogueSaveState();
+  let acknowledgements = 0;
+  const record = () => { acknowledgements++; };
+  const old = state.begin(record);
+  assert.throws(() => state.begin(record), /in progress/);
+  assert.equal(state.deferClose(), true);
+  state.reset();
+  assert.equal(state.deferClose(), false);
+  const readOnly = state.begin(record);
+  assert.equal(old({ status: 'saved' }), 'stale');
+  assert.equal(state.saving, true);
+  assert.equal(state.deferClose(), true);
+  assert.equal(readOnly({ status: 'read-only', error: 'Read only' }), 'stay');
+  assert.equal(state.feedback(true), 'Read only');
+  assert.equal(acknowledgements, 0);
+  const retry = state.begin(record);
+  assert.equal(retry({ status: 'saved' }), 'stay');
+  assert.equal(retry({ status: 'error', error: 'late' }), 'stale');
+  assert.equal(state.feedback(false), 'Saved');
+  assert.equal(state.feedback(true), 'Unsaved Changes');
+  assert.equal(acknowledgements, 1);
+});
+
+test('late scans leave a newer scan active and only a valid result changes the matching subtree', () => {
+  const { emit, entry, home, images, sources } = renderer();
+  const video = images.imageElements[0];
+  Object.assign(video, { partialPath: '/Camera', notes: 'Keep', tags: ['Nature'] });
+  const sibling = { ...entry('sibling'), partialPath: '/Camera2' };
+  images.imageElements.push(sibling);
+  images.finalArrayNeedsSaving = false;
+  let refreshes = 0;
+  home.resetFinalArrayRef = () => { refreshes++; };
+  sources.replaceDiscoveredDirectoriesInScope(0, '', ['Camera/Old', 'Camera2']);
+  emit('started-watching-this-dir', 0, 'Camera');
+  for (const [root, scope] of [['/old', 'Camera'], ['/media', 'Camera2'], ['/media', '..']]) {
+    emit('all-files-found-in-dir', 0, new Map(), root, scope, []);
+    assert.equal(sources.getActiveScanScope(0), 'Camera');
+    assert.equal(sources.areAllFinishedScanning(), false);
+    assert.equal(images.finalArrayNeedsSaving, false);
+    assert.deepEqual(sources.getDiscoveredDirectories(0), ['Camera/Old', 'Camera2']);
+  }
+  emit('all-files-found-in-dir', 0, new Map(), '/media', 'Camera', ['Camera/New']);
+  assert.equal(sources.areAllFinishedScanning(), true);
+  assert.deepEqual(sources.getDiscoveredDirectories(0), ['Camera', 'Camera/New', 'Camera2']);
+  assert.equal(video.missing, true);
+  assert.notEqual(sibling.missing, true);
+  assert.equal(video.notes, 'Keep');
+  assert.deepEqual(video.tags, ['Nature']);
+  assert.equal(images.finalArrayNeedsSaving, true);
+  assert.equal(refreshes, 1);
+  images.finalArrayNeedsSaving = false;
+  emit('started-watching-this-dir', 0, 'Camera');
+  emit('all-files-found-in-dir', 0, new Map(), '/media', 'Camera', ['Camera/New']);
+  assert.equal(images.finalArrayNeedsSaving, false);
+  assert.equal(refreshes, 1);
+  emit('started-watching-this-dir', 0, 'Camera');
+  emit('all-files-found-in-dir', 0, new Map([['/media/Camera/first.mp4', 1]]), '/media', 'Camera', []);
+  assert.notEqual(video.missing, true);
+  assert.equal(images.finalArrayNeedsSaving, true);
+  assert.equal(refreshes, 2);
+});
+
+test('a scan through an equivalent source root uses the spelling carried by the snapshot', t => {
+  const { emit, images, sources } = renderer();
+  // Simulate a Windows source match on case-sensitive test hosts.
+  const scannedRoot = resolve('/MEDIA');
+  t.mock.method(sources, 'matchesSourcePath', (index: number, root: string) =>
+    index === 0 && root === scannedRoot);
+  images.finalArrayNeedsSaving = false;
+  emit('started-watching-this-dir', 0, '');
+  emit('all-files-found-in-dir', 0, new Map([[join(scannedRoot, 'first.mp4'), 1]]), scannedRoot, '', ['Seen']);
+  assert.equal(sources.areAllFinishedScanning(), true);
+  assert.deepEqual(sources.getDiscoveredDirectories(0), ['Seen']);
+  assert.notEqual(images.imageElements[0].missing, true);
+  assert.equal(images.finalArrayNeedsSaving, false);
+  assert.equal(sources.selectedSourceFolder[0].path, '/media');
+});
+
+test('malformed scan results leave catalogue entries and cached directories unchanged', () => {
+  const { emit, images, sources } = renderer();
+  sources.replaceDiscoveredDirectoriesInScope(0, '', ['Known']);
+  images.finalArrayNeedsSaving = false;
+  const before = structuredClone(images.imageElements);
+  for (const [files, directories] of [
+    [new Map(), ['../invalid']],
+    [new Map([['/media/first.mp4', 0]]), []],
+    [new Map([['/media/./first.mp4', 1]]), []],
+    [new Map([['/media/first.mp4/', 1]]), []],
+    [new Map([['/media/other/../first.mp4', 1]]), []],
+    [new Map([['/media-other/first.mp4', 1]]), []],
+    [new Map([[null, 1]]), []],
+    [new Map([['relative.mp4', 1]]), []],
+    [[], []],
+  ]) {
+    emit('started-watching-this-dir', 0, '');
+    emit('all-files-found-in-dir', 0, files, '/media', '', directories);
+    assert.equal(sources.areAllFinishedScanning(), true);
+    assert.deepEqual(sources.getDiscoveredDirectories(0), ['Known']);
+    assert.deepEqual(images.imageElements, before);
+    assert.equal(images.finalArrayNeedsSaving, false);
+  }
+});
+
+test('shortcut restoration keeps custom keys and supplies the legacy filter shortcut in both directions', () => {
+  const shortcuts = new ShortcutsService();
+  shortcuts.initializeFromSaved({ a: 'showThumbnails' });
+  assert.equal(shortcuts.actionToKeyMap.get('showThumbnails'), 'a');
+  assert.equal(shortcuts.keyToActionMap.get('0'), 'clearAllFilters');
+  assert.equal(shortcuts.actionToKeyMap.get('clearAllFilters'), '0');
+  shortcuts.initializeFromSaved(new Map([['c', 'clearAllFilters']]));
+  assert.equal(shortcuts.keyToActionMap.has('0'), false);
+  assert.equal(shortcuts.actionToKeyMap.get('clearAllFilters'), 'c');
+  shortcuts.initializeFromSaved({ 0: 'darkMode' });
+  assert.equal(shortcuts.keyToActionMap.get('0'), 'darkMode');
+  assert.equal(shortcuts.actionToKeyMap.has('clearAllFilters'), false);
+});
+
+test('pressing an assigned shortcut again removes it and current settings preserve the removal', () => {
+  const shortcuts = new ShortcutsService();
+  shortcuts.setNewKeyBinding('d', 'darkMode');
+  shortcuts.setNewKeyBinding('0', 'clearAllFilters');
+  assert.equal(shortcuts.keyToActionMap.has('d'), false);
+  assert.equal(shortcuts.actionToKeyMap.has('darkMode'), false);
+  assert.equal(shortcuts.keyToActionMap.has('0'), false);
+  assert.equal(shortcuts.actionToKeyMap.has('clearAllFilters'), false);
+
+  const { emit, home } = renderer();
+  home.restoreSettingsFromBefore = home.syncAppIconTheme = () => undefined;
+  home.settingsButtons = { darkMode: {} };
+  home.shortcutService = new ShortcutsService();
+  emit('settings-returning', {
+    appState: { currentZoomLevel: 1 },
+    settingsSchemaVersion: 1,
+    shortcuts: Object.fromEntries(shortcuts.keyToActionMap),
+  }, 'en', true, 5);
+  assert.deepEqual(home.shortcutService.keyToActionMap, shortcuts.keyToActionMap);
+  assert.equal(home.shortcutService.actionToKeyMap.has('clearAllFilters'), false);
+  home.shortcutService.setNewKeyBinding('x', 'darkMode');
+  assert.equal(home.shortcutService.actionToKeyMap.has('makeLarger'), false);
+  assert.equal(home.shortcutService.keyToActionMap.get('x'), 'darkMode');
+  home.shortcutService.setNewKeyBinding('q', 'darkMode');
+  assert.equal(home.shortcutService.keyToActionMap.get('q'), 'quit');
+});
+
+test('language restoration only selects supported dictionaries', () => {
+  const { home } = renderer();
+  const selected: string[] = [];
+  home.changeLanguage = (language: string) => selected.push(language);
+  home.setOrRestoreLanguage('ja', 'fr-CA');
+  home.setOrRestoreLanguage('constructor', 'FR-CA');
+  home.setOrRestoreLanguage(undefined, 'xx');
+  home.setOrRestoreLanguage(undefined, undefined);
+  assert.deepEqual(selected, ['ja', 'fr', 'en', 'en']);
 });
 
 test('native close and hub changes validate focused tag drafts before taking a snapshot', () => {
