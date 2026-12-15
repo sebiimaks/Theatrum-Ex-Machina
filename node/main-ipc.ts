@@ -1,4 +1,4 @@
-import { app, dialog, shell, BrowserWindow, nativeImage } from 'electron';
+import { app, clipboard, dialog, shell, BrowserWindow, nativeImage } from 'electron';
 
 import * as path from 'path';
 const fs = require('fs');
@@ -667,6 +667,20 @@ export function setUpIpcMessages(
       event.sender.send('file-not-found');
     }
   };
+
+  // Only acknowledge the write after Electron has committed it. Keep native
+  // errors and clipboard contents out of renderer responses and logs.
+  trustedIpcHandle('write-clipboard-text', async (_event, text: unknown): Promise<boolean> => {
+    if (typeof text !== 'string' || text.length > 1024 * 1024) {
+      return false;
+    }
+    try {
+      await clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   /**
    * Un-Maximize the window

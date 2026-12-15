@@ -1,6 +1,6 @@
 @use "app/components/variables";
 
-@import "~@angular/cdk/overlay-prebuilt.css";
+@import "@angular/cdk/overlay-prebuilt.css";
 
 :root {
   --app-gallery-background: #{variables.$frosted-gallery-light};

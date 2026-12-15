@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import * as asar from '@electron/asar';
 import { fileURLToPath } from 'node:url';
 
 import { collectRuntimePackagePaths } from './runtime-dependencies.mjs';
@@ -22,8 +22,6 @@ const builderConfiguration = JSON.parse(
 );
 const packageVersion = projectPackageJson.version;
 const linuxPackageName = builderConfiguration.deb?.packageName || projectPackageJson.name;
-const require = createRequire(import.meta.url);
-const asar = require('@electron/asar');
 
 function run(command, args, timeout = 30_000) {
   const result = spawnSync(command, args, {
@@ -305,6 +303,14 @@ function verifyApplicationArchive(resourcesPath) {
     archivedFileSet.has('/preload.js'),
     'The packaged application is missing its context-isolation preload bridge.',
   );
+  assert.ok(
+    archivedFileSet.has('/node/normal-preview-validation-worker.js'),
+    'The packaged application is missing its preview validation worker.',
+  );
+  assert.ok(
+    archivedFiles.some((file) => /^\/dist\/worker-[\w-]+\.js$/u.test(file)),
+    'The packaged application is missing its automatic tag worker.',
+  );
   for (const packagePath of collectRuntimePackagePaths(packageLock)) {
     const requiredRuntimeFile = `/${packagePath}/package.json`;
     assert.ok(
@@ -384,15 +390,15 @@ function verifyNotices(resourcesPath, archivedFiles) {
     'inherits',
     'natural-orderby',
     'path',
-    'reflect-metadata',
     'rxjs',
+    'tslib',
     'util',
     'zone.js',
   ];
   const rendererNoticeLines = new Set(rendererThirdPartyNotices.split(/\r?\n/u));
   for (const packageName of expectedRendererNoticeHeadings) {
     assert.ok(
-      rendererNoticeLines.has(packageName),
+      rendererNoticeLines.has(`Package: ${packageName}`),
       `Renderer third-party notices are missing ${packageName}.`,
     );
   }
@@ -405,7 +411,6 @@ function verifyNotices(resourcesPath, archivedFiles) {
     '@angular/forms',
     '@angular/material',
     '@angular/platform-browser',
-    '@angular/platform-browser-dynamic',
     '@angular/router',
     '@tweenjs/tween.js',
     'rxjs',
@@ -511,12 +516,14 @@ function verifyMediaTools(resourcesPath) {
 
   const ffmpegVersion = run(ffmpegPath, ['-version']);
   const ffprobeVersion = run(ffprobePath, ['-version']);
-  assert.match(ffmpegVersion, /^ffmpeg version 8\.1\.2/mu);
-  assert.match(ffprobeVersion, /^ffprobe version 8\.1\.2/mu);
-  assert.match(ffmpegVersion, /--enable-gpl/u);
-  assert.match(ffmpegVersion, /--enable-libx264/u);
-  assert.match(ffmpegVersion, /--disable-network/u);
-  assert.doesNotMatch(ffmpegVersion, /--enable-nonfree/u);
+  assert.match(ffmpegVersion, /^ffmpeg version 8\.1\.4(?:\s|$)/mu);
+  assert.match(ffprobeVersion, /^ffprobe version 8\.1\.4(?:\s|$)/mu);
+  for (const version of [ffmpegVersion, ffprobeVersion]) {
+    assert.match(version, /--enable-gpl/u);
+    assert.match(version, /--enable-libx264/u);
+    assert.match(version, /--disable-network/u);
+    assert.doesNotMatch(version, /--enable-nonfree/u);
+  }
 
   const temporaryDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'theatrum-ex-machina-linux-media-'),
@@ -585,7 +592,7 @@ function verifyCorrespondingSource(correspondingSourcePath, packagedManifest, re
   assert.equal(sourceRoots.size, 1, 'The corresponding-source archive must have one top-level directory.');
   const sourceRootName = [...sourceRoots][0];
   for (const expectedName of [
-    'sources/ffmpeg-8.1.2.tar.xz',
+    'sources/ffmpeg-8.1.4.tar.xz',
     'sources/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz',
     'build-scripts/build-media-tools.sh',
     'licenses/GPL-2.0-or-later.txt',
@@ -606,8 +613,8 @@ function verifyCorrespondingSource(correspondingSourcePath, packagedManifest, re
     run('tar', ['-xf', correspondingSourcePath, '-C', sourceVerificationDirectory]);
     const sourceRoot = path.join(sourceVerificationDirectory, sourceRootName);
     assert.equal(
-      sha256(path.join(sourceRoot, 'sources', 'ffmpeg-8.1.2.tar.xz')),
-      '464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c',
+      sha256(path.join(sourceRoot, 'sources', 'ffmpeg-8.1.4.tar.xz')),
+      '8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac',
     );
     assert.equal(
       sha256(path.join(

@@ -77,7 +77,11 @@ test('the renderer has a restrictive CSP and no inline event handlers', () => {
   assert.doesNotMatch(document, /unsafe-eval/);
   assert.doesNotMatch(document, /file:/);
   assert.doesNotMatch(templates, /\son[a-z]+\s*=/i);
-  assert.match(source('angular.json'), /"inlineCritical": false/);
+  const { build } = JSON.parse(source('angular.json')).projects['video-hub-app'].architect;
+  assert.equal(build.options.aot, true, 'Development must not require unsafe-eval for template compilation.');
+  assert.notEqual(build.configurations.production.aot, false);
+  assert.equal(build.configurations.production.optimization.styles.inlineCritical, false);
+  assert.notEqual(build.options.outputPath.media, 'media', 'The media route is reserved for authorised previews.');
 });
 
 test('preload allowlists stay exactly aligned with the reviewed bridge contract', () => {

@@ -17,7 +17,6 @@ const bundledRendererPackagePaths = new Set([
   'node_modules/@angular/forms',
   'node_modules/@angular/material',
   'node_modules/@angular/platform-browser',
-  'node_modules/@angular/platform-browser-dynamic',
   'node_modules/@angular/router',
   'node_modules/@tweenjs/tween.js',
   'node_modules/rxjs',

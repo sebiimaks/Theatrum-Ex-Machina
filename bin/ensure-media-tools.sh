@@ -22,7 +22,7 @@ for ensure_required_file in \
   "$ensure_output_dir/ffmpeg" \
   "$ensure_output_dir/ffprobe" \
   "$ensure_manifest" \
-  "$ensure_source_dir/ffmpeg-8.1.2.tar.xz" \
+  "$ensure_source_dir/ffmpeg-8.1.4.tar.xz" \
   "$ensure_source_dir/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz" \
   "$ensure_legal_dir/GPL-2.0-or-later.txt" \
   "$ensure_legal_dir/FFMPEG-LICENSE.md" \
@@ -41,11 +41,22 @@ if [ "$ensure_valid" = true ]; then
 fi
 
 if [ "$ensure_valid" = true ]; then
-  ensure_version=$($ensure_output_dir/ffmpeg -version 2>/dev/null || true)
-  case "$ensure_version" in
-    *"ffmpeg version 8.1.2"*"--enable-gpl"*"--enable-libx264"*) ;;
-    *) ensure_valid=false ;;
-  esac
+  for ensure_tool in ffmpeg ffprobe; do
+    ensure_path="$ensure_output_dir/$ensure_tool"
+    ensure_expected_sha=$(sed -n "s/^$ensure_tool binary SHA-256: //p" "$ensure_manifest")
+    if [ "$(ensure_checksum "$ensure_path")" != "$ensure_expected_sha" ]; then
+      ensure_valid=false
+      break
+    fi
+    if ! ensure_version=$("$ensure_path" -version 2>/dev/null); then
+      ensure_valid=false
+      break
+    fi
+    case "$ensure_version" in
+      "$ensure_tool version 8.1.4 "*"--enable-gpl"*"--enable-libx264"*"--disable-network"*) ;;
+      *) ensure_valid=false; break ;;
+    esac
+  done
 fi
 
 if [ "$ensure_valid" = true ]; then

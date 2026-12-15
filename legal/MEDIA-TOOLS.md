@@ -1,6 +1,6 @@
 # FFmpeg and x264 Notice
 
-Theatrum Ex Machina includes separate `ffmpeg` and `ffprobe` command-line executables built from FFmpeg 8.1.2 and x264 commit `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`.
+Theatrum Ex Machina includes separate `ffmpeg` and `ffprobe` command-line executables built from FFmpeg 8.1.4 and x264 commit `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`.
 
 These executables are licensed under the GNU General Public License, version 2 or any later version. They are not relicensed under the MIT License that applies to Theatrum Ex Machina itself.
 

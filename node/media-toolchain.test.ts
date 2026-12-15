@@ -63,19 +63,6 @@ function runTool(command: string, args: string[], timeout = 30_000): ToolResult 
   };
 }
 
-function readVersion(command: string): { line: string; major: number; minor: number } {
-  const result = runTool(command, ['-version']);
-  assert.equal(result.status, 0, result.stderr);
-  const line = result.stdout.split('\n')[0];
-  const match = line.match(/version\s+(\d+)\.(\d+)/);
-  assert.ok(match, `Could not parse media-tool version: ${line}`);
-  return {
-    line,
-    major: Number(match[1]),
-    minor: Number(match[2]),
-  };
-}
-
 function createTemporaryDirectory(): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'theatrum-ex-machina-media-'));
   temporaryDirectories.push(directory);
@@ -111,20 +98,20 @@ afterEach(() => {
   });
 });
 
-test('bundles matching FFmpeg and FFprobe 8.1.2 executables', () => {
-  const ffmpegVersion = readVersion(ffmpegPath);
-  const ffprobeVersion = readVersion(ffprobePath);
-
-  assert.match(ffmpegVersion.line, /^ffmpeg version 8\.1\.2(?:\s|$)/);
-  assert.match(ffprobeVersion.line, /^ffprobe version 8\.1\.2(?:\s|$)/);
-  assert.deepEqual(
-    [ffprobeVersion.major, ffprobeVersion.minor],
-    [ffmpegVersion.major, ffmpegVersion.minor],
-    'FFmpeg and FFprobe must come from the same release series.',
-  );
-  const configuration = runTool(ffmpegPath, ['-version']).stdout;
-  assert.match(configuration, /--enable-gpl/);
-  assert.match(configuration, /--enable-libx264/);
+test('bundles matching FFmpeg and FFprobe 8.1.4 executables', () => {
+  for (const [tool, expectedVersion] of [
+    [ffmpegPath, /^ffmpeg version 8\.1\.4(?:\s|$)/],
+    [ffprobePath, /^ffprobe version 8\.1\.4(?:\s|$)/],
+  ] as const) {
+    const result = runTool(tool, ['-version']);
+    assert.equal(result.status, 0, result.stderr);
+    const configuration = result.stdout;
+    assert.match(configuration, expectedVersion);
+    assert.match(configuration, /--enable-gpl/);
+    assert.match(configuration, /--enable-libx264/);
+    assert.match(configuration, /--disable-network/);
+    assert.doesNotMatch(configuration, /--enable-nonfree/);
+  }
 });
 
 test('retains the extended thumbnail and filmstrip timeout allowances', () => {

@@ -40,11 +40,15 @@ export function createTheatrumBridge(
 ): TheatrumElectronBridge {
   return {
     clipboard: {
-      writeText(text: string): void {
+      async writeText(text: string): Promise<boolean> {
         if (typeof text !== 'string' || text.length > 1024 * 1024) {
-          throw new Error('Clipboard text must be a string shorter than 1 MB.');
+          return false;
         }
-        dependencies.ipcRenderer.send('write-clipboard-text', text);
+        try {
+          return (await dependencies.ipcRenderer.invoke('write-clipboard-text', text)) === true;
+        } catch {
+          return false;
+        }
       },
     },
     files: {

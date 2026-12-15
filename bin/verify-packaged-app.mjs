@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import * as asar from '@electron/asar';
 import { fileURLToPath } from 'node:url';
 
 import { collectRuntimePackagePaths } from './runtime-dependencies.mjs';
@@ -19,8 +19,6 @@ const packageVersion = projectPackageJson.version;
 const packageLock = JSON.parse(
   fs.readFileSync(path.join(projectDirectory, 'package-lock.json'), 'utf8'),
 );
-const require = createRequire(import.meta.url);
-const asar = require('@electron/asar');
 
 if (!appPath) {
   throw new Error('Usage: node bin/verify-packaged-app.mjs <macOS .app> [corresponding-source archive]');
@@ -175,6 +173,15 @@ assert.equal(
   packageVersion,
   'The packaged app build version does not match package.json.',
 );
+const frameworkPlist = path.join(
+  resolvedAppPath, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Resources', 'Info.plist',
+);
+assert.equal(
+  run('plutil', ['-extract', 'CFBundleVersion', 'raw', frameworkPlist]).trim(),
+  projectPackageJson.devDependencies.electron,
+  'The packaged Electron runtime does not match the reviewed version.',
+);
+assert.equal(infoPlist.LSMinimumSystemVersion, '13.0.0', 'The app must declare the Electron 45 macOS minimum.');
 assert.equal(infoPlist.CFBundleIconFile, 'icon.icns', 'The packaged app does not use the reviewed icon bundle.');
 assert.equal(
   sha256(packagedIconPath),
@@ -275,6 +282,14 @@ assert.ok(
   archivedFileSet.has('/preload.js'),
   'The packaged application is missing its context-isolation preload bridge.',
 );
+assert.ok(
+  archivedFileSet.has('/node/normal-preview-validation-worker.js'),
+  'The packaged application is missing its preview validation worker.',
+);
+assert.ok(
+  archivedFiles.some((file) => /^\/dist\/worker-[\w-]+\.js$/u.test(file)),
+  'The packaged application is missing its automatic tag worker.',
+);
 for (const packagePath of collectRuntimePackagePaths(packageLock)) {
   const requiredRuntimeFile = `/${packagePath}/package.json`;
   assert.ok(
@@ -338,15 +353,15 @@ const expectedRendererNoticeHeadings = [
   'inherits',
   'natural-orderby',
   'path',
-  'reflect-metadata',
   'rxjs',
+  'tslib',
   'util',
   'zone.js',
 ];
 const rendererNoticeLines = new Set(rendererThirdPartyNotices.split(/\r?\n/u));
 for (const packageName of expectedRendererNoticeHeadings) {
   assert.ok(
-    rendererNoticeLines.has(packageName),
+    rendererNoticeLines.has(`Package: ${packageName}`),
     `Renderer third-party notices are missing ${packageName}.`,
   );
 }
@@ -359,7 +374,6 @@ const bundledRendererPackages = [
   '@angular/forms',
   '@angular/material',
   '@angular/platform-browser',
-  '@angular/platform-browser-dynamic',
   '@angular/router',
   '@tweenjs/tween.js',
   'rxjs',
@@ -462,11 +476,14 @@ for (const mediaToolPath of [ffmpegPath, ffprobePath]) {
 
 const ffmpegVersion = run(ffmpegPath, ['-version']);
 const ffprobeVersion = run(ffprobePath, ['-version']);
-assert.match(ffmpegVersion, /^ffmpeg version 8\.1\.2/m);
-assert.match(ffprobeVersion, /^ffprobe version 8\.1\.2/m);
-assert.match(ffmpegVersion, /--enable-gpl/);
-assert.match(ffmpegVersion, /--enable-libx264/);
-assert.doesNotMatch(ffmpegVersion, /--enable-nonfree/);
+assert.match(ffmpegVersion, /^ffmpeg version 8\.1\.4(?:\s|$)/m);
+assert.match(ffprobeVersion, /^ffprobe version 8\.1\.4(?:\s|$)/m);
+for (const version of [ffmpegVersion, ffprobeVersion]) {
+  assert.match(version, /--enable-gpl/);
+  assert.match(version, /--enable-libx264/);
+  assert.match(version, /--disable-network/);
+  assert.doesNotMatch(version, /--enable-nonfree/);
+}
 
 const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'theatrum-ex-machina-artifact-'));
 try {
@@ -515,7 +532,7 @@ try {
 if (correspondingSourcePath) {
   const archiveContents = run('tar', ['-tf', path.resolve(correspondingSourcePath)]);
   for (const expectedName of [
-    'sources/ffmpeg-8.1.2.tar.xz',
+    'sources/ffmpeg-8.1.4.tar.xz',
     'sources/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz',
     'build-scripts/build-media-tools.sh',
     'licenses/GPL-2.0-or-later.txt',
@@ -536,8 +553,8 @@ if (correspondingSourcePath) {
       `theatrum-ex-machina-media-source-v${packageVersion}`,
     );
     assert.equal(
-      sha256(path.join(sourceRoot, 'sources', 'ffmpeg-8.1.2.tar.xz')),
-      '464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c',
+      sha256(path.join(sourceRoot, 'sources', 'ffmpeg-8.1.4.tar.xz')),
+      '8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac',
     );
     assert.equal(
       sha256(path.join(sourceRoot, 'sources', 'x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz')),

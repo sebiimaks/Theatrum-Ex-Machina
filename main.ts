@@ -8,7 +8,7 @@ import * as path from 'path';
 const fs = require('fs');
 const electron = require('electron');
 const { nativeTheme } = require('electron');
-import { app, BrowserWindow, screen, dialog, systemPreferences, ipcMain, protocol, clipboard } from 'electron';
+import { app, BrowserWindow, screen, dialog, systemPreferences, ipcMain, protocol } from 'electron';
 const windowStateKeeper = require('electron-window-state');
 
 // Methods
@@ -1063,16 +1063,16 @@ function createWindow() {
   // Renderer pages are never allowed to navigate the privileged application
   // window elsewhere, create popups, attach webviews, or request OS access.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedRendererUrl(url)) {
+  win.webContents.on('will-navigate', (event) => {
+    if (!isAllowedRendererUrl(event.url)) {
       event.preventDefault();
-      console.warn('Blocked navigation outside the application renderer:', url);
+      console.warn('Blocked navigation outside the application renderer.');
     }
   });
-  win.webContents.on('will-frame-navigate', (event, url) => {
-    if (!isAllowedRendererUrl(url)) {
+  win.webContents.on('will-frame-navigate', (event) => {
+    if (!isAllowedRendererUrl(event.url)) {
       event.preventDefault();
-      console.warn('Blocked frame navigation outside the application renderer:', url);
+      console.warn('Blocked frame navigation outside the application renderer.');
     }
   });
   win.webContents.on('will-attach-webview', (event) => event.preventDefault());
@@ -1080,7 +1080,7 @@ function createWindow() {
   win.webContents.session.setPermissionCheckHandler(() => false);
 
   if (packagedSmokeTest) {
-    win.webContents.on('console-message', (_event, level, message, lineNumber, sourceId) => {
+    win.webContents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
       console.error('THEATRUM_SMOKE_RENDERER_CONSOLE', { level, lineNumber, message, sourceId });
     });
     win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
@@ -2311,13 +2311,4 @@ trustedIpcOn('open-file', (event, pathToVhaFile) => {
  */
 trustedIpcOn('clear-recent-documents', (event): void => {
   app.clearRecentDocuments();
-});
-
-/** Clipboard access is mediated here because sandboxed preloads do not expose it directly. */
-trustedIpcOn('write-clipboard-text', (_event, text: unknown): void => {
-  if (typeof text !== 'string' || text.length > 1024 * 1024) {
-    console.warn('Ignored invalid clipboard text.');
-    return;
-  }
-  clipboard.writeText(text);
 });
