@@ -37,7 +37,7 @@ Run test packaging from a Git checkout. The macOS and Linux test commands embed 
 
 ## Production preflight
 
-Production package commands run `release:preflight` before preparation and again immediately before packaging. Use a clean `main` checkout in the canonical `Theatrum-Ex-Machina` directory. Both fetch and push for `origin` must point exclusively to `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`. Git must have `extensions.worktreeConfig` enabled and `vha.releaseWorktree=true` set for the designated worktree.
+Production package commands use `release:prepare` to run `release:preflight` before compilation and again immediately before packaging. Both checks must see the same commit. Use a clean `main` checkout in the canonical `Theatrum-Ex-Machina` directory. Both fetch and push for `origin` must point exclusively to `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`. Git must have `extensions.worktreeConfig` enabled and `vha.releaseWorktree=true` set for the designated worktree.
 
 `npm run electron` selects `electron:mac:release` on Apple Silicon or `electron:linux:release` on Linux AMD64. Each command disables publishing, creates the matching media source archive and runs the platform verifier.
 

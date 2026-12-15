@@ -3,7 +3,9 @@ import path from 'node:path';
 
 import { checkReleaseWorktree } from './release-worktree.mjs';
 
-const { failures, repositoryRoot, branch, head, origin } = checkReleaseWorktree();
+const { failures, repositoryRoot, branch, head, origin } = checkReleaseWorktree({
+  expectedHead: process.argv[2],
+});
 const removedDemoMarkers = new Map([
   ['node/main-extract-async.ts', ['DEMO LIMIT REACHED', 'knownPathCount']],
   ['node/main-globals.ts', ['demo: false', 'demo: boolean']],
