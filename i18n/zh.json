@@ -602,6 +602,7 @@
     "recoveredEmpty": "损坏的目录为空或不存在，因此未另外创建副本。",
     "recoverFailedTitle": "目录恢复失败",
     "recoverFailed": "无法从备份恢复。两个文件均未更改。",
+    "recoveryChanged": "目录或其备份已更改。请重新打开目录以检查当前文件。",
     "openFailedTitle": "无法打开目录",
     "bothFailed": "无法打开目录及其备份。未更改任何文件。",
     "backup": "备份",

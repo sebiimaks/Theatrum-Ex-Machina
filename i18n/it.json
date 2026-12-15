@@ -602,6 +602,7 @@
     "recoveredEmpty": "Il catalogo danneggiato era vuoto o mancante, quindi non è stata creata un’altra copia.",
     "recoverFailedTitle": "Recupero del catalogo non riuscito",
     "recoverFailed": "Impossibile ripristinare la copia di sicurezza. Nessuno dei due file è stato modificato.",
+    "recoveryChanged": "Sono state rilevate modifiche al catalogo o alla sua copia di sicurezza. Riapri il catalogo per controllare i file attuali.",
     "openFailedTitle": "Impossibile aprire il catalogo",
     "bothFailed": "Impossibile aprire il catalogo o la copia di sicurezza. Nessun file è stato modificato.",
     "backup": "Copia di sicurezza",

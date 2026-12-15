@@ -601,6 +601,7 @@
     "recoveredEmpty": "Der beschädigte Katalog war leer oder nicht vorhanden. Daher wurde keine weitere Kopie erstellt.",
     "recoverFailedTitle": "Wiederherstellung des Katalogs fehlgeschlagen",
     "recoverFailed": "Die Sicherungskopie konnte nicht wiederhergestellt werden. Beide Dateien blieben unverändert.",
+    "recoveryChanged": "Der Katalog oder seine Sicherungskopie wurde geändert. Öffnen Sie den Katalog erneut, um die aktuellen Dateien zu prüfen.",
     "openFailedTitle": "Katalog kann nicht geöffnet werden",
     "bothFailed": "Weder der Katalog noch seine Sicherungskopie konnten geöffnet werden. Es wurden keine Dateien geändert.",
     "backup": "Sicherungskopie",

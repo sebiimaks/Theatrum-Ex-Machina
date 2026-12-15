@@ -601,6 +601,7 @@
     "recoveredEmpty": "Katalog yang rosak kosong atau tiada, jadi tiada salinan tambahan dicipta.",
     "recoverFailedTitle": "Pemulihan katalog gagal",
     "recoverFailed": "Salinan sandaran tidak dapat dipulihkan. Kedua-dua fail kekal tanpa perubahan.",
+    "recoveryChanged": "Katalog atau salinan sandarannya telah berubah. Buka semula katalog untuk menyemak fail semasa.",
     "openFailedTitle": "Tidak dapat membuka katalog",
     "bothFailed": "Katalog dan salinan sandarannya tidak dapat dibuka. Tiada fail diubah.",
     "backup": "Sandaran",

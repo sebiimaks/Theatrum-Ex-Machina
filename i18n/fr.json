@@ -601,6 +601,7 @@
     "recoveredEmpty": "Le catalogue endommagé était vide ou introuvable. Aucune copie supplémentaire n’a donc été créée.",
     "recoverFailedTitle": "Échec de la récupération du catalogue",
     "recoverFailed": "Impossible de restaurer la sauvegarde. Aucun des deux fichiers n’a été modifié.",
+    "recoveryChanged": "Des modifications ont été apportées au catalogue ou à sa sauvegarde. Rouvrez le catalogue pour vérifier les fichiers actuels.",
     "openFailedTitle": "Impossible d’ouvrir le catalogue",
     "bothFailed": "Impossible d’ouvrir le catalogue ou sa sauvegarde. Aucun fichier n’a été modifié.",
     "backup": "Sauvegarde",
