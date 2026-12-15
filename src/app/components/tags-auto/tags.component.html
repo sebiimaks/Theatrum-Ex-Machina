@@ -4,6 +4,13 @@
   <div class="loading" @metaAppear>
     {{ 'TAGS.loading' | translate }} ...
   </div>
+} @else if (failed) {
+  <div class="loading" role="alert">
+    {{ 'TAGS.generationFailed' | translate }}
+    <button type="button" class="wizard-button wizard-button-small" (click)="refresh()">
+      {{ 'TAGS.retry' | translate }}
+    </button>
+  </div>
 }
 
   <!-- Below two elements are identical except for `oneWordTags` vs `twoWordTags` -->
@@ -92,7 +99,7 @@
 
 <!-- Bottom tray for edeting & searching tags -->
 
-@if (showEdit) {
+@if (showEdit && !failed) {
 
 <div
   class="edit-bar"
@@ -118,7 +125,7 @@
       (change)="selectMinFrequency(minFrequencyInput.value)"
       type="number"
       class="num-select"
-      value=0
+      [value]="minimumFrequency"
       min=0
       max=50
     >
@@ -142,18 +149,19 @@
     >
 
     <button
+      [disabled]="loading"
       (click)="addThisTag()"
       class="wizard-button wizard-button-small"
     >
       {{ 'TAGS.add' | translate }}
     </button>
 
-  @if (!showingStatusMessage) {
+  @if (!loading && !showingStatusMessage) {
     <span
       class="num-found align-left"
       @donutAppear
     >
-      {{ currentAdding | tagMatchPipe }}
+      {{ currentAdding | tagMatchPipe : revision() }}
     </span>
   }
 

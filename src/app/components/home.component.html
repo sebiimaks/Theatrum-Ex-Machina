@@ -218,7 +218,10 @@
     >
       <app-icon class="close-modal-icon" [icon]="'icon-close'" />
     </button>
-    <app-tags-component [hubName]="appState.hubName" (tagClicked)="autoTagClicked($event)" />
+    <app-tags-component
+      [revision]="imageElementService.changes.currentRevision"
+      (tagClicked)="autoTagClicked($event)"
+    />
   </div>
 }
 
@@ -989,6 +992,7 @@
                                     : settingsButtons['autoFileTags'].toggled
                                     : settingsButtons['autoFolderTags'].toggled
                                     : folderViewNavigationPath
+                                    : autoTagsSaveService.changes.currentRevision
 
                 | countPipe
 

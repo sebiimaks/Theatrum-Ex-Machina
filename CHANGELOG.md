@@ -7,7 +7,10 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 `v1.0.0` begins the independent Theatrum Ex Machina version line. Earlier entries preserve the fork's pre-1.0 development history.
 
 <details>
-<summary><strong>Unreleased — privacy, runtime updates, catalogue saves and source scanning</strong></summary>
+<summary><strong>Unreleased — gallery, catalogue, privacy and runtime updates</strong></summary>
+<p>In regular and compact layouts, <strong>Cycle on hover</strong> now loops back to the first frame. Choosing a default screenshot or starting playback at a screenshot uses the frame on screen.</p>
+<p>Automatic tags refresh after imports, renames and deletions, including when two hubs share a name. You can retry a failed calculation. Switching hubs or filtering to an empty list clears old words from Word cloud.</p>
+<p>Linux now accepts local file URLs and paths from file managers, including multiple selections. Opening a catalogue from the desktop takes priority over reopening the previous hub.</p>
 <p>On macOS and Windows, open <strong>Settings → Maintenance → Privacy</strong> to enable system recent documents or let the operating system supply thumbnails when FFmpeg fails. Both options start off. The app saves each choice immediately and warns you if it can only apply a change for the current session.</p>
 <p>Routine diagnostic messages omit media paths and catalogue details. Temporary playlists contain video paths and titles. The app now tries to remove them on exit or if playback fails, as well as after the usual minute. On startup, it also checks its application support folder for playlists left by an interrupted session. Portable builds skip this startup check.</p>
 <p>New Mac builds require macOS 13 Ventura or later on Apple Silicon. The app now uses Electron 45.7.0 and Angular 21.2.27. FFmpeg and FFprobe have been updated to 8.1.4 with networking disabled.</p>

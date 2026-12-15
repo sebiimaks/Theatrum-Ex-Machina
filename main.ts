@@ -23,6 +23,7 @@ import {
 } from './node/vha-file-persistence';
 import { configuredSourceRootsEqual } from './interfaces/source-folder-path';
 import { resolveReconnectSourceRoot } from './node/source-folder-relink';
+import { linuxCataloguePaths } from './node/catalogue-launch';
 import { CatalogueOpenQueue } from './node/catalogue-open-queue';
 import { SourceFolderConnections, sourceProbeTimeoutMs, type SourceConnectionSession, type SourceConnectionSource } from './node/source-folder-connections';
 import { prepareAuthorizedCatalogueWrite } from './node/catalogue-write-authority';
@@ -808,7 +809,6 @@ electron.Menu.setApplicationMenu(null);
 // =================================================================================================
 
 let win;
-let myWindow = null;
 const args = process.argv.slice(1);
 const serve: boolean = !app.isPackaged && args.some(val => val === '--serve');
 
@@ -832,19 +832,19 @@ if (GLOBALS.debug) {
 
 // =================================================================================================
 
-// For windows -- when loading the app the first time
-if (args[0]) {
-  if (!serve) {
-    requestCatalogueOpenFromSystem(args[0]);
-  }
-}
-
-const gotTheLock = packagedSmokeTest || app.requestSingleInstanceLock(); // Open file on windows from file double click
+// On Linux, keep the original desktop selection order across the single-instance handoff.
+const launchPaths = process.platform === 'linux' ? linuxCataloguePaths(args) : args.slice(0, 1);
+const gotTheLock = packagedSmokeTest || app.requestSingleInstanceLock(
+  process.platform === 'linux' && launchPaths.length > 1 ? { catalogueOrder: launchPaths } : {},
+);
 
 if (!gotTheLock) {
   app.quit();
 } else {
-
+  // Only the primary may record selections in the shared authority store.
+  if (!serve && !packagedSmokeTest) {
+    launchPaths.forEach(requestCatalogueOpenFromSystem);
+  }
   systemPrivacy.load(GLOBALS.settingsPath);
   // Only the primary instance owns cleanup. Portable directories can contain unrelated files.
   if (!pathToPortableApp) {
@@ -852,23 +852,18 @@ if (!gotTheLock) {
   }
   app.on('will-quit', () => temporaryPlaylists.cleanupOnExit());
 
-  app.on('second-instance', (event, argv: string[], workingDirectory: string) => {
-
-    // dialog.showMessageBox(win, {
-    //   message: 'second-instance: \n' + argv[0] + ' \n' + argv[1],
-    //   buttons: ['OK']
-    // });
-
-    if (argv.length > 1) {
+  app.on('second-instance', (_event, argv, _workingDirectory, additionalData) => {
+    if (process.platform === 'linux') {
+      linuxCataloguePaths(argv.slice(1), additionalData).forEach(requestCatalogueOpenFromSystem);
+    } else if (argv.length > 1) {
       requestCatalogueOpenFromSystem(argv[argv.length - 1]);
     }
 
-    // Someone tried to run a second instance, we should focus our window.
-    if (myWindow) {
-      if (myWindow.isMinimized()) {
-        myWindow.restore();
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) {
+        win.restore();
       }
-      myWindow.focus();
+      win.focus();
     }
   });
 }
@@ -1054,8 +1049,6 @@ function createWindow() {
     frame: false  // removes the frame from the window completely
   });
   mainWindowState.manage(win);
-
-  myWindow = win;
 
   // Renderer pages are never allowed to navigate the privileged application
   // window elsewhere, create popups, attach webviews, or request OS access.
@@ -1664,7 +1657,11 @@ trustedIpcOn('just-started', (event) => {
       try {
         const previouslySavedSettings: SettingsObject = JSON.parse(data);
         const savedCurrentCatalogue = previouslySavedSettings.appState?.currentVhaFile;
-        if (savedCurrentCatalogue) {
+        const hasPendingSystemOpen = catalogueOpenQueue.waitingCount > 0;
+        if (hasPendingSystemOpen) {
+          // Let the normal queue handle the selection, including any legacy prompt.
+          previouslySavedSettings.appState.currentVhaFile = '';
+        } else if (savedCurrentCatalogue) {
           try {
             previouslySavedSettings.appState.currentVhaFile = requireAuthorizedCataloguePath(
               savedCurrentCatalogue,
@@ -1713,7 +1710,7 @@ trustedIpcOn('just-started', (event) => {
           'settings-returning',
           previouslySavedSettings,
           locale,
-          null,
+          hasPendingSystemOpen,
           GLOBALS.catalogueDeliveryRevision,
         );
 

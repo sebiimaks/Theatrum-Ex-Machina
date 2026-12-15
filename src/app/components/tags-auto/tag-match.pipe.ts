@@ -1,5 +1,5 @@
 import type { PipeTransform } from '@angular/core';
-import { Pipe } from '@angular/core';
+import { Pipe, inject } from '@angular/core';
 
 import { TranslateService } from '@ngx-translate/core';
 
@@ -11,16 +11,11 @@ import { AutoTagsService } from './autotags.service';
 })
 export class TagMatchPipe implements PipeTransform {
 
-  constructor(
-    public autoTagsService: AutoTagsService,
-    public translate: TranslateService,
-  ) { }
+  private readonly autoTagsService = inject(AutoTagsService);
+  private readonly translate = inject(TranslateService);
 
-  /**
-   * Return number of items
-   * @param string
-   */
-  transform(query: string): string {
+  /** Angular's pure pipe must also refresh when the query stays unchanged during a rescan. */
+  transform(query: string, revision: number): string {
     if (query === '') {
       return '';
     } else {

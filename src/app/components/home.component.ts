@@ -541,7 +541,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   regexSearchString = '';
   regexError = false; // handle pipe-side-effect BehaviorSubject
 
-  wordFreqArr: WordFreqAndHeight[];
+  wordFreqArr: WordFreqAndHeight[] = [];
   numberOfVideosFound: number; // after applying all search filters
 
   findMostSimilar: string; // for finding similar files to this one
@@ -1391,8 +1391,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.wizard.showWizard = false;
       this.flickerReduceOverlay = false;
 
-      // reset the Word Cloud
-      this.wordFrequencyService.computeFrequencyArray(this.imageElementService.imageElements.length, 165);
+      this.wordFrequencyService.clear();
 
       this.fixManualTagTrayBreakingBug(); // hack -- TODO: fix
 
@@ -1433,7 +1432,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       event,
       settingsObject: SettingsObject,
       locale: string,
-      requestedCataloguePath: string | null,
+      hasPendingSystemOpen: boolean,
       deliveryRevision: number,
     ) => {
       this.catalogueDeliveryRevision = deliveryRevision;
@@ -1453,12 +1452,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.electronService.webFrame.setZoomFactor(this.appState.currentZoomLevel);
         this.scheduleGalleryLayoutRefresh(GALLERY_LAYOUT_TRANSITION_MS);
       }
-      const cataloguePathToOpen = requestedCataloguePath || settingsObject.appState.currentVhaFile;
-      if (cataloguePathToOpen) {
-        this.loadThisVhaFile(cataloguePathToOpen);
-      } else {
-        this.showOpeningWizard(false);
-        this.catalogueOpenCoordinator.markRendererStartupComplete();
+      if (!hasPendingSystemOpen) {
+        if (settingsObject.appState.currentVhaFile) {
+          this.loadThisVhaFile(settingsObject.appState.currentVhaFile);
+        } else {
+          this.showOpeningWizard(false);
+          this.catalogueOpenCoordinator.markRendererStartupComplete();
+        }
       }
       if (settingsObject.shortcuts) {
         this.shortcutService.initializeFromSaved(settingsObject.shortcuts);
@@ -2169,7 +2169,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private refreshAfterIgnoredSubdirectoryRemoval(): void {
     this.deletePipeTrigger = !this.deletePipeTrigger;
     this.manualTagsService.rebuildFromImages(this.imageElementService.imageElements);
-    this.wordFrequencyService.computeFrequencyArray(this.imageElementService.imageElements.length, 165);
+    this.wordFrequencyService.clear();
     this.ifShowDetailsViewRefreshTags();
 
     this.reconcileVideoSelection();
@@ -3807,7 +3807,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     });
-    this.settingsButtons['showTags'].toggled = false; // never show tags on load (they don't load right anyway)
+    this.settingsButtons['showTags'].toggled = false; // Start with the automatic tags dialog closed.
 
     const reopenTagTray = this.settingsButtons['showTagTray'].toggled;
     if (reopenTagTray) {
@@ -3943,7 +3943,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   updateCurrentClickedItem(item: ImageElement): void {
     clearTimeout(this.currentClickedItemRefreshTimeout);
     const catalogueSession = this.catalogueSessionGeneration;
-    // Recreate the preview because its initial thumbnail is set in ngOnInit.
     this.pendingClickedItem = item;
     this.currentClickedItem = null;
     this.currentClickedItemRefreshTimeout = setTimeout(() => {
