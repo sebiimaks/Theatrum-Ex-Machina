@@ -63,83 +63,22 @@ export class WordFrequencyService { // Word Cloud
     }
   }
 
-  /**
-   * Remove all elements with 2 or fewer occurences
-   */
-  public cleanMap(): void {
-    this.wordMap.forEach((value, key) => {
-      if (value < 3) {
-        this.wordMap.delete(key);
-      }
-    });
-  }
+  /** A word can occur in several fields of the same video. Keep its full count. */
+  public computeFrequencyArray(maximumToShow: number): void {
+    const top = Array.from(this.wordMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, maximumToShow);
+    this.wordMap.clear();
 
-  /**
-   * Get most frequent word from the map,
-   * remove it from the map,
-   * and return it with its frequency as an object
-   */
-  private getMostFrequent(total: number): WordFreqAndHeight {
-    let currLargestFreq = 0;
-    let currLargestWord = '';
-
-    this.wordMap.forEach((value, key) => {
-      if (value > currLargestFreq && value <= total) {
-        currLargestFreq = value;
-        currLargestWord = key;
-      }
-    });
-
-    this.wordMap.delete(currLargestWord);
-
-    return {
-      word: currLargestWord,
-      freq: currLargestFreq
-    };
-  }
-
-  /**
-   * Computes the array with `maximumToShow` elements containing most frequent words in descending order
-   * Creates `height` property, scaled between 12 and 22 proportionally (used as pixel height)
-   * calls `.next` on BehaviorSubject with resulting array
-   *
-   * @param elementsInHub: number of ImageELements in current hub
-   * @param maximumToShow: maximum number to show in word cloud
-   **/
-  public computeFrequencyArray(elementsInHub: number, maximumToShow: number): void {
-
-    if (this.wordMap.size === 0) {
-      this.finalMapBehaviorSubject.next([]);
-      return;
-    }
-
-    let finalResult: WordFreqAndHeight[] = [];
-
-    for (let i = 0; i < maximumToShow; i++) {
-      if (this.wordMap.size > 0) {
-        finalResult[i] = this.getMostFrequent(elementsInHub);
-      } else {
-        finalResult[i] = {
-          word: null,
-          freq: null
-        };
-      }
-    }
-
-    if (finalResult.length > 0) {
-      const largest = finalResult[0].freq;
-      const smallest = finalResult[finalResult.length - 1].freq;
-      const scaleFactor = 10 / (largest - smallest);
-      // 14 is the range between 12 and 22 -- smallest and largest I'd like text to be (px).
-
-      finalResult.forEach((element) => {
-        element.height = 12 + (element.freq - smallest) * scaleFactor;
-      });
-    }
-
-    finalResult = finalResult.filter(el => el.word);
-
-    this.finalMapBehaviorSubject.next(finalResult);
+    // Keep the zero baseline for short lists. Equal frequencies use the same size.
+    const largest = top[0]?.[1] ?? 0;
+    const smallest = top.length === maximumToShow ? top.at(-1)?.[1] ?? 0 : 0;
+    const range = largest - smallest;
+    this.finalMapBehaviorSubject.next(top.map(([word, freq]) => ({
+      word,
+      freq,
+      height: range ? 12 + (freq - smallest) * 10 / range : 22,
+    })));
   }
 
 }

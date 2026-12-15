@@ -852,6 +852,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             // Update the final array, close rename dialog if open
             // the error messaging is handled by `rename-file.component` or `meta.component` if it happens
             this.imageElementService.replaceFileNameInFinalArray(renameTo, oldFileName, index);
+            // Refresh pure filename filters and Word cloud while retaining the selected row.
+            this.imageElementService.imageElements = this.imageElementService.imageElements.slice();
             this.importIndex.invalidate();
             this.closeRename();
           }
@@ -2617,10 +2619,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // ctrl + shift => set thumbnail as favorite
     if (eventObject.mouseEvent.ctrlKey === true && eventObject.mouseEvent.shiftKey) {
-      this.imageElementService.HandleEmission({
-        index: item.index,
-        defaultScreen: eventObject.thumbIndex as number
-      });
+      if (eventObject.thumbIndex !== undefined && !this.catalogueReadOnly) {
+        this.imageElementService.HandleEmission({
+          index: item.index,
+          defaultScreen: eventObject.thumbIndex
+        });
+      }
 
       return;
     }
@@ -3037,12 +3041,13 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.wizard.showWizard = false;
   }
 
-  /**
-   * Handle auto-generated tag clicked: add it to file search filter
-   * @param event
-   */
-  autoTagClicked(event: string): void {
-    this.handleFileWordClicked(event);
+  /** Keep the selected phrase searchable across the separators removed during generation. */
+  autoTagClicked(word: string): void {
+    const filter = this.filters[filterKeyToIndex.fileIntersection];
+    if (!filter.autoTagTerms?.includes(word)) {
+      filter.autoTagTerms = [...(filter.autoTagTerms || []), word];
+    }
+    this.handleFileWordClicked(word);
     this.toggleButton('showTags'); // close the modal
   }
 
@@ -3242,6 +3247,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     } else if (FilterKeyNames.includes(uniqueKey)) {
       const filter = this.filters[filterKeyToIndex[uniqueKey]];
       filter.array = [];
+      filter.autoTagTerms = undefined;
       filter.branchPaths = [];
       filter.exactPaths = [];
       filter.bool = !filter.bool;
@@ -3541,15 +3547,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   onBackspace(value: string, origin: number): void {
     if (value === '' && this.filters[origin].array.length > 0) {
-      const filter = this.filters[origin];
-      const removed = filter.array.pop();
-      if (removed) {
-        filter.branchPaths = (filter.branchPaths || [])
-          .filter((branch: string) => !tagPathsEqual(branch, removed));
-        filter.exactPaths = (filter.exactPaths || [])
-          .filter((path: string) => !tagPathsEqual(path, removed));
-      }
-      filter.bool = !filter.bool;
+      this.removeThisFilter(this.filters[origin].array.length - 1, origin);
     }
   }
 
@@ -3563,6 +3561,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const filter = this.filters[origin];
     const [removed] = filter.array.splice(item, 1);
     if (removed) {
+      filter.autoTagTerms = filter.autoTagTerms?.filter(term => term !== removed);
       filter.branchPaths = (filter.branchPaths || [])
         .filter((branch: string) => !tagPathsEqual(branch, removed));
       filter.exactPaths = (filter.exactPaths || [])
@@ -4827,6 +4826,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     // Clear all filter arrays and bools
     this.filters.forEach((filter) => {
       filter.array = [];
+      filter.autoTagTerms = undefined;
       filter.branchPaths = [];
       filter.exactPaths = [];
       filter.bool = false;

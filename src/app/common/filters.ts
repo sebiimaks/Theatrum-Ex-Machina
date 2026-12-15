@@ -4,6 +4,7 @@ export interface FilterObject {
   uniqueKey: string;
   string: string;  // search string
   array: string[]; // container for all search strings
+  autoTagTerms?: string[]; // filename terms selected from the automatic tag dialog
   branchPaths?: string[]; // tag filters selected from the hierarchical tray
   exactPaths?: string[]; // exact tag filters selected from hierarchy leaves
   bool: boolean;   // dummy to flip the trigger pipe

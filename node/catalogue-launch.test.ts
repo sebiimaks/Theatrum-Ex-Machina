@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
-import * as path from 'node:path';
+import { posix as path } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -30,11 +30,11 @@ const code = ts.transpileModule([
   'win = { setBounds() {}, isDestroyed: () => false, isMinimized: () => false, focus() {} };',
 ].join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-const first = path.resolve('synthetic', 'Héllo #1+%.scaena');
-const second = path.resolve('synthetic', 'A ? B.vha2');
-const third = path.resolve('synthetic', '%20 literal.SCAENA');
-const url = (file: string) => pathToFileURL(file).href;
-const executable = path.resolve('synthetic', 'app');
+const first = path.resolve('/synthetic', 'Héllo #1+%.scaena');
+const second = path.resolve('/synthetic', 'A ? B.vha2');
+const third = path.resolve('/synthetic', '%20 literal.SCAENA');
+const url = (file: string) => pathToFileURL(file, { windows: false }).href;
+const executable = path.resolve('/synthetic', 'app');
 
 function launch(args: string[], primary = true) {
   let lockData: unknown;
@@ -69,7 +69,12 @@ function launch(args: string[], primary = true) {
   const links = new Map<string, string>();
   const files = new Set([first, second, third]);
   runInNewContext(code, {
-    app, CatalogueOpenQueue, path, normalizeAbsolutePath, isCataloguePickerFilePath,
+    app, CatalogueOpenQueue, path, isCataloguePickerFilePath,
+    // The host normalizer may use Windows separators. Model Linux in this VM.
+    normalizeAbsolutePath: (value: string, label: string) => {
+      normalizeAbsolutePath(value, label);
+      return path.normalize(value);
+    },
     GLOBALS: { settingsPath: 'synthetic', authorizedCataloguePaths: new Set([first]) },
     fs: {
       realpathSync: { native: (file: string) => links.get(file) ?? file },
@@ -174,9 +179,9 @@ test('remote, ambiguous and malformed URLs are skipped without reinterpreting th
 
 test('only regular files with supported canonical targets are authorised, even on relaunch', () => {
   const instance = launch([]);
-  const unsafe = path.resolve('synthetic', 'link.scaena');
-  const folder = path.resolve('synthetic', 'folder.scaena');
-  const target = path.resolve('synthetic', 'not-a-catalogue.mp4');
+  const unsafe = path.resolve('/synthetic', 'link.scaena');
+  const folder = path.resolve('/synthetic', 'folder.scaena');
+  const target = path.resolve('/synthetic', 'not-a-catalogue.mp4');
   instance.files.add(target);
   instance.links.set(unsafe, target);
   instance.again([url(unsafe), folder, url(first), first, url(second)]);

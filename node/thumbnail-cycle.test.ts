@@ -42,7 +42,7 @@ for (const compact of [false, true]) {
   test(layout + ' thumbnails wrap repeatedly and clicks always report the displayed frame', t => {
     t.mock.timers.enable({ apis: ['setInterval'] });
     const { card, frame } = thumbnail(5, compact);
-    assert.equal(frame(), 0);
+    assert.equal(frame(), undefined);
     assert.equal(card.hover, false);
     card.mouseEntered();
     assert.equal(card.hover, true);
@@ -54,7 +54,7 @@ for (const compact of [false, true]) {
     card.mouseLeft();
     t.mock.timers.tick(750);
     assert.equal(card.hover, false);
-    assert.equal(frame(), 0);
+    assert.equal(frame(), undefined);
     card.mouseEntered();
     t.mock.timers.tick(750);
     assert.equal(frame(), 1);
@@ -71,7 +71,7 @@ for (const compact of [false, true]) {
     assert.equal(frame(), 0);
     assert.equal(card.percentOffset, 0);
     card.mouseLeft();
-    assert.equal(frame(), 0);
+    assert.equal(frame(), undefined);
   });
 }
 
@@ -152,7 +152,7 @@ test('invalid defaults, missing frames and failed imports never produce an inval
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { card, frame } = thumbnail();
   card.video.defaultScreen = 5;
-  assert.equal(frame(), 0);
+  assert.equal(frame(), undefined);
   assert.equal(card.hover, false);
   card.mouseEntered();
   t.mock.timers.tick(750);
@@ -169,7 +169,7 @@ test('invalid defaults, missing frames and failed imports never produce an inval
 
 test('default selection and double-click playback use the displayed frame, including frame zero', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const { card, images, item } = thumbnail();
+  const { card, images, item, settings } = thumbnail();
   // Use the real gallery click and playback handlers without bootstrapping a desktop window.
   const { HomeComponent } = require('../src/app/components/home.component');
   const played: number[] = [];
@@ -192,14 +192,29 @@ test('default selection and double-click playback use the displayed frame, inclu
     } },
   });
   card.videoClick.subscribe(event => home.handleClick(event, item));
+  // A standalone cover may be a custom image unrelated to any filmstrip frame.
+  settings.cycle = settings.scrub = false;
   card.mouseEntered();
+  card.clickVideo({ ctrlKey: true, shiftKey: true } as PointerEvent, true);
+  assert.equal(item.defaultScreen, undefined);
+  assert.equal(images.finalArrayNeedsSaving, false);
+  card.clickVideo({} as PointerEvent, true);
+  assert.deepEqual(played, [0]);
+  card.mouseLeft();
+
+  settings.cycle = true;
+  card.mouseEntered();
+  home.catalogueAccessMode = 'read-only';
+  card.clickVideo({ ctrlKey: true, shiftKey: true } as PointerEvent, true);
+  assert.equal(item.defaultScreen, undefined);
+  home.catalogueAccessMode = 'read-write';
   for (const index of [0, 1, 2, 3, 4, 0]) {
     card.clickVideo({ ctrlKey: true, shiftKey: true } as PointerEvent, true);
     assert.equal(item.defaultScreen, index);
     card.clickVideo({} as PointerEvent, true);
     t.mock.timers.tick(750);
   }
-  assert.deepEqual(played, [10, 20, 30, 40, 50, 10]);
+  assert.deepEqual(played, [0, 10, 20, 30, 40, 50, 10]);
   card.mouseLeft();
   assert.equal(card.percentOffset, 0);
 });

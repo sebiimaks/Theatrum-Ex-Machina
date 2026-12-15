@@ -219,6 +219,7 @@
       <app-icon class="close-modal-icon" [icon]="'icon-close'" />
     </button>
     <app-tags-component
+      [catalogueReadOnly]="catalogueReadOnly"
       [revision]="imageElementService.changes.currentRevision"
       (tagClicked)="autoTagClicked($event)"
     />
@@ -920,6 +921,7 @@
                 | fileSearchPipe : filters[3].array : filters[3].bool : true  : 'file'   : false
 
                 | fileSearchPipe : filters[4].array : filters[4].bool : false : 'file'   : false
+                                 : false : false : false : undefined : undefined : filters[4].autoTagTerms
 
                 | fileSearchPipe : filters[5].array : filters[5].bool : true  : 'file'   : true
 

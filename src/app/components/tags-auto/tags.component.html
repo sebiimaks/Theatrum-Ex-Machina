@@ -135,58 +135,60 @@
     </span>
   </div>
 
-  <div class="break-point-hack"></div>
+  @if (!catalogueReadOnly()) {
+    <div class="break-point-hack"></div>
 
-  <!-- ADD TAGS -->
+    <!-- ADD TAGS -->
 
-  <div class="col3 small-rez-hidden">
-    <input
-      #addInput
-      (keyup.enter)="addThisTag()"
-      [(ngModel)]="currentAdding"
-      class="filter-general input-filter input-add"
-      type="text"
-    >
+    <div class="col3 small-rez-hidden">
+      <input
+        #addInput
+        (keyup.enter)="addThisTag()"
+        [(ngModel)]="currentAdding"
+        class="filter-general input-filter input-add"
+        type="text"
+      >
 
-    <button
-      [disabled]="loading"
-      (click)="addThisTag()"
-      class="wizard-button wizard-button-small"
-    >
-      {{ 'TAGS.add' | translate }}
-    </button>
+      <button
+        [disabled]="loading"
+        (click)="addThisTag()"
+        class="wizard-button wizard-button-small"
+      >
+        {{ 'TAGS.add' | translate }}
+      </button>
 
-  @if (!loading && !showingStatusMessage) {
-    <span
-      class="num-found align-left"
-      @donutAppear
-    >
-      {{ currentAdding | tagMatchPipe : revision() }}
-    </span>
+    @if (!loading && !showingStatusMessage) {
+      <span
+        class="num-found align-left"
+        @donutAppear
+      >
+        {{ currentAdding | tagMatchPipe : revision() }}
+      </span>
+    }
+
+    @if (showingStatusMessage) {
+      <span
+        class="num-found add-error align-left"
+        @donutAppear
+      >
+        {{ statusMessage | translate }}
+      </span>
+    }
+
+    </div>
+
+    <!-- DELETE TAGS -->
+
+    <div class="small-rez-hidden">
+      <button
+        class="wizard-button wizard-button-small"
+        [ngClass]="{ 'edit-mode-active': editMode }"
+        (click)="startEditMode()"
+      >
+        {{ 'TAGS.delete' | translate }}
+      </button>
+    </div>
   }
-
-  @if (showingStatusMessage) {
-    <span
-      class="num-found add-error align-left"
-      @donutAppear
-    >
-      {{ statusMessage | translate }}
-    </span>
-  }
-
-  </div>
-
-  <!-- DELETE TAGS -->
-
-  <div class="small-rez-hidden">
-    <button
-      class="wizard-button wizard-button-small"
-      [ngClass]="{ 'edit-mode-active': editMode }"
-      (click)="startEditMode()"
-    >
-      {{ 'TAGS.delete' | translate }}
-    </button>
-  </div>
 
 </div>
 

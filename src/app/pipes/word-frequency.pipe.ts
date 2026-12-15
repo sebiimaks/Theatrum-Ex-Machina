@@ -60,9 +60,7 @@ export class WordFrequencyPipe implements PipeTransform {
         }
       });
 
-      // this.wordFrequencyService.cleanMap();
-
-      this.wordFrequencyService.computeFrequencyArray(finalArray.length, 165);
+      this.wordFrequencyService.computeFrequencyArray(165);
     }
 
     return finalArray;
