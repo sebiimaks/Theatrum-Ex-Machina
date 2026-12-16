@@ -17,7 +17,9 @@ import {
   writeVhaJsonExclusively,
 } from './vha-file-persistence.ts';
 import * as persistence from './vha-file-persistence.ts';
-import { writeVhaFileToDisk } from './main-support';
+import { insertTemporaryFields, insertTemporaryFieldsSingle, writeVhaFileToDisk } from './main-support';
+import { withThumbnailRefreshId } from './thumbnail-count';
+import { createTheatrumMediaUrl } from '../interfaces/theatrum-protocol';
 
 const temporaryDirectories: string[] = [];
 
@@ -95,6 +97,52 @@ afterEach(() => {
   temporaryDirectories.splice(0).forEach((directory: string) => {
     fs.rmSync(directory, { force: true, recursive: true });
   });
+});
+
+test('identical videos, single imports and reopened catalogues have distinct temporary preview identities', () => {
+  const stored = { ...createMultiLocationEntry(), uuid: 'legacy-id' };
+  const rows = insertTemporaryFields([structuredClone(stored), structuredClone(stored)]);
+  const imported = insertTemporaryFieldsSingle(structuredClone(stored));
+  const [reopened] = insertTemporaryFields([structuredClone(stored)]);
+  const all = [...rows, imported, reopened];
+  const urls = all.map(row => new URL(createTheatrumMediaUrl('thumbnails', row.hash, false, row.uuid)));
+
+  assert.deepEqual(rows.map(row => row.index), [0, 1]);
+  assert.equal(new Set(urls.map(url => url.search)).size, all.length);
+  for (const [index, row] of all.entries()) {
+    assert.ok(row.uuid && row.uuid !== stored.uuid);
+    assert.equal(urls[index].pathname, '/media/thumbnails/shared-hash.jpg');
+    assert.equal(urls[index].searchParams.get('v'), row.uuid);
+    assert.deepEqual(row.locations, stored.locations);
+  }
+  assert.notEqual(withThumbnailRefreshId(rows[0].uuid, 'thumbnail', 42),
+    withThumbnailRefreshId(rows[1].uuid, 'thumbnail', 42));
+});
+
+test('preparing a gallery row does not traverse notes or tags for its identity', () => {
+  const video = { ...NewImageElement(), duration: 70, width: 1920, height: 1080 };
+  for (const field of ['notes', 'tags']) {
+    Object.defineProperty(video, field, {
+      enumerable: true,
+      get: () => assert.fail('Unexpected metadata read during gallery preparation'),
+    });
+  }
+  const prepared = insertTemporaryFieldsSingle(video);
+  assert.equal(prepared.durationDisplay, '01:10');
+  assert.equal(prepared.resolution, '1080');
+  assert.ok(prepared.uuid);
+});
+
+test('saving an opened catalogue leaves its temporary gallery identifiers out of the file', async () => {
+  const file = path.join(createTemporaryDirectory(), 'identities.scaena');
+  const catalogue = createCatalogue('Temporary IDs');
+  catalogue.images = insertTemporaryFields([createMultiLocationEntry()]);
+  const id = catalogue.images[0].uuid;
+  await writeCatalogue(catalogue, file);
+  const saved = (await readVhaFileWithBackup(file)).finalObject.images[0];
+  assert.equal('uuid' in saved, false);
+  assert.equal(saved.hash, 'shared-hash');
+  assert.ok(id);
 });
 
 test('loads a valid legacy catalogue without consulting the backup', async () => {
