@@ -1,0 +1,9 @@
+{
+  "name": "@theatrum/tar-streams",
+  "private": true,
+  "version": "1.0.0",
+  "main": "index.cjs",
+  "dependencies": {
+    "tar": "8.1.9"
+  }
+}

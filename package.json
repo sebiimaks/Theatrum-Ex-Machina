@@ -66,6 +66,7 @@
     "release:preflight": "node ./bin/release-preflight.mjs",
     "runtime:stage": "node ./bin/stage-runtime-dependencies.mjs",
     "test": "npm-run-all -s \"test:**\"",
+    "test:build-archives": "node --test ./node/build-archives.test.mjs",
     "test:build-validation": "node --test ./node/build-validation.test.mjs",
     "test:catalogue-file": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/catalogue-file.test.ts",
     "test:catalogue-launch": "ts-node --preferTsExts --project tsconfig.persistence-tests.json node/catalogue-launch.test.ts",
@@ -179,6 +180,7 @@
     "stylelint-config-recommended-scss": "16.0.2",
     "stylelint-order": "7.0.0",
     "stylelint-scss": "6.12.1",
+    "tar": "file:bin/tar-streams",
     "ts-node": "10.9.2",
     "typescript": "5.9.3",
     "wait-on": "9.0.1",
@@ -186,6 +188,17 @@
   },
   "optionalDependencies": {
     "dmg-license": "1.0.11"
+  },
+  "overrides": {
+    "app-builder-lib@26": {
+      "tar": "$tar"
+    },
+    "node-gyp@12": {
+      "tar": "$tar"
+    },
+    "pacote@21": {
+      "tar": "$tar"
+    }
   },
   "browserslist": [
     "chrome 140"
