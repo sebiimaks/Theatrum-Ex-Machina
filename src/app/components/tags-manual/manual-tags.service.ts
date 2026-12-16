@@ -101,7 +101,7 @@ export class ManualTagsService {
 
   /** Load persisted tag definitions without marking an opened catalogue dirty. */
   loadTagDefinitions(definitions: readonly string[] | undefined): void {
-    this.tagDefinitions = this.deduplicateDefinitions(definitions || []);
+    this.tagDefinitions = Array.from(this.indexDefinitions(definitions || []).values());
     this.tagsList = this.tagDefinitions.slice();
     this.forceTagSortPipeUpdate();
   }
@@ -157,7 +157,7 @@ export class ManualTagsService {
     definitions: readonly string[],
     refreshTagPipes = true,
   ): boolean {
-    const nextDefinitions = this.deduplicateDefinitions(definitions);
+    const nextDefinitions = Array.from(this.indexDefinitions(definitions).values());
     const changed = nextDefinitions.length !== this.tagDefinitions.length
       || nextDefinitions.some((definition: string, index: number) => (
         definition !== this.tagDefinitions[index]
@@ -247,50 +247,46 @@ export class ManualTagsService {
     return existingMatches[0] || normalized;
   }
 
-  /**
-   * Generate the tagsList and tagsFrequencyMap the first time a hub is opened
-   * @param allFiles - ImageElement array
-   */
-  populateManualTagsService(allFiles: ImageElement[]): void {
-    allFiles.forEach((element: ImageElement): void => {
-      if (element.tags) {
-        element.tags.forEach((tag: string): void => {
-          this.addTag(tag);
-        });
-      }
-    });
+  /** Collect a batch without sorting or copying the full list for each assignment. */
+  populateManualTagsService(allFiles: readonly ImageElement[]): void {
+    this.countTags(allFiles, this.tagsFrequencyMap, false);
   }
 
   /** Rebuild autocomplete and frequency data in one update after a global edit. */
   rebuildFromImages(allFiles: readonly ImageElement[]): void {
-    const nextFrequencyMap = new Map<string, number>();
-    const nextDefinitions = this.tagDefinitions.slice();
+    this.countTags(allFiles, new Map<string, number>(), true);
+  }
 
-    allFiles.forEach((element: ImageElement) => {
-      if (element.deleted || !Array.isArray(element.tags)) {
-        return;
+  private countTags(
+    allFiles: readonly ImageElement[],
+    counts: Map<string, number>,
+    skipDeleted: boolean,
+  ): void {
+    const definitions = this.indexDefinitions(this.tagDefinitions);
+    for (const element of allFiles) {
+      if ((skipDeleted && element.deleted) || !Array.isArray(element.tags)) {
+        continue;
       }
-      element.tags.forEach((tag: string) => {
+      for (const tag of element.tags) {
         if (typeof tag !== 'string' || !tag) {
-          return;
+          continue;
         }
-        let definition = nextDefinitions.find((candidate: string) => tagPathsEqual(candidate, tag));
-        if (!definition) {
-          definition = tag;
-          nextDefinitions.push(tag);
+        // Most assignments repeat the exact spelling already counted.
+        const previous = counts.get(tag);
+        if (previous !== undefined) {
+          counts.set(tag, previous + 1);
+          continue;
         }
-        const count = nextFrequencyMap.get(definition);
-        if (count === undefined) {
-          nextFrequencyMap.set(definition, 1);
-        } else {
-          nextFrequencyMap.set(definition, count + 1);
-        }
-      });
-    });
+        const key = tagIdentityKey(tag);
+        const definition = definitions.get(key) ?? tag;
+        definitions.set(key, definition);
+        counts.set(definition, (counts.get(definition) ?? 0) + 1);
+      }
+    }
 
-    this.tagsFrequencyMap = nextFrequencyMap;
-    this.tagDefinitions = nextDefinitions;
-    this.tagsList = nextDefinitions.slice();
+    this.tagsFrequencyMap = counts;
+    this.tagDefinitions = Array.from(definitions.values());
+    this.tagsList = this.tagDefinitions.slice();
     this.forceTagSortPipeUpdate();
   }
 
@@ -413,18 +409,19 @@ export class ManualTagsService {
     return tagName;
   }
 
-  private deduplicateDefinitions(definitions: readonly string[]): string[] {
-    const unique: string[] = [];
-    definitions.forEach((definition: string) => {
-      if (
-        typeof definition === 'string'
-        && definition
-        && !unique.some((candidate: string) => tagPathsEqual(candidate, definition))
-      ) {
-        unique.push(definition);
+  /** Preserve the first spelling and order, including unassigned definitions. */
+  private indexDefinitions(definitions: readonly string[]): Map<string, string> {
+    const index = new Map<string, string>();
+    for (const definition of definitions) {
+      if (typeof definition !== 'string' || !definition) {
+        continue;
       }
-    });
-    return unique;
+      const key = tagIdentityKey(definition);
+      if (!index.has(key)) {
+        index.set(key, definition);
+      }
+    }
+    return index;
   }
 
   private notifyPersistedDefinitionChange(): void {

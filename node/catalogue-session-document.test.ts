@@ -5,6 +5,7 @@ import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { test } from 'node:test';
 
+import { insertTemporaryFields } from './main-support';
 import type { CatalogueSaveResult } from '../interfaces/catalogue-session';
 import type { RendererToMainArgs, RendererToMainInvokeArgs } from '../interfaces/electron-bridge';
 import { IMPORT_ERROR_TAG, NewImageElement, type FinalObject } from '../interfaces/final-object.interface';
@@ -16,6 +17,7 @@ import { SourceFolderService } from '../src/app/components/statistics/source-fol
 import { AutoTagsSaveService } from '../src/app/components/tags-auto/tags-save.service';
 import { ManualTagsService } from '../src/app/components/tags-manual/manual-tags.service';
 import { FileSearchPipe } from '../src/app/pipes/file-search.pipe';
+import { FolderViewPipe } from '../src/app/pipes/folder-view.pipe';
 import { WordFrequencyPipe } from '../src/app/pipes/word-frequency.pipe';
 import { WordFrequencyService } from '../src/app/pipes/word-frequency.service';
 import { ElectronService } from '../src/app/providers/electron.service';
@@ -245,8 +247,6 @@ function renderer() {
     changeLanguage: noop, clearVideoSelection: noop, debounceImport: noop,
     fixManualTagTrayBreakingBug: noop, getSettingsForSave: () => ({}), justStarted: noop,
     savePreviousViewSize: noop, scheduleGalleryLayoutRefresh: noop, updateVhaFileHistory: noop,
-    setUpDurationFilterValues: noop, setUpSizeFilterValues: noop,
-    setUpTimesPlayedFilterValues: noop, setUpYearFilterValues: noop,
   });
   home.ngOnInit();
   function emit(channel: string, ...args: unknown[]): void {
@@ -264,6 +264,100 @@ function renderer() {
   load(1);
   return { autoTags, callbacks, closes, editor, emit, entry, home, images, load, manualTags, opens, saves, sources };
 }
+
+test('opening a tagged catalogue counts assignments once and retains the first spelling of each path', () => {
+  const { emit, entry, manualTags, images } = renderer();
+  const videos = [
+    { ...entry('one'), duration: 60, tags: ['ART > Ink', 'art>ink', 'Trees', 'trees', ''] },
+    { ...entry('two'), duration: 60, tags: ['Art > ink', 'Art>Ink', 'TREES', 'Café'] },
+  ];
+  const originalTags = videos.map(video => video.tags.slice());
+  const catalogue = buildCatalogueDocument(createSource({
+    images: videos,
+    tagDefinitions: ['Unused', 'Art > Ink', 'ART > INK', 'unused'],
+  }));
+  let changes = 0;
+  manualTags.tagDefinitionsPersistenceChangedSubject.subscribe(() => changes++);
+  let refreshes = 0;
+  const refresh = manualTags.forceTagSortPipeUpdate.bind(manualTags);
+  manualTags.forceTagSortPipeUpdate = () => { refreshes++; refresh(); };
+  emit('final-object-returning', catalogue, 'tagged.scaena', 'output', false, 'read-write', 2);
+
+  assert.deepEqual(manualTags.tagsList, ['Unused', 'Art > Ink', 'art>ink', 'Trees', 'Café']);
+  assert.deepEqual([...manualTags.tagsFrequencyMap], [['Art > Ink', 2], ['art>ink', 2], ['Trees', 3], ['Café', 1]]);
+  assert.deepEqual(videos.map(video => video.tags), originalTags);
+  assert.equal(changes, 0);
+  assert.equal(images.finalArrayNeedsSaving, false);
+  assert.ok(refreshes <= 2, 'only refresh the tag list for definitions and the completed batch');
+
+  manualTags.rebuildFromImages([{ ...videos[0], deleted: true }, videos[1]]);
+  assert.deepEqual([...manualTags.tagsFrequencyMap], [['Art > Ink', 1], ['art>ink', 1], ['Trees', 1], ['Café', 1]]);
+  assert.equal(manualTags.getTagDefinitions()[0], 'Unused');
+  assert.equal(changes, 0);
+});
+
+test('an edit keeps the selected copy of identical entries and deletion clears it', () => {
+  const { home, images, entry } = renderer();
+  const [first, second] = insertTemporaryFields([entry('same'), entry('same')]);
+  home.selectedVideo = second;
+  images.imageElements = [{ ...first }, { ...second, notes: 'edited' }];
+  home.handleCatalogueEntriesChanged();
+  assert.equal(home.selectedVideo, images.imageElements[1]);
+
+  images.imageElements[1].deleted = true;
+  home.handleCatalogueEntriesChanged();
+  assert.equal(home.selectedVideo, undefined);
+});
+
+test('large catalogue filters handle more entries than the function argument limit', () => {
+  const { home, entry } = renderer();
+  const item = { ...entry('common'), fileSize: 8, duration: 40, timesPlayed: 2, year: 2022 };
+  const entries = Array<ImageElement>(200_000).fill(item);
+  entries[0] = { ...item, duration: 1200, fileSize: 500, year: 1990 };
+  entries[1] = { ...item, year: -1 };
+  entries[entries.length - 1] = { ...item, year: 2024, timesPlayed: 20 };
+  home.setUpDurationFilterValues(entries);
+  home.setUpSizeFilterValues(entries);
+  home.setUpYearFilterValues(entries);
+  home.setUpTimesPlayedFilterValues(entries);
+  assert.equal(home.durationOutlierCutoff, 40);
+  assert.equal(home.sizeOutlierCutoff, 500);
+  assert.equal(home.yearMinCutoff, 1989);
+  assert.equal(home.yearCutoff, 2024);
+  assert.equal(home.timesPlayedCutoff, 20);
+});
+
+test('filter bounds remain finite for empty catalogues and small collections without years', () => {
+  const { home, entry } = renderer();
+  home.setUpDurationFilterValues([]);
+  home.setUpSizeFilterValues([]);
+  home.setUpTimesPlayedFilterValues([]);
+  home.setUpYearFilterValues([]);
+  assert.equal(home.durationOutlierCutoff, 0);
+  assert.equal(home.sizeOutlierCutoff, 0);
+  assert.equal(home.timesPlayedCutoff, 0);
+  assert.equal(home.yearMinCutoff, 0);
+  assert.equal(home.yearCutoff, 0);
+
+  for (const durations of [[9], [22, 4], [10, 12, 4]]) {
+    const rows = durations.map(duration => ({ ...entry('clip'), duration, year: -1 }));
+    home.setUpDurationFilterValues(rows);
+    home.setUpYearFilterValues(rows);
+    assert.equal(home.durationOutlierCutoff, Math.max(...durations));
+    assert.equal(home.yearMinCutoff, 0);
+    assert.equal(home.yearCutoff, 0);
+  }
+});
+
+test('a large folder displays every direct child in its original order', () => {
+  const { entry } = renderer();
+  const files = Array<ImageElement>(200_000).fill(entry('middle'));
+  files[0] = entry('first');
+  files[files.length - 1] = entry('last');
+  const visible = new FolderViewPipe().transform(files, true, '');
+  assert.equal(visible.length, files.length);
+  assert.ok(visible.every((item, index) => item === files[index]));
+});
 
 test('an explicit launch skips saved catalogue restoration and the wizard while retaining settings', () => {
   const { emit, home, opens } = renderer();
