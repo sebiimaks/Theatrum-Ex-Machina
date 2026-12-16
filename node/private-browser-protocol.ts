@@ -9,6 +9,7 @@ export const PRIVATE_BROWSER_ENTRY_URL = 'theatrum://app/index.html';
 const MAX_STATIC_BYTES = 8 * 1024 * 1024;
 const MAX_STATIC_READS = 4;
 const CONTENT_SECURITY_POLICY = "default-src 'none'; base-uri 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'";
+const RECOVERY_CONTENT_SECURITY_POLICY = "default-src 'none'; base-uri 'none'; script-src 'none'; style-src 'self'; img-src 'none'; media-src 'none'; font-src 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'";
 const TYPES: Readonly<Record<string, string>> = Object.freeze({
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -33,7 +34,13 @@ export interface PrivateUnlockProtocolOptions {
 }
 
 const UNLOCK_ASSETS = new Set(['/index.html', '/unlock.js', '/unlock.css']);
+const RECOVERY_ASSETS = new Set(['/index.html', '/recovery.css']);
 const CONVERSION_ASSETS = new Set(['/index.html', '/conversion.js', '/conversion.css']);
+
+export function isPrivateRecoveryRequestAllowed(url: string, method: string): boolean {
+  const requestPath = allowedPath(url, method);
+  return !!requestPath && RECOVERY_ASSETS.has(requestPath);
+}
 
 export function isPrivateConversionRequestAllowed(url: string, method: string): boolean {
   const requestPath = allowedPath(url, method);
@@ -74,16 +81,16 @@ export function isPrivateBrowserRequestAllowed(url: string, method: string): boo
   return allowedPath(url, method) !== undefined;
 }
 
-function headers(): Headers {
+function headers(policy = CONTENT_SECURITY_POLICY): Headers {
   return new Headers({
     'Cache-Control': 'private, no-store, max-age=0', 'Pragma': 'no-cache', 'Expires': '0',
-    'Content-Security-Policy': CONTENT_SECURITY_POLICY, 'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
   });
 }
 
-function empty(status: number): Response {
-  const result = headers();
+function empty(status: number, policy = CONTENT_SECURITY_POLICY): Response {
+  const result = headers(policy);
   result.set('Content-Length', '0');
   if (status === 405) { result.set('Allow', 'GET, HEAD'); }
   return new Response(null, { status, headers: result });
@@ -118,10 +125,15 @@ export function createPrivateConversionProtocolHandler(options: PrivateUnlockPro
   return createProtocolHandler(options, undefined, CONVERSION_ASSETS);
 }
 
+export function createPrivateRecoveryProtocolHandler(options: PrivateUnlockProtocolOptions): (request: Request) => Promise<Response> {
+  return createProtocolHandler(options, undefined, RECOVERY_ASSETS, RECOVERY_CONTENT_SECURITY_POLICY);
+}
+
 function createProtocolHandler(
   options: PrivateUnlockProtocolOptions,
   mediaAuthority?: Pick<PrivateBrowserProtocolOptions, 'hub' | 'generation' | 'playback'>,
   staticAssets = UNLOCK_ASSETS,
+  policy = CONTENT_SECURITY_POLICY,
 ): (request: Request) => Promise<Response> {
   const capsuleCurrent = options.isCurrent;
   let root: string | undefined;
@@ -185,7 +197,7 @@ function createProtocolHandler(
         || await fs.promises.realpath(file) !== file) { throw new Error(); }
       await checkRoot(request);
       check(request);
-      const resultHeaders = headers();
+      const resultHeaders = headers(policy);
       resultHeaders.set('Content-Type', TYPES[path.posix.extname(requestPath).toLowerCase()]);
       resultHeaders.set('Content-Length', String(opened.size));
       return new Response(bytes ? Uint8Array.from(bytes.subarray(0, Number(opened.size))) : null, { headers: resultHeaders });
@@ -193,16 +205,16 @@ function createProtocolHandler(
   };
 
   return async request => {
-    if (request.method !== 'GET' && request.method !== 'HEAD') { return empty(405); }
+    if (request.method !== 'GET' && request.method !== 'HEAD') { return empty(405, policy); }
     const requestPath = allowedPath(request.url, request.method);
-    if (!requestPath || (!mediaAuthority && !staticAssets.has(requestPath)) || !current(request)) { return empty(404); }
+    if (!requestPath || (!mediaAuthority && !staticAssets.has(requestPath)) || !current(request)) { return empty(404, policy); }
     let response: Response | undefined;
     let admittedStaticRead = false;
     try {
       const media = requestPath.startsWith('/media/') ? parseTheatrumMediaRequest(request.url) : undefined;
       const original = requestPath.startsWith('/original/');
       if (media || original) {
-        if (!mediaAuthority || (original && !mediaAuthority.playback)) { return empty(404); }
+        if (!mediaAuthority || (original && !mediaAuthority.playback)) { return empty(404, policy); }
         if (original) { response = await mediaAuthority.playback!.createResponse(request); }
         else {
           const kind = media!.assetType === 'thumbnails' ? 'thumbnail' : media!.assetType === 'filmstrips' ? 'filmstrip' : media!.video ? 'clip' : 'clip-poster';
@@ -210,11 +222,11 @@ function createProtocolHandler(
         }
         check(request);
         const resultHeaders = new Headers(response.headers);
-        headers().forEach((value, name) => resultHeaders.set(name, value));
+        headers(policy).forEach((value, name) => resultHeaders.set(name, value));
         if (request.method === 'HEAD') { await response.body?.cancel(); check(request); }
         response = new Response(request.method === 'HEAD' ? null : response.body, { status: response.status, statusText: response.statusText, headers: resultHeaders });
       } else {
-        if (reading >= MAX_STATIC_READS) { return empty(503); }
+        if (reading >= MAX_STATIC_READS) { return empty(503, policy); }
         reading++;
         admittedStaticRead = true;
         response = await readStatic(request, requestPath);
@@ -223,7 +235,7 @@ function createProtocolHandler(
       return response;
     } catch {
       void response?.body?.cancel().catch(() => undefined);
-      return empty(404);
+      return empty(404, policy);
     } finally { if (admittedStaticRead) { reading--; } }
   };
 }

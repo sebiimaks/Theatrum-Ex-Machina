@@ -7,11 +7,12 @@ const privateAssets = Object.freeze([
   'private-password-preload.cjs', 'private-conversion-preload.cjs', 'private-gallery-preload.cjs',
   'private-unlock/index.html', 'private-unlock/unlock.css', 'private-unlock/unlock.js',
   'private-conversion/index.html', 'private-conversion/conversion.css', 'private-conversion/conversion.js',
+  'private-recovery/index.html', 'private-recovery/recovery.css',
   'private-gallery/index.html', 'private-gallery/gallery.css', 'private-gallery/gallery.js',
 ]);
 const privateModules = Object.freeze([
   'node/private-helper-paths.js', 'node/private-ui-paths.js', 'node/private-hub-lock.js', 'node/private-touch-id.js',
-  'node/private-hub-browser.js', 'node/private-conversion-workspace.js', 'node/private-application-workspace.js',
+  'node/private-catalogue-recovery.js', 'node/private-hub-browser.js', 'node/private-conversion-workspace.js', 'node/private-application-workspace.js',
   'node/private-hub-menu.js', 'node/private-source-playback.js', 'node/private-preview-source.js',
   'node/private-video-import.js', 'node/private-source-scan.js', 'node/private-source-check.js', 'node/private-video-refresh.js', 'node/private-playback-history.js', 'node/private-source-relocation.js', 'node/private-source-addition.js',
   'node/private-thumbnail-override.js', 'node/private-custom-thumbnail.js', 'node/private-thumbnail-png.js', 'node/private-preview-admission.js',

@@ -1,12 +1,16 @@
 import { parsePrivateHubProtection } from './private-hub-protection';
 import { isPrivateHubStoreCleanupFailure, type PrivateHubStore } from './private-hub-store';
 import { CATALOGUE_FILE_MAX_BYTES, parseVhaJson } from './vha-file-persistence';
+import type { FinalObject } from '../interfaces/final-object.interface';
 
 const MAX_CATALOGUE_HASHES = 100_000;
 const HASH_PATTERN = /^[a-zA-Z0-9_-]{1,200}$/;
 
 export interface PrivateHubCatalogueRecoveryReview { videoCount: number; }
 export type PrivateHubCatalogueRecoveryResult = 'not-needed' | 'cancelled' | 'recovered';
+export type PrivateHubCatalogueOpeningResult =
+  | { outcome: 'not-needed'; catalogue: FinalObject }
+  | { outcome: 'cancelled' | 'recovered' };
 export interface PrivateHubCatalogueRecoveryOptions {
   /** Main-owned lifetime, not renderer-supplied authority. */
   isCurrent: () => boolean;
@@ -24,7 +28,10 @@ function unavailable(): Error { return new Error('Private hub catalogue recovery
 /** Match the normal private-session catalogue and active-video hash limits. */
 export function reviewPrivateHubCatalogueRecovery(plaintext: Buffer): Readonly<PrivateHubCatalogueRecoveryReview> {
   if (!Buffer.isBuffer(plaintext) || plaintext.length > CATALOGUE_FILE_MAX_BYTES) { throw unavailable(); }
-  const catalogue = parseVhaJson(plaintext);
+  return reviewCatalogue(parseVhaJson(plaintext));
+}
+
+function reviewCatalogue(catalogue: FinalObject): Readonly<PrivateHubCatalogueRecoveryReview> {
   const hashes = new Set<string>();
   let videoCount = 0;
   for (const image of catalogue.images) {
@@ -66,11 +73,25 @@ function validProtection(plaintext: Buffer | undefined): boolean {
 export async function recoverPrivateHubCatalogue(
   store: PrivateHubStore, options: PrivateHubCatalogueRecoveryOptions,
 ): Promise<PrivateHubCatalogueRecoveryResult> {
+  return (await recoverPrivateHubCatalogueForOpening(store, options)).outcome;
+}
+
+/**
+ * An opening owner can consume the healthy primary's validated projection once
+ * the complete storage transaction has settled. No backup projection survives
+ * confirmation or becomes opening authority; recovered catalogues must be read
+ * again. This result is not a session cache or a substitute for later reads.
+ */
+export async function recoverPrivateHubCatalogueForOpening(
+  store: PrivateHubStore, options: PrivateHubCatalogueRecoveryOptions,
+): Promise<PrivateHubCatalogueOpeningResult> {
   let review: Readonly<PrivateHubCatalogueRecoveryReview> | undefined;
+  let catalogue: FinalObject | undefined;
+  let retainProjection = true;
   try {
     const { isCurrent, confirm } = options;
     if (typeof isCurrent !== 'function' || typeof confirm !== 'function') { throw unavailable(); }
-    return await store.recoverRecordWithReview('catalogue', {
+    const outcome = await store.recoverRecordWithReview('catalogue', {
       maximumBytes: CATALOGUE_FILE_MAX_BYTES,
       isCurrent,
       guards: [
@@ -78,17 +99,33 @@ export async function recoverPrivateHubCatalogue(
         { recordId: 'settings:protection', maximumBytes: 256, validate: validProtection },
       ],
       validate: bytes => {
-        try { review = reviewPrivateHubCatalogueRecovery(bytes); return true; }
-        catch { review = undefined; return false; }
+        catalogue = undefined;
+        try {
+          if (!Buffer.isBuffer(bytes) || bytes.length > CATALOGUE_FILE_MAX_BYTES) { throw unavailable(); }
+          const parsed = parseVhaJson(bytes);
+          review = reviewCatalogue(parsed);
+          if (retainProjection) { catalogue = parsed; }
+          return true;
+        } catch { review = undefined; return false; }
       },
       confirm: async () => {
+        // A valid backup can have populated this local candidate. Discard it
+        // before the user's wait, and never retain post-restoration validation.
+        catalogue = undefined;
+        retainProjection = false;
         if (!review) { throw unavailable(); }
         return (await confirm(review)) === true;
       },
     });
+    if (isCurrent() !== true || store.locked) { throw unavailable(); }
+    if (outcome === 'not-needed') {
+      if (!catalogue) { throw unavailable(); }
+      return { outcome, catalogue };
+    }
+    return { outcome };
   } catch (error) {
     // Cleanup failures retain their process quarantine identity for the owner.
     if (isPrivateHubStoreCleanupFailure(error)) { throw error; }
     throw unavailable();
-  }
+  } finally { catalogue = undefined; review = undefined; }
 }

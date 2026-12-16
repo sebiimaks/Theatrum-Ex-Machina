@@ -72,13 +72,20 @@ export interface PrivateGalleryRequestOptions {
   readonly chooseUnprotectedCopyDestination?: () => Promise<string | undefined>;
 }
 interface Row {
-  display: Omit<PrivateGalleryDetail, 'id'>;
+  display: Omit<PrivateGalleryItem, 'id' | 'thumbnailUrl'> & { thumbnailUrl?: string };
+  hash: string;
   search: string;
   index: number;
   identity: string;
-  persistedRevision: string;
   metrics: { dateAdded: number | undefined; lastPlayed: number | undefined; fileSize: number | undefined;
     duration: number | undefined; rating: number | undefined };
+}
+interface DetailedRow extends Row {
+  display: Omit<PrivateGalleryDetail, 'id'>;
+  persistedRevision: string;
+}
+function hasDetails(row: Row | undefined): row is DetailedRow {
+  return !!row && Object.hasOwn(row, 'persistedRevision');
 }
 
 interface SourceRow {
@@ -157,24 +164,36 @@ function timestamp(value: unknown): number | undefined {
 function positiveMetric(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER ? value : undefined;
 }
-function project(image: ImageElement, index: number, regenerable = false, playable = false, refreshable = false, thumbnailEditable = false): Row {
-  if (!HASH.test(image.hash)) { throw new Error(); }
+/** Bounded list snapshot only. Do not retain the catalogue or its source paths. */
+function projectList(image: ImageElement, index: number): Row {
+  if (typeof image.hash !== 'string' || !HASH.test(image.hash)) { throw new Error(); }
   const title = text(image.cleanName, 2048) || 'Untitled video';
-  const notes = text(image.notes, 65_536);
   const originalTags = Array.isArray(image.tags) ? image.tags : [];
   const tags = originalTags.slice(0, 128).filter(tag => typeof tag === 'string').map(tag => text(tag, 512));
   const rating = Math.max(0, Math.min(5, number(image.stars) - 0.5));
-  // Chromium may retain decoded media for an identical URL despite no-store.
-  // Fresh opaque keys also refresh a cancelled job whose publication finished.
-  const previewKey = randomBytes(16).toString('hex');
   return {
-    index, identity: identity(image), persistedRevision: privateVideoRevision(image),
+    index, hash: image.hash, identity: identity(image),
     metrics: { dateAdded: timestamp(image.dateAdded), lastPlayed: timestamp(image.lastPlayed),
       fileSize: Number.isSafeInteger(image.fileSize) ? positiveMetric(image.fileSize) : undefined,
       duration: positiveMetric(image.duration),
       rating: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].includes(image.stars) ? rating : undefined },
-    display: { title, notes, tags, duration: number(image.duration), width: number(image.width), height: number(image.height),
-      rating, favourite: image.stars === 5.5, editable: privateVideoMetadataEditable(image), regenerable, playable, refreshable, thumbnailEditable,
+    display: { title, tags, duration: number(image.duration), width: number(image.width), height: number(image.height),
+      rating, favourite: image.stars === 5.5 },
+    // Search only the same bounded display text supplied by this view.
+    search: [title, ...tags].join('\n').toLocaleLowerCase('en-US'),
+  };
+}
+
+/** Selected detail is prepared from a fresh, identity-checked catalogue read. */
+function project(image: ImageElement, index: number, regenerable = false, playable = false, refreshable = false, thumbnailEditable = false): DetailedRow {
+  const row = projectList(image, index);
+  const originalTags = Array.isArray(image.tags) ? image.tags : [];
+  // Chromium may retain decoded media for an identical URL despite no-store.
+  // Fresh opaque keys also refresh a cancelled job whose publication finished.
+  const previewKey = randomBytes(16).toString('hex');
+  return { ...row, persistedRevision: privateVideoRevision(image),
+    display: { ...row.display, notes: text(image.notes, 65_536),
+      editable: privateVideoMetadataEditable(image), regenerable, playable, refreshable, thumbnailEditable,
       revision: randomBytes(16).toString('hex'),
       thumbnailUrl: createTheatrumMediaUrl('thumbnails', image.hash, false, previewKey),
       clipUrl: createTheatrumMediaUrl('clips', image.hash, true, previewKey),
@@ -184,8 +203,6 @@ function project(image: ImageElement, index: number, regenerable = false, playab
         || (typeof image.notes === 'string' && image.notes.length > 65_536)
         || originalTags.length > 128 || originalTags.some(tag => typeof tag === 'string' && tag.length > 512),
     },
-    // Search only the same bounded display text supplied by this view.
-    search: [title, ...tags].join('\n').toLocaleLowerCase('en-US'),
   };
 }
 
@@ -268,6 +285,8 @@ function edit(value: unknown): PrivateGalleryEdit | undefined {
   } catch { return; }
 }
 function summary(id: string, row: Row): PrivateGalleryItem {
+  // Issue previews only for requested pages, with stable URLs while scrolling.
+  row.display.thumbnailUrl ??= createTheatrumMediaUrl('thumbnails', row.hash, false, randomBytes(16).toString('hex'));
   const { title, duration, width, height, rating, favourite, tags, thumbnailUrl } = row.display;
   return { id, title, duration, width, height, rating, favourite, tags: [...tags], thumbnailUrl };
 }
@@ -361,10 +380,11 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
   let awaitingInitialNavigation = initialUrl !== ENTRY_URL;
   let frame: WebFrameMain | undefined = awaitingInitialNavigation ? undefined : contents.mainFrame;
   let rows: Row[] | undefined;
+  let preparationDrain: Promise<void> | undefined;
   const lifetime = new AbortController();
   let original: AbortController | undefined;
   let originalDrain: Promise<void> | undefined;
-  let originalReceipt: { url: string; controller: AbortController; row: Row; id: string;
+  let originalReceipt: { url: string; controller: AbortController; row: DetailedRow; id: string;
     revision: string; grantCurrent: () => boolean; acknowledged: boolean } | undefined;
   let historyDrain: Promise<void> | undefined;
   let historyResetDrain: Promise<void> | undefined;
@@ -455,19 +475,31 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
   };
   const load = async (): Promise<Row[]> => {
     if (rows) { return rows; }
-    const catalogue = await hub.readCatalogue(generation);
-    if (!current() || !Array.isArray(catalogue.images)) { throw new Error(); }
-    const projected: Row[] = [];
-    const hashes = uniqueHashes(catalogue);
-    const refreshableHashes = refreshHashes(catalogue);
-    for (const [index, image] of catalogue.images.entries()) {
-      if (image.deleted || image.cleanName === '*FOLDER*') { continue; }
-      if (projected.length >= MAX_ROWS) { throw new Error(); }
-      projected.push(project(image, index, eligible(catalogue, image, hashes), playable(catalogue, image), refreshable(catalogue, image, refreshableHashes), thumbnailEditable(catalogue, image, refreshableHashes)));
-    }
-    if (!current()) { throw new Error(); }
-    rows = projected;
-    return rows;
+    // Install drainage before the reader can reenter disposal. Yield between
+    // bounded batches so lock/navigation can abandon preparation before publish.
+    const work = Promise.resolve().then(async (): Promise<Row[]> => {
+      if (!current()) { throw new Error(); }
+      const catalogue = await hub.readCatalogue(generation);
+      if (!current() || !Array.isArray(catalogue.images)) { throw new Error(); }
+      const projected: Row[] = [];
+      for (const [index, image] of catalogue.images.entries()) {
+        if (index > 0 && index % 512 === 0) {
+          if (!current()) { throw new Error(); }
+          await new Promise<void>(resolve => setImmediate(resolve));
+          if (!current()) { throw new Error(); }
+        }
+        if (image.deleted || image.cleanName === '*FOLDER*') { continue; }
+        if (projected.length >= MAX_ROWS) { throw new Error(); }
+        projected.push(projectList(image, index));
+      }
+      if (!current()) { throw new Error(); }
+      rows = projected;
+      return rows;
+    });
+    const drain = work.then(() => undefined, () => undefined);
+    preparationDrain = drain;
+    try { return await work; }
+    finally { if (preparationDrain === drain) { preparationDrain = undefined; } }
   };
   const sourceItem = (id: string, source: SourceRow): PrivateGallerySource => ({ id, title: source.title,
     videoCount: source.videoCount, connected: access.isConnected(source.root) });
@@ -956,9 +988,9 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
         }
         const latest = project(image, row.index, eligible(catalogue, image), playable(catalogue, image), refreshable(catalogue, image), thumbnailEditable(catalogue, image));
         // Re-reading the same record does not invalidate another unchanged draft.
-        if (latest.persistedRevision === row.persistedRevision) { latest.display.revision = row.display.revision; }
+        if (hasDetails(row) && latest.persistedRevision === row.persistedRevision) { latest.display.revision = row.display.revision; }
         Object.assign(row, latest);
-        return trusted(event) ? { status: 'ready', item: { ...row.display, id: args[0], tags: [...row.display.tags] } }
+        return trusted(event) ? { status: 'ready', item: { ...latest.display, id: args[0], tags: [...latest.display.tags] } }
           : { status: 'unavailable' };
       } finally { pending = false; }
     } catch { return { status: 'unavailable' }; }
@@ -970,7 +1002,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
       if (!request) { return { status: 'invalid' }; }
       if (pending) { return { status: 'busy' }; }
       const row = issued.get(request.id);
-      if (!row) { return { status: 'unavailable' }; }
+      if (!hasDetails(row)) { return { status: 'unavailable' }; }
       if (!row.display.editable) { return { status: 'invalid' }; }
       if (request.revision !== row.display.revision) { return { status: 'conflict' }; }
       pending = true;
@@ -996,7 +1028,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
     if (!value) { return { status: 'unavailable' }; }
     if (pending) { return { status: 'busy' }; }
     const row = issued.get(value.id);
-    if (!row) { return { status: 'unavailable' }; }
+    if (!hasDetails(row)) { return { status: 'unavailable' }; }
     if (value.revision !== row.display.revision) { return { status: 'conflict' }; }
     pending = true;
     const previous = retireOriginal();
@@ -1174,7 +1206,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
     if (pending) { return { status: 'busy' }; }
     const id = value.id;
     const row = issued.get(id);
-    if (!row || !row.display.regenerable) { return { status: 'unavailable' }; }
+    if (!hasDetails(row) || !row.display.regenerable) { return { status: 'unavailable' }; }
     if (value.revision !== row.display.revision) { return { status: 'conflict' }; }
     pending = true;
     const controller = new AbortController();
@@ -1246,7 +1278,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
     if (pending) { return { status: 'busy' }; }
     const id = value.id;
     const row = issued.get(id);
-    if (!row || !row.display.refreshable) { return { status: 'unavailable' }; }
+    if (!hasDetails(row) || !row.display.refreshable) { return { status: 'unavailable' }; }
     if (value.revision !== row.display.revision) { return { status: 'conflict' }; }
     pending = true;
     const controller = new AbortController();
@@ -1361,7 +1393,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
     if (pending) { return { status: 'busy' }; }
     const { id } = value;
     const row = issued.get(id);
-    if (!row || !row.display.thumbnailEditable) { return { status: 'unavailable' }; }
+    if (!hasDetails(row) || !row.display.thumbnailEditable) { return { status: 'unavailable' }; }
     if (value.revision !== row.display.revision) { return { status: 'conflict' }; }
     pending = true;
     const controller = new AbortController();
@@ -1688,7 +1720,7 @@ export function registerPrivateGalleryRequest(options: PrivateGalleryRequestOpti
     let playbackDisposal: Promise<void> | undefined;
     try { playbackDisposal = options.playback?.dispose(); } catch { cleanupFailed = true; }
     const disposedPlayback = Promise.resolve(playbackDisposal).catch(() => { cleanupFailed = true; });
-    disposal = Promise.all([access.dispose(), originalDrain, historyDrain, historyResetDrain, playbackDrain, disposedPlayback,
+    disposal = Promise.all([access.dispose(), preparationDrain, originalDrain, historyDrain, historyResetDrain, playbackDrain, disposedPlayback,
       regenerationDrain, sourceConnectionDrain, importDrain, credentialDrain, unprotectedCopyDrain]).then(() => {
       if (cleanupFailed) { throw new Error('Private gallery cleanup unavailable'); }
     });

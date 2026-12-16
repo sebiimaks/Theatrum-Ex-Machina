@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import type { PrivateHubSession, PrivateHubPreviewResponseOptions } from './private-hub-session';
 import type { PrivateHubPreviewKind } from './private-hub-catalogue';
 import { createPrivateBrowserProtocolHandler, createPrivateUnlockProtocolHandler, isPrivateBrowserRequestAllowed,
-  isPrivateUnlockRequestAllowed, createPrivateConversionProtocolHandler, isPrivateConversionRequestAllowed, PRIVATE_BROWSER_ENTRY_URL } from './private-browser-protocol';
+  isPrivateUnlockRequestAllowed, createPrivateRecoveryProtocolHandler, isPrivateRecoveryRequestAllowed, createPrivateConversionProtocolHandler, isPrivateConversionRequestAllowed, PRIVATE_BROWSER_ENTRY_URL } from './private-browser-protocol';
 
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void;
@@ -365,4 +365,26 @@ test('original HEAD cancels any response body and original authority errors are 
   fails = true;
   const failure = await handler(new Request(url));
   assert.equal(failure.status, 404); assert.equal(await failure.text(), ''); assertPrivate(failure);
+});
+
+
+test('recovery has only index and stylesheet routes with no-script policy on success and refusal', async t => {
+  const { app } = await fixture(t);
+  await fs.promises.writeFile(path.join(app, 'recovery.css'), 'body { color: teal; }');
+  let current = true;
+  const handler = createPrivateRecoveryProtocolHandler({ appDirectory: app, isCurrent: () => current });
+  for (const route of ['/index.html', '/recovery.css']) {
+    assert.equal(isPrivateRecoveryRequestAllowed('theatrum://app' + route, 'GET'), true);
+    const response = await handler(request(route));
+    assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
+    const policy = response.headers.get('Content-Security-Policy');
+    for (const kind of ['script', 'connect', 'img', 'media', 'frame', 'object']) { assert.ok(policy.includes(kind + "-src 'none'")); }
+  }
+  for (const route of ['/main.ABC123.js', '/unlock.js', '/conversion.js', '/gallery.js', '/media/thumbnails/video.jpg', '/original/id/video.mp4']) {
+    assert.equal(isPrivateRecoveryRequestAllowed('theatrum://app' + route, 'GET'), false);
+    const response = await handler(request(route));
+    assert.equal(response.status, 404); assert.match(response.headers.get('Content-Security-Policy'), /script-src 'none'/);
+  }
+  current = false; assert.equal((await handler(request())).status, 404);
+  assert.equal(isPrivateRecoveryRequestAllowed(PRIVATE_BROWSER_ENTRY_URL, 'POST'), false);
 });

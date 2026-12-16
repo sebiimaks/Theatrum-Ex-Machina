@@ -262,6 +262,118 @@ test('pages only display metadata with opaque selection IDs and excludes every s
   assert.equal((await f.page()).items[0].id, item.id);
 });
 
+test('listing multiple pages leaves notes and full-record revisions unread until a row is selected', async t => {
+  const noteReads = Array(98).fill(0);
+  const images = Array.from({ length: noteReads.length }, (_value, index) => {
+    const row = image(index);
+    Object.defineProperty(row, 'notes', { enumerable: true, configurable: true,
+      get: () => { noteReads[index]++; return `Private note ${index}`; } });
+    return row;
+  });
+  const f = fixture(t, images);
+  const first = await f.page();
+  const second = await f.page('', 48);
+  const filtered = await f.page('Video 97');
+  assert.equal(first.items.length, 48); assert.equal(second.items.length, 48);
+  assert.equal(filtered.items[0].title, 'Video 97');
+  assert.deepEqual(noteReads, Array(images.length).fill(0), 'list preparation must not serialize detailed metadata');
+  const selected = await f.detail(f.event, second.items[0].id);
+  assert.equal(selected.status, 'ready'); assert.equal(selected.item.notes, 'Private note 48');
+  assert.ok(noteReads[48] > 0);
+  assert.equal(noteReads.filter((_count, index) => index !== 48).some(count => count !== 0), false);
+  assert.equal(f.reads(), 2, 'selection obtains its own current catalogue read');
+});
+
+test('a listed row has no mutation or original-media authority before detail selection', async t => {
+  const playback = { stop: async () => undefined, dispose: async () => undefined } as unknown as PrivateSourcePlayback;
+  const f = fixture(t, [{ ...image(0), screens: 3 }], ENTRY,
+    async () => { assert.fail('A list item cannot prompt for source access'); }, undefined, playback);
+  f.chooseThumbnail(async () => { assert.fail('A list item cannot prompt for a thumbnail'); });
+  const id = (await f.page()).items[0].id;
+  const selection = { id, revision: 'a'.repeat(32) };
+  for (const handler of [f.regenerate, f.refreshVideo, f.setCustomThumbnail, f.playOriginal]) {
+    assert.deepEqual(await handler(f.event, selection), { status: 'unavailable' });
+  }
+  assert.deepEqual(await f.save(f.event, { ...selection, notes: 'Unselected edit', tags: [] }), { status: 'unavailable' });
+  assert.equal(f.reads(), 1); assert.equal(f.edits.length, 0);
+});
+
+test('cached pages and filters retain issued IDs and preview URLs, while a new gallery rotates both', async t => {
+  const f = fixture(t, Array.from({ length: 98 }, (_value, index) => image(index)));
+  const first = await f.page();
+  const second = await f.page('', 48);
+  const selected = second.items[0];
+  const found = (await f.page('Video 48')).items[0];
+  assert.equal(found.id, selected.id); assert.equal(found.thumbnailUrl, selected.thumbnailUrl);
+  const reversed = await f.list(f.event, { query: '', offset: 48, sort: 'catalogue', direction: 'desc' });
+  const repeated = reversed.items.find((item: any) => item.title === selected.title);
+  assert.equal(repeated.id, selected.id); assert.equal(repeated.thumbnailUrl, selected.thumbnailUrl);
+  assert.deepEqual(await f.page(), first);
+  await f.dispose();
+  const disposeNext = register(f.options);
+  try {
+    const listNext = handlers.get(channels.list)!;
+    const next = await listNext(f.event, { query: 'Video 48', offset: 0 });
+    assert.notEqual(next.items[0].id, selected.id);
+    assert.notEqual(next.items[0].thumbnailUrl, selected.thumbnailUrl);
+    assert.deepEqual(await handlers.get(channels.detail)!(f.event, selected.id), { status: 'unavailable' });
+  } finally { await disposeNext(); }
+});
+
+for (const change of ['replaced', 'reordered'] as const) {
+  test(`late-page selection rejects a source ${change} after the initial list snapshot`, async t => {
+    const images = Array.from({ length: 98 }, (_value, index) => image(index));
+    const f = fixture(t, images);
+    f.read(async () => structuredClone({ images, inputDirs: { 0: { path: '/secret-source', watch: true } } }) as unknown as FinalObject);
+    await f.page();
+    if (change === 'replaced') { images[48] = { ...images[48], fileName: 'replacement.mp4' }; }
+    else { [images[48], images[49]] = [images[49], images[48]]; }
+    const later = await f.page('', 48);
+    assert.equal(later.items[0].title, 'Video 48', 'paging retains the original bounded display snapshot');
+    assert.deepEqual(await f.detail(f.event, later.items[0].id), { status: 'unavailable' });
+    assert.equal(f.edits.length, 0);
+  });
+}
+
+test('editing a row first listed on a later page preserves its catalogue index and invalidates its old revision', async t => {
+  const images = Array.from({ length: 99 }, (_value, index) => image(index));
+  images[0].deleted = true;
+  const f = fixture(t, images);
+  await f.page();
+  const later = await f.page('', 48);
+  const id = later.items[0].id;
+  const selected = (await f.detail(f.event, id)).item;
+  assert.equal(selected.title, 'Video 49');
+  const request = { id, revision: selected.revision, notes: 'Later-page edit', tags: ['Later selected'] };
+  const saved = await f.save(f.event, request);
+  assert.equal(saved.status, 'saved'); assert.equal((f.edits[0] as any).index, 49);
+  assert.equal(images[49].notes, request.notes); assert.equal(images[48].notes, 'Private note 48');
+  assert.notEqual(saved.item.revision, request.revision);
+  assert.deepEqual(await f.save(f.event, request), { status: 'conflict' });
+  assert.equal((await f.page('Later selected')).items[0].id, id);
+});
+
+for (const hash of ['../private-preview', 123]) {
+  test(`an off-page ${typeof hash} invalid hash rejects the initial catalogue before publishing any row`, async t => {
+    const images = Array.from({ length: 98 }, (_value, index) => image(index));
+    images[97].hash = hash as string;
+    const f = fixture(t, images);
+    assert.deepEqual(await f.page(), { status: 'unavailable' });
+    assert.deepEqual(await f.page('Video 0'), { status: 'unavailable' });
+    assert.equal(f.edits.length, 0);
+    images[97].hash = 'hash-97';
+    const recovered = await f.page();
+    assert.equal(recovered.status, 'ready'); assert.equal(recovered.total, images.length);
+    assert.equal(f.reads(), 3, 'failed preparation never publishes a partial cached catalogue');
+  });
+}
+
+test('the gallery refuses more than 100000 active rows even when every row shares a valid preview hash', async t => {
+  const f = fixture(t, Array(100_001).fill(image(0)));
+  assert.deepEqual(await f.page(), { status: 'unavailable' });
+  assert.equal(f.reads(), 1); assert.equal(f.edits.length, 0);
+});
+
 async function sourceFixture(t: TestContext, playback?: PrivateSourcePlayback, extraImages: ImageElement[] = []) {
   const temporary = path.resolve(__dirname, '../tmp');
   await fs.mkdir(temporary, { recursive: true });
@@ -623,6 +735,99 @@ for (const ending of ['lock', 'dispose', 'abort', 'replace-frame', 'stale']) {
     assert.deepEqual(await f.page(), { status: 'unavailable' });
   });
 }
+
+for (const ending of ['lock', 'abort', 'navigate', 'dispose', 'stale'] as const) {
+  test(`large catalogue preparation yields to ${ending} before publishing and disposal drains the abandoned work`, async t => {
+    const images = Array.from({ length: 2049 }, (_value, index) => image(index));
+    let laterRowsRead = false;
+    Object.defineProperty(images[2048], 'cleanName', { enumerable: true,
+      get: () => { laterRowsRead = true; return 'Video 2048'; } });
+    const f = fixture(t, images);
+    let settled = false;
+    const pending = f.page();
+    void pending.then(() => { settled = true; });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(settled, false, 'the event loop gets a turn while catalogue preparation is still pending');
+    assert.equal(laterRowsRead, false);
+    assert.deepEqual(await f.page(), { status: 'busy' });
+    if (ending === 'lock') { f.lock(); }
+    if (ending === 'abort') { f.controller.abort(); }
+    if (ending === 'navigate') { f.contents.emit('did-start-navigation', { isMainFrame: true, url: ENTRY }); }
+    if (ending === 'stale') { f.stale(); }
+    if (ending === 'dispose') {
+      let drained = false;
+      const drain = f.dispose().then(() => { drained = true; });
+      await Promise.resolve();
+      assert.equal(drained, false, 'disposal cannot finish while the preparation yield still owns a snapshot');
+      assert.deepEqual(await pending, { status: 'unavailable' });
+      await drain;
+    } else {
+      assert.deepEqual(await pending, { status: 'unavailable' });
+      await f.dispose();
+    }
+    assert.equal(laterRowsRead, false, 'revocation abandons all later projection');
+    assert.deepEqual(await f.page(), { status: 'unavailable' });
+  });
+}
+
+test('preparation drainage is registered before reentrant disposal from the catalogue reader', async t => {
+  const f = fixture(t);
+  let finish!: (value: FinalObject) => void;
+  let drain: Promise<void> | undefined;
+  let drained = false;
+  f.read(() => {
+    drain = f.dispose().then(() => { drained = true; });
+    return new Promise<FinalObject>(resolve => { finish = resolve; });
+  });
+  const pending = f.page();
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.ok(drain); assert.equal(drained, false);
+    assert.equal(handlers.size, 0, 'revocation removes public handlers immediately');
+  } finally { finish({ images: [image(0)] } as FinalObject); }
+  assert.deepEqual(await pending, { status: 'unavailable' });
+  await drain;
+  assert.equal(drained, true);
+});
+
+test('disposing before scheduled preparation starts never invokes the catalogue reader', async t => {
+  const f = fixture(t);
+  f.read(async () => { assert.fail('Disposed preparation cannot start a catalogue read'); });
+  const pending = f.page();
+  const drain = f.dispose();
+  assert.deepEqual(await pending, { status: 'unavailable' });
+  await drain;
+  assert.equal(f.reads(), 0);
+});
+
+test('a late read from a disposed gallery cannot publish into or remove its successor owner', async t => {
+  const f = fixture(t);
+  let finish!: (value: FinalObject) => void;
+  f.read(() => new Promise<FinalObject>(resolve => { finish = resolve; }));
+  const oldPage = f.page();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  let drained = false;
+  const oldDisposal = f.dispose().then(() => { drained = true; });
+  f.read(async () => ({ images: [image(1)] }) as FinalObject);
+  const disposeNext = register(f.options);
+  try {
+    const nextList = handlers.get(channels.list)!;
+    const next = await nextList(f.event, { query: '', offset: 0 });
+    assert.equal(next.status, 'ready'); assert.equal(next.items[0].title, 'Video 1');
+    assert.equal(drained, false);
+    finish({ images: [image(0)] } as FinalObject);
+    assert.deepEqual(await oldPage, { status: 'unavailable' });
+    await oldDisposal;
+    assert.equal(handlers.get(channels.list), nextList);
+    assert.deepEqual(await nextList(f.event, { query: '', offset: 0 }), next);
+    await f.dispose();
+    assert.equal(handlers.get(channels.list), nextList, 'the old disposer cannot remove the successor handlers');
+  } finally {
+    finish({ images: [image(0)] } as FinalObject);
+    await oldDisposal;
+    await disposeNext();
+  }
+});
 
 test('lock invalidates before callback reentry and consumes all subsequent gallery requests', async t => {
   const f = fixture(t); const { items } = await f.page();

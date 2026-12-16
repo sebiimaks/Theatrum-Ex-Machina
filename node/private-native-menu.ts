@@ -1,7 +1,7 @@
 import { Menu, type MenuItemConstructorOptions } from 'electron';
 
 export interface PrivateNativeMenuOptions {
-  readonly kind: 'password' | 'conversion' | 'hub';
+  readonly kind: 'password' | 'conversion' | 'recovery' | 'hub';
   readonly onClose: () => void;
   readonly onPaste: () => void;
   readonly onSelectAll: () => void;
@@ -89,7 +89,7 @@ function release(owner: Owner): void {
 /** App-global restriction: per-window menus do not protect macOS menu actions. */
 export function acquirePrivateNativeMenu(options: PrivateNativeMenuOptions): PrivateNativeMenuLease {
   if (active?.state === 'poisoned') { reassertRestricted(active); throw cleanupFailure(); }
-  if (active || !options || !['password', 'conversion', 'hub'].includes(options.kind)
+  if (active || !options || !['password', 'conversion', 'recovery', 'hub'].includes(options.kind)
     || typeof options.onClose !== 'function' || typeof options.onPaste !== 'function'
     || typeof options.onSelectAll !== 'function') { throw unavailable(); }
   const { kind, onClose, onPaste, onSelectAll } = options;
@@ -100,7 +100,7 @@ export function acquirePrivateNativeMenu(options: PrivateNativeMenuOptions): Pri
     owner.original = Menu.getApplicationMenu();
     const template: MenuItemConstructorOptions[] = [
       { label: 'Theatrum Ex Machina', submenu: [
-        { id: 'private-native-close', label: kind === 'password' ? 'Cancel unlock' : kind === 'conversion' ? 'Cancel private copy' : 'Lock hub', click: () => invoke(owner, onClose) },
+        { id: 'private-native-close', label: kind === 'recovery' ? 'Cancel recovery' : kind === 'password' ? 'Cancel unlock' : kind === 'conversion' ? 'Cancel private copy' : 'Lock hub', click: () => invoke(owner, onClose) },
         { type: 'separator' }, { role: 'hide' }, { role: 'quit' },
       ] },
       { label: 'Edit', submenu: [
@@ -108,6 +108,7 @@ export function acquirePrivateNativeMenu(options: PrivateNativeMenuOptions): Pri
         { id: 'private-native-select-all', label: 'Select all', click: () => invoke(owner, onSelectAll) },
       ] },
     ];
+    if (kind === 'recovery') { template.splice(1, 1); }
     owner.restricted = Menu.buildFromTemplate(template);
     installationAttempted = true;
     Menu.setApplicationMenu(owner.restricted);

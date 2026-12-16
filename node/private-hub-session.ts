@@ -1,6 +1,7 @@
 import type { FinalObject } from '../interfaces/final-object.interface';
 import { getImageLocations } from '../interfaces/media-locations';
 import { readPrivateHubCatalogue, PRIVATE_HUB_MAX_IMAGE_BYTES, type PrivateHubPreviewKind } from './private-hub-catalogue';
+import { recoverPrivateHubCatalogueForOpening, type PrivateHubCatalogueRecoveryReview } from './private-catalogue-recovery';
 import { readPrivatePreviewSet, resolvePrivatePreviewId } from './private-hub-preview-set';
 import { verifyPrivateHubConversion, isPrivateHubConversionCleanupFailure } from './private-hub-conversion';
 import { createPrivateHubImageResponse } from './private-hub-image-response';
@@ -45,9 +46,23 @@ export interface PrivateHubSessionStatus {
   state: PrivateHubSessionState;
   generation: number;
 }
+export interface PrivateHubCatalogueRecoveryLifetime {
+  readonly signal: AbortSignal;
+  readonly isCurrent: () => boolean;
+}
 export interface PrivateHubSessionOptions {
   /** Main-owned native provider. Never supplied by a renderer. */
   touchId?: PrivateTouchIdProvider;
+  /**
+   * Main-only reviewed recovery, offered only to password-opened, activated hubs.
+   * Runs inside the storage queue: revoke synchronously if needed, but never
+   * await this session's lock/close or queued storage APIs from the callback.
+   */
+  confirmCatalogueRecovery?: (
+    review: Readonly<PrivateHubCatalogueRecoveryReview>, lifetime: Readonly<PrivateHubCatalogueRecoveryLifetime>,
+  ) => Promise<boolean>;
+  /** Classify native teardown uncertainty. Missing/throwing classifiers fail closed. */
+  isCatalogueRecoveryCleanupFailure?: (error: unknown) => boolean;
   /** Revoke main/renderer authority synchronously. Keys are already wiped when this runs. */
   onLock?: (reason: PrivateHubLockReason, revokedGeneration: number) => void;
 }
@@ -61,6 +76,16 @@ export interface PrivateHubSessionPreviewGenerationOptions {
 }
 
 function unavailable(): Error { return new Error('The private hub session is unavailable.'); }
+const catalogueRecoveryCancellations = new WeakSet<Error>();
+function catalogueRecoveryCancelled(): Error {
+  const error = new Error('Private hub catalogue recovery was cancelled.');
+  catalogueRecoveryCancellations.add(error);
+  return error;
+}
+/** Main-only cancellation identity; never inferred from a message or renderer value. */
+export function isPrivateHubCatalogueRecoveryCancelled(error: unknown): error is Error {
+  return error instanceof Error && catalogueRecoveryCancellations.has(error);
+}
 
 function catalogueHashes(catalogue: FinalObject): Set<string> {
   const hashes = new Set<string>();
@@ -117,6 +142,7 @@ export class PrivateHubSession {
   #plaintextCopyCleanupFailure: Error | undefined;
   #conversionCleanupFailure: Error | undefined;
   #storeCleanupFailure: Error | undefined;
+  #recoveryCleanupFailure: Error | undefined;
 
   constructor(options: PrivateHubSessionOptions = {}) { this.#options = { ...options }; }
 
@@ -161,7 +187,7 @@ export class PrivateHubSession {
   }
 
   private beginUnlock(directory: string, password: string, touchId: boolean): Promise<{ generation: number; catalogue: FinalObject }> {
-    if (this.#storeCleanupFailure || this.#conversionCleanupFailure || this.#touchIdCleanupFailure || this.#plaintextCopyCleanupFailure || this.#previewCleanupFailure || this.#opening || this.#draining || this.#state === 'unlocked' || this.#state === 'unlocking') {
+    if (this.#recoveryCleanupFailure || this.#storeCleanupFailure || this.#conversionCleanupFailure || this.#touchIdCleanupFailure || this.#plaintextCopyCleanupFailure || this.#previewCleanupFailure || this.#opening || this.#draining || this.#state === 'unlocked' || this.#state === 'unlocking') {
       return Promise.reject(unavailable());
     }
     this.#state = 'unlocking';
@@ -169,7 +195,9 @@ export class PrivateHubSession {
     const controller = new AbortController();
     this.#unlockController = controller;
     // The coordinator never retains the password in a field, queue, status, or callback.
-    const opened = this.open(directory, password, generation, touchId, controller.signal);
+    let recoveryCancelled = false;
+    const opened = this.open(directory, password, generation, touchId, controller.signal,
+      () => { recoveryCancelled = true; });
     password = '';
     const opening = opened.then(() => undefined, () => undefined);
     this.#opening = opening;
@@ -179,7 +207,7 @@ export class PrivateHubSession {
     });
     let cancel: () => void;
     const cancelled = new Promise<never>((_resolve, reject) => {
-      cancel = () => reject(unavailable());
+      cancel = () => { if (!recoveryCancelled) { reject(unavailable()); } };
       controller.signal.addEventListener('abort', cancel, { once: true });
     });
     return Promise.race([opened, cancelled]).finally(() => controller.signal.removeEventListener('abort', cancel)).then(catalogue => {
@@ -188,7 +216,10 @@ export class PrivateHubSession {
     });
   }
 
-  private async open(directory: string, password: string, generation: number, touchId: boolean, signal: AbortSignal): Promise<FinalObject> {
+  private async open(
+    directory: string, password: string, generation: number, touchId: boolean, signal: AbortSignal,
+    onRecoveryCancelled: () => void,
+  ): Promise<FinalObject> {
     let store: PrivateHubStore | undefined;
     try {
       const pending = touchId ? PrivateHubStore.openWithTouchId(directory, this.#options.touchId!, signal)
@@ -201,9 +232,48 @@ export class PrivateHubSession {
       store.lockSignal.addEventListener('abort', () => {
         if (this.#store === owned) { void this.lock('storage-lock-lost').catch(() => undefined); }
       }, { once: true });
-      await this.ensureActivated(store, generation);
+      const alreadyActivated = await this.ensureActivated(store, generation);
       this.assertOpening(generation, store);
-      const catalogue = await readPrivateHubCatalogue(store);
+      let catalogue: FinalObject | undefined;
+      if (!touchId && alreadyActivated && this.#options.confirmCatalogueRecovery) {
+        // Let the storage transaction discriminate damaged bytes from I/O and
+        // cleanup failures. Catching a failed ordinary read and retrying here
+        // could hide an earlier uncertain descriptor close or lease failure.
+        let revoked = false;
+        const isCurrent = (): boolean => {
+          if (revoked) { return false; }
+          revoked = signal.aborted || this.#generation !== generation || this.#state !== 'unlocking' || owned.locked;
+          return !revoked;
+        };
+        const lifetime = Object.freeze({ signal, isCurrent });
+        const recovered = await recoverPrivateHubCatalogueForOpening(store, { isCurrent, confirm: async review => {
+          if (!isCurrent()) { throw unavailable(); }
+          let confirmed: boolean;
+          try { confirmed = await this.#options.confirmCatalogueRecovery!(review, lifetime); }
+          catch (error) {
+            // The adapter deliberately sanitizes callback errors. Remember
+            // trusted native cleanup uncertainty before that boundary, so a
+            // late callback cannot let close() restore ordinary admission.
+            let uncertain = true;
+            try { uncertain = this.#options.isCatalogueRecoveryCleanupFailure?.(error) !== false; }
+            catch { /* A failed classifier cannot prove native teardown completed. */ }
+            if (uncertain) { this.#recoveryCleanupFailure ??= error instanceof Error ? error : unavailable(); }
+            throw error;
+          }
+          if (!isCurrent()) { throw unavailable(); }
+          return confirmed === true;
+        } });
+        if (recovered.outcome === 'cancelled') {
+          // The reviewed callback has drained. Let open() finish disposing the
+          // store before exposing clean cancellation, instead of the generic
+          // immediate-abort result used for external revocation.
+          onRecoveryCancelled();
+          throw catalogueRecoveryCancelled();
+        }
+        this.assertOpening(generation, store);
+        if (recovered.outcome === 'not-needed') { catalogue = recovered.catalogue; }
+      }
+      catalogue ??= await readPrivateHubCatalogue(store);
       this.assertOpening(generation, store);
       this.#hashes = catalogueHashes(catalogue);
       this.#state = 'unlocked';
@@ -223,6 +293,8 @@ export class PrivateHubSession {
         // its cleanup evidence without exposing filesystem details to the UI.
         if (isPrivateHubStoreCleanupFailure(error)) { this.#storeCleanupFailure ??= error; }
       }
+      if (isPrivateHubCatalogueRecoveryCancelled(error) && !this.#recoveryCleanupFailure
+        && !this.#storeCleanupFailure && !this.#conversionCleanupFailure && !this.#touchIdCleanupFailure) { throw error; }
       throw unavailable();
     } finally { password = ''; }
   }
@@ -231,11 +303,13 @@ export class PrivateHubSession {
     if (this.#generation !== generation || this.#state !== 'unlocking' || store.locked) { throw unavailable(); }
   }
 
-  private async ensureActivated(store: PrivateHubStore, generation: number): Promise<void> {
+  private async ensureActivated(store: PrivateHubStore, generation: number): Promise<boolean> {
     let bytes: Buffer;
+    let alreadyActivated = true;
     try { bytes = await store.readRecord(ACTIVATION_RECORD, 512); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') { throw error; }
+      alreadyActivated = false;
       this.assertOpening(generation, store);
       await verifyPrivateHubConversion(store);
       this.assertOpening(generation, store);
@@ -245,7 +319,7 @@ export class PrivateHubSession {
       this.assertOpening(generation, store);
       bytes = await store.readRecord(ACTIVATION_RECORD, 512);
     }
-    try { this.assertOpening(generation, store); validateActivation(bytes, store.hubId); }
+    try { this.assertOpening(generation, store); validateActivation(bytes, store.hubId); return alreadyActivated; }
     finally { bytes.fill(0); }
   }
 
@@ -277,6 +351,7 @@ export class PrivateHubSession {
           this.#storeCleanupFailure ??= result.reason;
         }
       }
+      if (this.#recoveryCleanupFailure) { throw this.#recoveryCleanupFailure; }
       if (this.#storeCleanupFailure) { throw this.#storeCleanupFailure; }
       if (this.#conversionCleanupFailure) { throw this.#conversionCleanupFailure; }
       if (this.#touchIdCleanupFailure) { throw this.#touchIdCleanupFailure; }

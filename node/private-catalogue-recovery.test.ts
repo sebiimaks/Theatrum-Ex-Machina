@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { NewImageElement } from '../interfaces/final-object.interface';
-import { recoverPrivateHubCatalogue, reviewPrivateHubCatalogueRecovery } from './private-catalogue-recovery';
+import { recoverPrivateHubCatalogue, recoverPrivateHubCatalogueForOpening, reviewPrivateHubCatalogueRecovery } from './private-catalogue-recovery';
 import { PrivateHubStore } from './private-hub-store';
 import { PrivateHubSession } from './private-hub-session';
 import { readPrivateHubProtection } from './private-hub-protection';
@@ -114,6 +114,65 @@ test('a healthy primary never offers or silently restores its older backup', asy
     confirm: async () => { confirmations++; return true; } }), 'not-needed');
   assert.equal(confirmations, 0);
   assert.deepEqual(await fingerprint(f.directory), before);
+});
+
+test('opening recovery returns the validated healthy primary without rereading or reparsing it', async t => {
+  const f = await fixture(t);
+  await f.write('catalogue', Buffer.from(f.original));
+  const nativeOpen = fs.open;
+  const parse = JSON.parse;
+  let reads = 0;
+  let parses = 0;
+  t.mock.method(fs, 'open', async (...args: Parameters<typeof nativeOpen>) => {
+    if (args[0] === f.primary) { reads++; }
+    return nativeOpen(...args);
+  });
+  t.mock.method(JSON, 'parse', (text: string, reviver?: Parameters<typeof parse>[1]) => {
+    const value = parse(text, reviver);
+    if (value?.hubName === catalogue().hubName && Array.isArray(value.images)) { parses++; }
+    return value;
+  });
+  const result = await recoverPrivateHubCatalogueForOpening(f.store, { isCurrent: current,
+    confirm: async () => { throw new Error('Must not prompt'); } });
+  assert.equal(result.outcome, 'not-needed');
+  assert.ok('catalogue' in result);
+  assert.deepEqual(result.catalogue, catalogue(), 'unknown fields survive the validation projection');
+  assert.equal(reads, 1); assert.equal(parses, 1);
+});
+
+for (const answer of [false, true]) {
+  test(`opening recovery does not return the backup projection after ${answer ? 'recovery' : 'cancellation'}`, async t => {
+    const f = await fixture(t);
+    const result = await recoverPrivateHubCatalogueForOpening(f.store, { isCurrent: current, confirm: async review => {
+      assert.deepEqual(review, { videoCount: 1 }); return answer;
+    } });
+    assert.deepEqual(result, { outcome: answer ? 'recovered' : 'cancelled' });
+  });
+}
+
+for (const revoked of ['false', 'throws'] as const) {
+  test(`opening recovery discards a healthy projection when its lifetime ${revoked} after validation`, async t => {
+    const f = await fixture(t);
+    await f.write('catalogue', Buffer.from(f.original));
+    let active = true;
+    const recover = f.store.recoverRecordWithReview;
+    t.mock.method(f.store, 'recoverRecordWithReview', (recordId, options) => recover.call(f.store, recordId, {
+      ...options, validate: bytes => {
+        const valid = options.validate(bytes);
+        assert.equal(valid, true); active = false; return valid;
+      },
+    }));
+    await assert.rejects(recoverPrivateHubCatalogueForOpening(f.store, { isCurrent: () => {
+      if (!active && revoked === 'throws') { throw new Error('Synthetic revoked lifetime'); }
+      return active;
+    }, confirm }), generic);
+  });
+}
+
+test('opening recovery fails closed when a healthy outcome has no validated projection', async t => {
+  const f = await fixture(t);
+  t.mock.method(f.store, 'recoverRecordWithReview', async () => 'not-needed' as const);
+  await assert.rejects(recoverPrivateHubCatalogueForOpening(f.store, { isCurrent: current, confirm }), generic);
 });
 
 test('declining recovery leaves every encrypted file unchanged', async t => {

@@ -459,6 +459,37 @@ test('denies permissions, devices, capture, downloads, navigation, popup, and ti
     (value: { requestHeaders: unknown }) => assert.deepEqual(value.requestHeaders, { Range: 'bytes=1-2' }));
 });
 
+test('retired session callbacks keep denying access while a replacement gallery is open', async t => {
+  const first = fixture(t); const browser = await first.create();
+  const retired = sessions[0]; const oldContents = windows[0].webContents;
+  const details = { isMainFrame: true, requestingUrl: 'theatrum://app/index.html' };
+  const denied = async (contents: MockContents) => {
+    let permissionCalls = 0; let requestCalls = 0; let headerCalls = 0; let captureCalls = 0;
+    retired.permissions(contents, 'fullscreen', (allowed: boolean) => { permissionCalls++; assert.equal(allowed, false); }, details);
+    assert.equal(retired.permissionCheck(contents, 'fullscreen', 'theatrum://app', details), false);
+    assert.equal(retired.devicePermission(), false);
+    retired.display({}, (streams: unknown) => { captureCalls++; assert.deepEqual(streams, {}); });
+    retired.request({ url: details.requestingUrl, method: 'GET', resourceType: 'mainFrame', webContentsId: contents.id },
+      (value: unknown) => { requestCalls++; assert.deepEqual(value, { cancel: true }); });
+    retired.headers({ requestHeaders: { Cookie: 'synthetic', authorization: 'synthetic',
+      'Proxy-Authorization': 'synthetic', REFERER: 'synthetic', Range: 'bytes=1-2' } },
+    (value: unknown) => { headerCalls++; assert.deepEqual(value, { cancel: true, requestHeaders: { Range: 'bytes=1-2' } }); });
+    let prevented = 0;
+    retired.emit('will-download', { preventDefault: () => { prevented++; } });
+    assert.deepEqual([permissionCalls, requestCalls, headerCalls, captureCalls, prevented], [1, 1, 1, 1, 1]);
+    assert.equal((await retired.handler(new Request(details.requestingUrl, { method: 'HEAD' }))).status, 404);
+  };
+  await browser.close();
+  await denied(oldContents);
+  const second = fixture(t); const replacement = await second.create();
+  assert.notEqual(sessions[0], retired);
+  await denied(windows[0].webContents);
+  assert.equal(sessions[0].permissionCheck(windows[0].webContents, 'fullscreen', 'theatrum://app', details), true);
+  assert.deepEqual(replacement.status, { state: 'open', cleanupFailed: false });
+  assert.equal(second.menu.active, true);
+  await replacement.close();
+});
+
 test('lock synchronously destroys the private renderer without waiting for storage or renderer acknowledgement', async t => {
   const { create, delayLock, locks } = fixture(t);
   let release: () => void;
@@ -1586,4 +1617,151 @@ test('interrupted password confirmation is native, Cancel by default, and holds 
   assert.equal(drained, false); assert.equal(f.menu.active, true); assert.equal(invokeHandlers.size, 0);
   finish({ response: 0 }); assert.deepEqual(await work, { status: 'unavailable' });
   await closing; assert.equal(accepted, false); assert.equal(f.menu.active, false);
+});
+
+async function recoveryPrompt(t: TestContext, options: Partial<import('./private-hub-browser').PrivateCatalogueRecoveryPromptOptions> = {},
+  onStart?: () => void) {
+  let started!: () => void; let finish!: (value: { response: number }) => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  const controller = new AbortController();
+  let nativeOptions: any;
+  t.mock.method(dialog, 'showMessageBox', (owner: unknown, value: unknown) => {
+    assert.equal(owner, windows[0]); nativeOptions = value;
+    const pending = new Promise<{ response: number }>(resolve => { finish = resolve; });
+    onStart?.(); started(); return pending;
+  });
+  const pending = PrivateHubBrowser.requestCatalogueRecovery({ review: { videoCount: 3 }, signal: controller.signal,
+    isCurrent: () => true, ...options });
+  await Promise.race([ready, pending.then(() => { throw new Error('Recovery prompt did not open'); })]);
+  return { pending, controller, finish, nativeOptions, window: windows[0], isolated: sessions[0] };
+}
+
+test('catalogue recovery has an owned no-script no-preload capsule and no IPC/media authority', async t => {
+  const f = fixture(t); const prompt = await recoveryPrompt(t);
+  assert.equal(f.menu.callbacks.kind, 'recovery'); assert.equal(invokeHandlers.size, 0);
+  const preferences = prompt.window.options.webPreferences;
+  assert.equal(preferences.javascript, false); assert.equal(Object.hasOwn(preferences, 'preload'), false);
+  assert.deepEqual(prompt.isolated.preloads, []);
+  assert.equal(prompt.isolated.storagePath, null); assert.equal(prompt.isolated.offline, true);
+  assert.equal(prompt.nativeOptions.title, 'Restore catalogue backup?');
+  assert.deepEqual(prompt.nativeOptions.buttons, ['Restore catalogue', 'Cancel']);
+  assert.equal(prompt.nativeOptions.defaultId, 1); assert.equal(prompt.nativeOptions.cancelId, 1);
+  assert.equal(prompt.nativeOptions.signal instanceof AbortSignal, true);
+  assert.match(prompt.nativeOptions.detail, /3 videos/);
+  assert.match(prompt.nativeOptions.detail, /Previews and protection settings will stay current/);
+  assert.match(prompt.nativeOptions.detail, /preserved as encrypted recovery evidence/);
+  for (const route of ['index.html', 'recovery.css']) {
+    const response = await prompt.isolated.handler(new Request('theatrum://app/' + route));
+    assert.equal(response.status, 200); assert.match(response.headers.get('Content-Security-Policy'), /script-src 'none'/);
+  }
+  for (const route of ['gallery.js', 'unlock.js', 'media/thumbnails/video.jpg', 'original/id/video.mp4']) {
+    assert.equal((await prompt.isolated.handler(new Request('theatrum://app/' + route))).status, 404);
+  }
+  for (const permission of ['fullscreen', 'clipboard-read', 'clipboard-sanitized-write', 'media']) {
+    prompt.isolated.permissions(prompt.window.webContents, permission, (allowed: boolean) => assert.equal(allowed, false),
+      { isMainFrame: true, requestingUrl: 'theatrum://app/index.html' });
+  }
+  f.menu.callbacks.onPaste(); f.menu.callbacks.onSelectAll();
+  assert.equal(prompt.window.webContents.pastes, 0); assert.equal(prompt.window.webContents.selections, 0);
+  prompt.finish({ response: 0 }); assert.equal(await prompt.pending, true);
+  assert.equal(prompt.window.destroyed, true); assert.equal(f.menu.releases, 1);
+  assert.deepEqual(prompt.isolated.cleanups.sort(), ['auth', 'cache', 'code', 'connections', 'data', 'dns']);
+});
+
+for (const reason of ['abort', 'close', 'menu', 'suspend', 'stale', 'renderer'] as const) {
+  test(`catalogue recovery ${reason} refuses late approval and keeps admission until native dialog drains`, async t => {
+    const f = fixture(t); let current = true;
+    const prompt = await recoveryPrompt(t, { isCurrent: () => current });
+    let returned = false; void prompt.pending.then(() => { returned = true; });
+    if (reason === 'abort') { prompt.controller.abort(); }
+    else if (reason === 'close') { prompt.window.emit('close', { preventDefault() {} }); }
+    else if (reason === 'menu') { f.menu.callbacks.onClose(); }
+    else if (reason === 'suspend') { powerMonitor.emit('suspend'); }
+    else if (reason === 'renderer') { prompt.window.webContents.emit('render-process-gone'); }
+    else {
+      current = false;
+      assert.equal((await prompt.isolated.handler(new Request('theatrum://app/index.html'))).status, 404);
+    }
+    assert.equal(prompt.window.destroyed, true); assert.equal(prompt.nativeOptions.signal.aborted, true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(returned, false); assert.equal(f.menu.releases, 0);
+    await assert.rejects(PrivateHubBrowser.requestCatalogueRecovery({ review: { videoCount: 0 },
+      signal: new AbortController().signal, isCurrent: () => true }), error => !isPrivateBrowserDisposedFailure(error));
+    prompt.finish({ response: 0 }); assert.equal(await prompt.pending, false);
+    assert.equal(f.menu.releases, 1);
+  });
+}
+
+test('synchronous native adapter revocation cannot escape the reserved dialog drain', async t => {
+  const f = fixture(t); const controller = new AbortController();
+  const prompt = await recoveryPrompt(t, { signal: controller.signal }, () => controller.abort());
+  assert.equal(prompt.window.destroyed, true);
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(f.menu.releases, 0);
+  prompt.finish({ response: 0 }); assert.equal(await prompt.pending, false); assert.equal(f.menu.releases, 1);
+});
+
+test('successful native approval waits for caches and remains revocable during cleanup', async t => {
+  const f = fixture(t); const prompt = await recoveryPrompt(t);
+  let finish!: () => void; prompt.isolated.clearData = () => new Promise<void>(resolve => { finish = resolve; });
+  prompt.finish({ response: 0 });
+  while (!finish) { await new Promise(resolve => setImmediate(resolve)); }
+  assert.equal(prompt.window.destroyed, true); assert.equal(f.menu.releases, 0);
+  prompt.controller.abort(); finish(); assert.equal(await prompt.pending, false); assert.equal(f.menu.releases, 1);
+});
+
+for (const failure of ['cache', 'menu', 'destroy'] as const) {
+  test(`catalogue recovery ${failure} cleanup failure never authorizes or reports proven disposal`, async t => {
+    const f = fixture(t); const prompt = await recoveryPrompt(t);
+    const originalDestroy = prompt.window.destroy;
+    if (failure === 'cache') { cleanupError = true; }
+    if (failure === 'menu') { f.menu.releaseError = true; }
+    if (failure === 'destroy') { prompt.window.destroy = () => { throw new Error('Synthetic destroy failure'); }; }
+    prompt.finish({ response: 0 });
+    await assert.rejects(prompt.pending, error => !isPrivateBrowserDisposedFailure(error));
+    assert.equal(f.menu.releases, 0);
+    if (failure === 'destroy') { prompt.window.destroy = originalDestroy; prompt.window.destroy(); }
+  });
+}
+
+test('native recovery failure is sanitized and marked disposed only after clean retirement', async t => {
+  const f = fixture(t);
+  t.mock.method(dialog, 'showMessageBox', async () => { throw new Error('Synthetic private native details'); });
+  await assert.rejects(PrivateHubBrowser.requestCatalogueRecovery({ review: { videoCount: 0 },
+    signal: new AbortController().signal, isCurrent: () => true }), error => {
+    assert.equal((error as Error).message, 'The private browser is unavailable.'); return isPrivateBrowserDisposedFailure(error);
+  });
+  assert.equal(windows[0].destroyed, true); assert.equal(f.menu.releases, 1);
+});
+
+test('invalid recovery reviews fail before any native ownership and large valid counts remain bounded', async t => {
+  fixture(t);
+  for (const review of [null, {}, { videoCount: -1 }, { videoCount: 1.5 }, { videoCount: Infinity },
+    { videoCount: Number.MAX_SAFE_INTEGER + 1 }, { videoCount: '3' }, { videoCount: 3, path: 'not-allowed' }]) {
+    await assert.rejects(PrivateHubBrowser.requestCatalogueRecovery({ review: review as any,
+      signal: new AbortController().signal, isCurrent: () => true }), isPrivateBrowserDisposedFailure);
+    assert.equal(windows.length, 0); assert.equal(sessions.length, 0);
+  }
+  const prompt = await recoveryPrompt(t, { review: { videoCount: Number.MAX_SAFE_INTEGER } });
+  assert.match(prompt.nativeOptions.detail, /9007199254740991 videos/);
+  prompt.finish({ response: 1 }); assert.equal(await prompt.pending, false);
+});
+
+for (const lifecycle of ['standalone', 'external'] as const) {
+  test(`recovery aborted during initial navigation drains without displaying a native dialog (${lifecycle})`, async t => {
+    const f = fixture(t); const controller = new AbortController();
+    let finish!: () => void; let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    load = () => { started(); return new Promise<void>(resolve => { finish = resolve; }); };
+    t.mock.method(dialog, 'showMessageBox', () => { throw new Error('Revoked initialization must never prompt'); });
+    const pending = PrivateHubBrowser.requestCatalogueRecovery({ review: { videoCount: 3 }, signal: controller.signal,
+      isCurrent: () => true, lifecycle });
+    await ready; controller.abort(); assert.equal(windows[0].destroyed, true);
+    finish(); assert.equal(await pending, false); assert.equal(f.menu.releases, 1);
+  });
+}
+
+test('recovery native Cancel and hidden native acceptance both retire without gallery registration', async t => {
+  const f = fixture(t); const prompt = await recoveryPrompt(t, { visible: false, review: { videoCount: 1 } });
+  assert.equal(prompt.window.shown, false); assert.match(prompt.nativeOptions.detail, /contains 1 video\./);
+  prompt.finish({ response: 1 }); assert.equal(await prompt.pending, false); assert.equal(f.menu.releases, 1);
 });

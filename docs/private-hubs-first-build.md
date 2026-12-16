@@ -26,7 +26,11 @@ If a private window crashes or stops responding, the app locks the hub and close
 
 Reopen the same private hub and check the last change before retrying it. A save may have finished before the app closed; unsaved drafts are not restored. The app authenticates the saved catalogue when opening it and does not silently load an older backup.
 
-Leave the hub’s encrypted files, including `.pending` files and backups, in place. This build has no gallery control for recovering a damaged catalogue. If the hub cannot reopen, keep the complete folder for diagnosis instead of renaming or deleting its files.
+If the saved catalogue cannot be read and a valid encrypted backup is available, password opening offers **Restore catalogue backup?**. Review the video count and choose **Restore catalogue** to continue, or **Cancel** to leave the files unchanged and return to the ordinary workspace. Closing the recovery window also cancels. The app opens the gallery only after restoring and validating the catalogue.
+
+Restoring can undo recent notes, tags, ratings and playback history, remove newer entries, or bring back removed entries. Previews and protection settings stay current. The app retains the backup and preserves any damaged catalogue file as encrypted recovery evidence; this does not restore a complete earlier snapshot of the hub.
+
+Recovery requires the correct password and a previously activated hub. It is not offered for a wrong password, a damaged key header, invalid protection settings or an incomplete first conversion. If no safe backup can be used, keep the complete folder for diagnosis. Leave its encrypted files, including `.pending` files, backups and recovery evidence, in place rather than renaming or deleting them.
 
 ## Change the hub password
 
@@ -194,7 +198,7 @@ Creating a private copy does not remove or encrypt the original `.scaena` file, 
 
 Run `npm run electron:mac:private:test` from the privacy worktree to build an unsigned Apple Silicon test app in `release-test-private/mac-arm64/Theatrum Ex Machina.app`. This command does not publish or install it. The output uses a separate directory from earlier test packages.
 
-The latest reviewed test build is `release-test-private-password-recovery/mac-arm64/Theatrum Ex Machina.app`. It includes JPEG/PNG custom thumbnails and **Finish interrupted password change**. Set `THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-password-recovery` when running `npm run test:private-package:host` against this build. Use a new output-folder name when building another copy so earlier review builds remain available. Folder selection accepts capitalization differences on case-insensitive drives. Catalogue metadata updates are accepted only when the catalogue contents remain unchanged; actual edits still stop conversion. If conversion fails, the message identifies the failed step, such as checking the source, creating encrypted storage, copying previews or verifying the copy.
+The latest local test build is `release-test-private-packaged-memory/mac-arm64/Theatrum Ex Machina.app`. Its packaged main interface, private gallery and post-lock memory were checked with synthetic 1,000- and 100,000-entry hubs. It includes faster large-catalogue gallery preparation and password opening, confirmed catalogue-backup recovery, JPEG/PNG custom thumbnails and **Finish interrupted password change**. Set `THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-packaged-memory` when running `npm run test:private-package:host` against this build. Use a new output-folder name when building another copy so earlier review builds remain available. Folder selection accepts capitalization differences on case-insensitive drives. Catalogue metadata updates are accepted only when the catalogue contents remain unchanged; actual edits still stop conversion. If conversion fails, the message identifies the failed step, such as checking the source, creating encrypted storage, copying previews or verifying the copy.
 
 Open that local app to review the workflow. Close other running copies of Theatrum Ex Machina first so that macOS does not forward the launch to a different running version. Normal catalogue settings are shared unless a separate portable settings directory is selected when launching; the automated acceptance tests use isolated disposable profiles.
 

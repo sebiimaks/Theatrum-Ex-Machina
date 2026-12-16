@@ -267,3 +267,15 @@ test('reopening after retained quarantine preserves cleanup-failure classificati
   assert.throws(() => lease.release(), f.native.isPrivateNativeMenuCleanupFailure);
   assert.throws(() => f.acquire(), f.native.isPrivateNativeMenuCleanupFailure);
 });
+
+
+test('recovery menu has no edit or clipboard actions and only cancels its own current capsule', () => {
+  const f = fixture(); const lease = f.acquire({ kind: 'recovery' }); const restricted = f.current()!;
+  assert.deepEqual(restricted.items.map(item => item.label), ['Theatrum Ex Machina']);
+  const items = menuItems(restricted);
+  assert.deepEqual(items.filter(item => item.click).map(item => item.label), ['Cancel recovery']);
+  assert.deepEqual(items.filter(item => item.role).map(item => item.role), ['hide', 'quit']);
+  action(restricted, 'close')(); assert.equal(f.called.close, 1); lease.release();
+  action(restricted, 'close')(); assert.equal(f.called.close, 1);
+  assert.equal(f.called.paste, 0); assert.equal(f.called.selectAll, 0);
+});

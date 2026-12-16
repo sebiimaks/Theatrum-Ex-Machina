@@ -98,7 +98,7 @@ const expectedStages = crashMode
   ? ['host-started', 'host-created', 'host-restored', 'crash-password-retired', 'crash-gallery-retired',
     'crash-picker-held', 'crash-picker-drained', 'crash-reopened', 'host-closed']
   : hostMode
-  ? ['host-started', 'host-created', 'host-restored', 'host-reopened', 'host-recovery-reviewed', 'host-recovery-reopened', 'host-closed']
+  ? ['host-started', 'host-created', 'host-restored', 'host-reopened', 'host-catalogue-cancelled', 'host-catalogue-review-held', 'host-catalogue-recovered', 'host-recovery-reviewed', 'host-recovery-reopened', 'host-closed']
   : ['packaged-material', 'static-protocols', 'credential-windows', 'private-gallery', 'private-closed'];
 const expectedChecks = hostMode ? {
   'host-started': ['packagedMain', 'ordinaryUiLoaded', 'nativeMenuRegistered', 'syntheticCatalogueLoaded'],
@@ -107,6 +107,12 @@ const expectedChecks = hostMode ? {
   'host-restored': ['privateDestroyed', 'ordinaryRestored', 'menuRestored', 'ordinaryUnchanged'],
   'host-reopened': ['nativePasswordUnlock', 'notesPersisted', 'previewDecoded', 'privateIsolated', 'noDiskCache'],
   'host-closed': ['privateDestroyed', 'ordinaryRestored', 'ordinaryClosed', 'settingsSaved', 'noPrivateRecentWrites'],
+  'host-catalogue-cancelled': ['authenticatedBackupReview', 'countOnlyConfirmation', 'cancelDefault',
+    'recoveryParentIsolated', 'noRecoveryBridge', 'cancellationUnchanged', 'ordinaryRestored'],
+  'host-catalogue-review-held': ['parentDestroyed', 'dialogAbortRequested', 'ordinaryPaused', 'menuRestricted',
+    'pendingConfirmationDraining', 'encryptedFilesUnchanged'],
+  'host-catalogue-recovered': ['lateAcceptanceRejected', 'catalogueRestored', 'encryptedEvidenceVerified', 'backupPreserved',
+    'otherRecordsUnchanged', 'savedNotesPreserved', 'previewDecoded', 'ordinaryPaused', 'noDiskCache'],
   'host-recovery-reviewed': ['credentialsCleared', 'wrongCredentialsBeforeConfirmation', 'nativeConfirmationDefaultCancel',
     'cancelledRecoveryUnchanged', 'ordinaryPaused', 'ordinaryUnchanged'],
   'host-recovery-reopened': ['confirmedRecoveryLocked', 'ordinaryRestoredAfterRecovery', 'stagedEnvelopeAdopted',

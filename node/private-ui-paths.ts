@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import type * as Electron from 'electron';
 
-const directories = ['private-unlock', 'private-conversion', 'private-gallery'] as const;
+const directories = ['private-unlock', 'private-conversion', 'private-gallery', 'private-recovery'] as const;
 const preloads = ['private-password-preload.cjs', 'private-conversion-preload.cjs', 'private-gallery-preload.cjs'] as const;
 type PrivateUiPath = typeof directories[number] | typeof preloads[number];
 const moduleRoot = path.resolve(__dirname, '..');
@@ -27,7 +27,7 @@ export function getPrivateUiPath(name: PrivateUiPath): string {
   return path.join(root, name);
 }
 
-/** Map only this main module's three known asset directories, never a request path. */
+/** Map only this main module's known asset directories, never a request path. */
 export function resolvePrivateUiDirectory(directory: string): string {
   for (const name of directories) {
     if (directory === path.join(moduleRoot, name)) { return getPrivateUiPath(name); }

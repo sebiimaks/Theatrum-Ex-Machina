@@ -10,7 +10,7 @@ import type { PrivateHubSession } from './private-hub-session';
 
 const repository = path.resolve(__dirname, '..');
 const resources = path.join(repository, 'tmp', 'private-ui-resources');
-const directories = ['private-unlock', 'private-conversion', 'private-gallery'] as const;
+const directories = ['private-unlock', 'private-conversion', 'private-gallery', 'private-recovery'] as const;
 const preloads = ['private-password-preload.cjs', 'private-conversion-preload.cjs', 'private-gallery-preload.cjs'] as const;
 const names = [...directories, ...preloads];
 type Runtime = { versions: { electron?: string }; type?: string; resourcesPath?: unknown; env?: Record<string, string> };
@@ -149,7 +149,7 @@ async function packagedProtocol(t: TestContext) {
   const api = evaluate<typeof Protocol>('private-browser-protocol', directory, runtime,
     name => name === './private-ui-paths' ? ui : require(name));
   for (const [name, script, style] of [
-    ['private-unlock', 'unlock.js', 'unlock.css'], ['private-conversion', 'conversion.js', 'conversion.css'], ['private-gallery', 'gallery.js', 'gallery.css'],
+    ['private-unlock', 'unlock.js', 'unlock.css'], ['private-conversion', 'conversion.js', 'conversion.css'], ['private-gallery', 'gallery.js', 'gallery.css'], ['private-recovery', 'recovery.css', 'recovery.css'],
   ]) {
     await fs.promises.mkdir(path.join(unpacked, name), { recursive: true });
     await fs.promises.mkdir(path.join(archive, name), { recursive: true });
@@ -163,6 +163,7 @@ async function packagedProtocol(t: TestContext) {
   const factories = [
     { directory: 'private-unlock', script: 'unlock.js', make: () => api.createPrivateUnlockProtocolHandler({ appDirectory: path.join(archive, 'private-unlock'), isCurrent: () => true }) },
     { directory: 'private-conversion', script: 'conversion.js', make: () => api.createPrivateConversionProtocolHandler({ appDirectory: path.join(archive, 'private-conversion'), isCurrent: () => true }) },
+    { directory: 'private-recovery', script: 'recovery.css', make: () => api.createPrivateRecoveryProtocolHandler({ appDirectory: path.join(archive, 'private-recovery'), isCurrent: () => true }) },
     { directory: 'private-gallery', script: 'gallery.js', make: () => api.createPrivateBrowserProtocolHandler({ appDirectory: path.join(archive, 'private-gallery'), isCurrent: () => true, hub, generation: 7 }) },
   ];
   return { root, archive, unpacked, factories };

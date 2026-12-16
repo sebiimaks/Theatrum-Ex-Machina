@@ -13,6 +13,8 @@
     "private-conversion/index.html",
     "private-conversion/conversion.css",
     "private-conversion/conversion.js",
+    "private-recovery/index.html",
+    "private-recovery/recovery.css",
     "private-gallery/index.html",
     "private-gallery/gallery.css",
     "private-gallery/gallery.js"
@@ -33,6 +35,8 @@
     "private-conversion/index.html",
     "private-conversion/conversion.css",
     "private-conversion/conversion.js",
+    "private-recovery/index.html",
+    "private-recovery/recovery.css",
     "private-gallery/index.html",
     "private-gallery/gallery.css",
     "private-gallery/gallery.js",

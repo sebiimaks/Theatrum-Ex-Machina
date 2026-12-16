@@ -1,6 +1,13 @@
-# Private-hub development validation — updated 8 October 2026
+# Private-hub development validation — updated 12 November 2026
 
 This record covers experimental storage, generation, browser isolation, the dedicated password/opening and private-copy workflows, the normal-application pause boundary, the saved-document/application transition adapters, the connected ordinary renderer safeguards, the main host lifecycle integration, and the private gallery with collections and sorting, encrypted notes/tag/rating editing, optional encrypted playback history and metric resets, isolated original-video playback, native source selection, session source-folder connections, saved-location changes and read-only saved-file checks, manual selected-video batch import, reviewed source-folder discovery, saved source-folder addition, per-video encrypted preview regeneration and single-location technical metadata refresh, custom JPEG and static PNG thumbnail import, encrypted automatic-lock settings, authenticated password changes, verified unprotected copies, and native menu/clipboard controls. It is not an application release. The latest macOS development build enables native File menu entry for the password workflow; earlier milestones below describe its previously disabled state. All published verification results below use synthetic catalogue and media fixtures. Touch ID work is deferred at the user's request.
+
+## Full-host bounded lifetime check — 12 November 2026
+
+- Reused the unsigned 10 November packaged test build on dirty `private-hubs` at `b7bb257c9b511f2aab82e051124394a6c68debb0`; no production or installed-app change.
+- Synthetic 100,000-entry controls completed 20 notes saves, 1,200 page changes and 40 private sessions. Continuous post-lock private memory changed 16.84 MiB from cycles 2–10; five fresh two-cycle process endpoints ranged 69.53–71.85 MiB.
+- Encrypted primary/backup revisions and all other catalogue data were authenticated; previews, ordinary catalogue contents, isolation, restoration, listener baselines, leases and recorded process exits passed. Warm files, whole-host restarts; a persistent ordinary host/private child remains unvalidated.
+- See [full measurements and limitations](private-hubs-startup-performance.md#full-host-savelock-cycles-across-bounded-process-lifetimes--12-november-2026) and workspace evidence `tmp/private-full-process-lifetime-stage-20261112`.
 
 ## Earlier checkout and native helper build
 
@@ -23,6 +30,307 @@ The table above records the earlier integration milestones before commit `0bfe18
 ## Checks
 
 Run commands from the repository root above, with `TMPDIR="$PWD/tmp"` for filesystem tests.
+
+### Bounded process lifetimes — 10 November 2026
+
+On dirty `private-hubs` at HEAD `b7bb257c9b511f2aab82e051124394a6c68debb0`, matched diagnostic controls reused the verified November 10 test package. Ten protected-prompt pairs in one process grew **16.375 MiB** from pairs two to ten. Five fresh processes running two pairs each ended within **45.33–46.06 MiB**. The bounded groups reuse the same synthetic hub/profile without deletion or manual cache clearing. This supports bounded accumulation for the prompt/session workload, not full-gallery acceptance or a production subprocess implementation.
+
+All 40 private sessions, 120 post-operation checkpoints, 40 availability queries, six final lease checks and 7,839 file inspections passed. Normal shutdown, main-child closure and disappearance of 58 recorded Electron/renderer process identities gated completion/restart. Helper closure is confirmed by unmodified production lease barriers; the inventory is not exhaustive OS-service monitoring. Extra startups/baselines and verification work are reported separately. Fresh partitions, permanent denials, cancellation and cleanup remain intact.
+
+Only two diagnostic drivers and records changed; 42 unrelated pending files were preserved. Both smokes, completed-report checks, syntax/whitespace and independent review passed. No new build, commit, push or installation occurred. See the [bounded-lifetime report](./private-hubs-startup-performance.md#bounded-process-lifetimes--10-november-2026) for exact commands, reused package provenance, results and limits. Full-gallery/save/Lock and ordinary-host handoff are the next acceptance step.
+
+### Session infrastructure without windows — 10 November 2026
+
+On dirty `private-hubs` at HEAD `b7bb257c9b511f2aab82e051124394a6c68debb0`, two fresh matched-driver controls used a newly verified local test package. Twenty protected sessions without windows reproduced **14.000 MiB** growth from pairs two to ten, versus **15.312 MiB** for twenty real protected prompts. Exact-version Electron source confirms native contexts have an owning registry cleared during process shutdown. This identifies a retention mechanism and workload, not all allocation owners or retained plaintext. Production behavior remains unchanged.
+
+Both controls preserved fresh partitions, permanent denials, revocation, availability/lease cleanup and cache clearing. Forty private sessions, 120 post-operation checkpoints, package/encrypted identities and 3,900 persistent-file inspections passed. No retired renderer, listener accumulation, sampler error or unexpected lifecycle event was observed. Browser/protocol tests passed 118 + 18 cases. The build's sandboxed GUI verification initially aborted; the same artifact passed approved verification outside the sandbox. The earlier package/raw fixtures were absent, so historical summaries are contextual rather than the current comparison artifacts.
+
+Only diagnostic drivers and investigation records changed; all 42 unrelated pending files were preserved. The next experiment should test bounded fresh-process groups while retaining cleanup/authority barriers. See the [session-infrastructure report](./private-hubs-startup-performance.md#session-infrastructure-without-windows--10-november-2026) for full build provenance, commands, source links, results and limitations. Nothing was installed, committed, pushed or promoted.
+
+### Availability work without private windows — 30 October 2026
+
+On dirty `private-hubs` at HEAD `b7bb257c9b511f2aab82e051124394a6c68debb0`, two matched controls reused the unchanged callback-scope test package. Each completed twenty genuine header/lease/native availability checks. One created no windows or sessions; the other used twenty protected prompts and waited for query completion before actual cancellation. Both awaited production cleanup; an independent lease reacquisition/release after measurement passed.
+
+Main private-memory growth from pair two to ten was **0.234 MiB without windows** and **16.312 MiB with prompts**. The availability work alone did not reproduce the trend. Fresh session/window lifetime, callbacks and runtime bookkeeping remain candidates; allocation ownership and an unbounded leak are not established.
+
+All twenty private sessions and 120 post-operation checkpoints passed. Native availability returned unavailable in this unsigned build; authentication/enrollment were not exercised. Listener counts stayed at baseline, package/encrypted identities held, and 3,882 persistent-file inspections passed. No unexpected lifecycle event or sampler error occurred. Only diagnostics and records changed; privacy protections and other pending work were preserved.
+
+See the [matched-control report](./private-hubs-startup-performance.md#availability-work-without-private-windows--30-october-2026) for exact commands, reused package provenance, results and limitations.
+
+### Prompt/gallery retention controls — 27 October 2026
+
+The dirty `private-hubs` checkout at HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` reused the existing callback-scope test package without production changes. Typed weak observations distinguish prompt and gallery wrappers. Three matched-driver runs completed ten full 100,000-entry open/page/Lock cycles, twenty application cancellations and twenty standalone protected-prompt cancellations. Standalone prompts use real packaged callbacks, default system lifecycle coverage, native cancellation, awaited cleanup and the existing availability query, with no ordinary renderer or coordinator.
+
+Main private-memory growth across groups two to ten was **18.142/16.297/15.266 MiB**. Full-run surviving windows/contents are gallery wrappers; no prompt window or WebContents wrappers survived its final checkpoint. The standalone result shows that growth can occur without the ordinary renderer or opening/application coordinator. Wrapper ownership and native allocation sizes remain unresolved. The standalone comparison removes multiple components and has different collection pressure; no per-session cost or memory fix is established.
+
+All 60 private sessions, 180 post-close renderer checkpoints, 600 paging transitions and forty actual cancellations passed their checks. Listener snapshots stayed at their own baselines; package/encrypted identities held; 5,902 persistent-file checks passed. There were 2 transient image errors with decoded final pages. No unexpected quit occurred in these runs; the older interruption remains unresolved. Syntax, whitespace, identities and independent review passed. Only diagnostic code and documentation changed; no new build, commit, push or installation occurred.
+
+See the [retention-control report](./private-hubs-startup-performance.md#prompt-and-gallery-retention-controls--27-october-2026) for exact commands, reused artifact identity, data and interpretation limits.
+
+### Callback construction scope — 18 October 2026
+
+On the dirty `private-hubs` checkout at full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a`, persistent session and playback callbacks now originate outside the initializer's window-local scope. Callback logic, registration order, fresh sessions, denial handlers, cancellation and cleanup remain unchanged. **282 targeted tests** passed, including a new retired-session regression. The native privacy suite passed two phases, 18 scans, 344 profile files and 2,584 encrypted-file checks, with no observed network connections.
+
+An unsigned local test package was built at `release-test-private-callback-scope/mac-arm64/Theatrum Ex Machina.app`. Only `node/private-hub-browser.js` changed among 933 archived files; rebuilt helper code/data sections match, while build metadata differs. A fresh matched old/new comparison completed ten 100,000-entry open/page/Lock cycles each, followed by ten cancellation pairs on the new build with the same driver. Full-run reachable window wrappers fell from **20 to 10**, but main private-memory growth across cycles two to ten was **16.985/18.079 MiB**: no measured improvement. The new cancellation control grew **16.234 MiB** and finished with **18** reachable window wrappers. Session wrappers persisted and measured listener counts stayed at baseline.
+
+All 1,200 paging transitions and twenty cancellations passed. No retired renderer survived 180 checkpoints. There were 1/12 full-run transient image errors, with decoded final pages; individual error causes remain unattributed. All 60 private sessions passed isolation/cache checks, package/encrypted identities held, and 5,930 persistent file checks passed. The refactor is a reachability improvement, not a demonstrated memory fix; native allocation ownership and the earlier unrelated control quit remain unresolved.
+
+See the [callback-scope report](./private-hubs-startup-performance.md#callback-construction-scope-comparison--18-october-2026) for exact build command, repository/branch/commit/dirty-state provenance, artifact and archive hashes, raw fixtures, measurements and limitations. No commit, push, promotion, publication or installed-app change occurred.
+
+### Session and listener retention — 18 October 2026
+
+The same dirty `private-hubs` checkout at full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` reused the verified test package without production changes. A weak-reference/listener diagnostic completed ten full 100,000-entry open/page/Lock cycles and a control of twenty actual password-prompt cancellations, grouped into ten pairs. Main private memory grew **17.126/17.344 MiB** from cycle/pair two to ten, with descriptive slopes **2.181/2.109 MiB per group**. Catalogue unlocking is therefore not necessary for the observed growth, but different transitions and collection pressure prevent a per-session allocation attribution.
+
+Every post-close listener snapshot matched its own baseline. Both runs ended with 20 Session and 20 destroyed-window wrappers still weakly reachable; no retired renderer remained at any of 120 checkpoints. Full-run WebContents/menu counts were 10/0; control counts were 18/18. WeakRef survival is not proof of a root, leak or memory erasure. Source-level shared callback scope remains a hypothesis for a future controlled comparison; no denial handler was removed or session reused.
+
+All 600 full-run paging transitions and 20 control cancellations passed. Seventeen transient image errors occurred, with all final visible pages decoded. All 40 private sessions passed isolation, sandboxing, nonpersistence and cache checks; encrypted/package identities and 3,952 persistent file checks passed. One earlier control stopped after eight reported pairs on an unexplained host quit; it is preserved separately and excluded from completed-run statistics. The retry added numeric lifecycle observers and completed with no such event. Benchmark syntax, whitespace, identities and independent review passed; no production suite or build was repeated.
+
+See the [session/listener report](./private-hubs-startup-performance.md#session-and-listener-retention-after-lock--18-october-2026) for commands, measurements, failed-control details and interpretation limits. Evidence is under `tmp/private-session-retention-stage`. Only benchmark code and documentation changed; no installation, commit, push or promotion occurred.
+
+### Longer packaged-session memory — 18 October 2026
+
+The same dirty `private-hubs` checkout at full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` passed preflight. The existing `release-test-private-packaged-memory` test package was reused after verifying all 26 material identities and its 20-file unpacked inventory. No package was rebuilt. Only the benchmark launcher's maximum cycle count changed from five to ten; production code and privacy policy were preserved.
+
+Two fresh 100,000-entry packaged processes completed ten open/page/Lock sequences each. A smaller post-lock memory trend reproduced: at 30 seconds after Lock, main private memory rose from **66.4/66.2 MiB at cycle two to 84.5/82.7 MiB at cycle ten**, with descriptive median slopes of **2.236/2.189 MiB per cycle**. Main heap growth was much smaller and external allocations stayed around 4.03 MiB. Aggregate final memory was below initial baselines because other process categories changed; it must not be used to dismiss the main-process trend. Allocation ownership remains unresolved, and no leak-free claim or lifecycle fix follows from these counters.
+
+All 20 functional/privacy sequences and 1,200 paging transitions passed. No private renderer survived any of 120 post-lock checkpoints; 40 private sessions retained isolation, sandboxing, nonpersistence and zero observed disk cache. Thirteen image-error events occurred during paging, but all final visible pages decoded; causes were not paired with individual requests. Encrypted/package data stayed unchanged, and 3,953 persistent file checks passed configured canaries. Syntax, whitespace, source identities and independent numerical review passed. No full regression suite was repeated.
+
+See the [longer packaged-session report](./private-hubs-startup-performance.md#longer-packaged-sessions-and-retained-memory--18-october-2026) for exact commands, artifact identity, cycle results, instrumentation limits and the next ownership/cancellation control. Evidence is under `tmp/private-packaged-long-session-stage`. Existing deny-access handlers and never-reuse session policy remain intact. No installation, commit, push or promotion occurred.
+
+### Packaged full-host memory after Lock — 16 October 2026
+
+The expected dirty `private-hubs` checkout at full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` produced a new local test package through `npm run electron:mac:private:test`, using `THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-packaged-memory`. Packaging, startup/media/licensing verification and all 12 packaging tests passed. The app is in `release-test-private-packaged-memory/mac-arm64/Theatrum Ex Machina.app`; it was not installed or released.
+
+The exact packaged main/ordinary Angular UI completed seven synthetic private open/page/Lock cycles: one at 1,000 entries and two fresh processes with three cycles each at 100,000 entries. Seeding ran in a separate process; private references were released before post-lock sampling. Large-hub sampled aggregate peaks were 1,105/1,106 MiB. At 30 seconds after Lock, totals were 485–559 MiB against approximately 533 MiB ordinary baselines; main private memory was 65.7–71.3 MiB against 64.7–65.3 MiB baselines. Most large post-lock allocations were naturally reclaimed by the five-second checkpoint on first opening and between ten and twenty seconds on reopen. This establishes reclamation, not allocation ownership or memory erasure.
+
+All 420 paging transitions passed. Real large-hub Lock-to-ordinary-restoration took 44.4–51.5 ms. No private renderer survived any post-lock checkpoint; all private sessions retained isolation, sandboxing, nonpersistence and zero observed disk cache. Encrypted data and package identities remained unchanged, and 5,927 persistent file checks found no configured password/canary in tested encodings. No production policy or implementation changed; all eight measured source hashes remain unchanged. Syntax, whitespace and independent review passed.
+
+See the [packaged memory report](./private-hubs-startup-performance.md#packaged-full-host-memory--16-october-2026) for the exact build command, full checkout identity, artifact path, fixture commands and interpretation. Logs and results are under `tmp/private-packaged-memory-stage`. No confirmed leak requires a fix from these trials; smaller/longer-term retention, diverse media and other platforms remain unverified. No installed app, commit, push or production branch changed.
+
+### Native navigation and Lock during thumbnail retries — 16 October 2026
+
+The same dirty `private-hubs` checkout at full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` passed preflight with the expected fork origin and `vha.releaseWorktree=false`. No production code changed. A new opt-in native diagnostic observes actual pending 300/600 ms retries under the unchanged four-image/128 MiB reservation limit, then uses the real navigation or Lock control.
+
+**20 interruption cases passed across 10 sessions**, with both retry delays covered in fresh and reopened 1,000- and 100,000-entry hubs. All pending navigation-cohort timers were cancelled and none fired afterward; retired images had no sources, visibility or DOM connection. Every real Lock destroyed its window, revoked the old generation, drained tracked work and completed cleanup. During at least 1.2 seconds afterward, no further preview call, read or decryption occurred, and explicit old-generation preview attempts were denied before reading storage. Lock success does not claim observable callback counts after renderer destruction.
+
+The runs also passed 600 independent paging transitions, nonpersistent-session/cache/default-session checks and scans of **3,005 files**. Each compiled fixture verified 778 source/output/asset identities; eight production hashes remained unchanged. Timer method tests preserve native semantics and include an uncancelled-callback negative control. Syntax, whitespace and independent review passed. The full production regression suite was not repeated.
+
+See the [retry interruption report](./private-hubs-startup-performance.md#navigation-and-lock-during-pending-thumbnail-retries--16-october-2026) for exact checkout identity, commands, artifacts, results and limits. Evidence is under `tmp/private-retry-interruption-stage`. No package, installation, commit, push or promotion occurred. Packaged-app memory, varied/adversarial media and cross-platform coverage remain outstanding.
+
+### Longer compiled sessions and admission retries — 15–16 October 2026
+
+Preflight confirmed the same dirty `.` checkout, branch `private-hubs`, full HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a`, fork origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` and `vha.releaseWorktree=false`. Earlier pending work was preserved. This stage changes benchmark instrumentation/documentation only; all eight measured production hashes remain unchanged.
+
+Two fresh compiled processes each completed **25 open/page/lock cycles** at 100,000 entries and 20 seconds additional final idle. Sampled aggregate peaks were 929/954 MiB. Final two-second locked readings of 709/743 MiB fell to 343/374 MiB during longer idle, with the main-process decrease observed roughly 7–12 seconds after close. Final memory still exceeded baseline by 118/149 MiB. This supports delayed reclamation rather than a whole catalogue accumulating each cycle; it does not identify allocation owners or exclude smaller leaks. All 3,000 primary transitions were correct; per-cycle card-ready p95 was 4.6–5.4 ms and all final visible pages decoded.
+
+A separate 25-cycle diagnostic confirmed 25 preview-admission rejections at the unchanged four-image/128 MiB bound. The same cycles had 25 renderer errors, all subsequently retired during navigation. No whole-preview read or decryption failed, and final pages decoded; counters do not pair individual errors with requests. A focused native saturation check then kept the affected page open: six/17 failed elements in two sessions **all recovered automatically on the same elements** after capacity was released, in about 340/356 ms. Zero preview reads occurred while the budget was full. No increased limit, policy change, manual retry or reload was used.
+
+The first long attempt failed in cycle 18 while hidden and lacks final verification; its 17 completed cycles remain excluded. Controlled hiding independently reproduced deferred image loading that recovered after showing the same page. This establishes a visibility mechanism, not the precise cause of the historical failure. Foreground timing now rejects observed hidden intervals; production background policies are unchanged.
+
+Smoke, visibility, primary, image-diagnostic and retry runs completed **85 sessions and 5,100 burst transitions** across six measured processes. All passed isolated nonpersistent sessions, zero private disk-cache/default-session requests, expected cards, final decoding and measured disposal checks. Canary scans covered **4,960 files**; every compiled fixture verified 778 source/output/asset identities. Observer identity/body-preservation tests, syntax, whitespace and independent review passed. The full production suite was not repeated; no application package, installed app, commit, push or promotion changed.
+
+See the [long-session report](./private-hubs-startup-performance.md#longer-compiled-sessions-and-transient-image-errors--1516-october-2026) for exact commands, artifacts, memory-sampling limits and evidence under `tmp/private-long-session-stage`. Remaining work includes residual allocation ownership, full packaged-app memory, varied/adversarial data, native lock/navigation during retry, clip seeking and cross-platform recovery.
+
+### Compiled-code memory comparison — 14 October 2026
+
+The same dirty `private-hubs` checkout at `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` was checked again before work. Benchmark-only tooling now compiles production TypeScript into a fresh workspace fixture, preserves fixed UI/native helper paths, and verifies all input/output identities. Prior changes were preserved; no production code changed in this stage.
+
+Three alternating source/compiled pairs per size used the same synthetic 10,000- and 100,000-entry hubs. Compiled Electron processes loaded 59 emitted production modules and no TypeScript compiler, loader or source modules. At 100,000 entries, sampled aggregate peaks were **909–945 MiB compiled versus 1,080–1,086 MiB source**, with about 130–135 MiB less idle aggregate memory. These are benchmark measurements with shared-page double counting, warm fingerprinted fixtures and incomplete sampling of synchronous spikes, not packaged-app requirements or exact loader ownership. Compiled card-ready p95 was 4.5–5.3 ms and its maximum 5.7 ms; initial loading times overlapped the source-mode control.
+
+A separate five-cycle compiled run produced locked aggregate readings of **678 → 710 → 708 → 713 → 716 MiB**. Main lifetime RSS rose through cycle 4 before remaining unchanged in cycle 5. This roughly 36-second observation does not establish a long-term plateau or exclude leaks. Two transient image errors occurred during these bursts, with final visible decoding successful; their cause and the earlier unexplained failures remain unresolved.
+
+Smoke, primary and five-cycle runs completed **33 sessions and 1,980 transitions** with all session-isolation, cache, page-correctness, image-decoding and measured teardown checks passing. Canary scans covered 4,204 files. Each compiled payload verified 524 source/type inputs, 220 outputs, 16 assets, compiler/configuration identity and unchanged encrypted fixture contents. Production TypeScript compilation, benchmark syntax, whitespace and independent review passed; the full production suite was not repeated. No application package, installed app, commit, push or release changed.
+
+See the [compiled-code report](./private-hubs-startup-performance.md#compiled-code-memory-comparison--14-october-2026) for exact commands, full checkout identity, artifact paths, limitations and evidence under `tmp/private-compiled-memory-stage`. Next steps are longer compiled sessions and allocation-lifetime investigation, adversarial catalogues, varied media and full packaged/platform coverage.
+
+### Peak memory and rapid paging — 14 October 2026
+
+Workspace preflight confirmed `.`, branch `private-hubs`, HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a`, expected fork origin and `vha.releaseWorktree=false`. Pending recovery/opening/gallery changes were preserved. This stage adds benchmark-only memory/paging probes and documentation; all eight measured production source hashes remain unchanged.
+
+Three fresh Electron processes per size, each with one reopening, covered 10,000- and 100,000-entry synthetic private hubs. The fixture now includes 960 encrypted previews. Each session performed 60 real button-driven page transitions across 20 pages, preserving disabled controls, cancellation and the real private store/protocol. A temporary benchmark catalogue reference is released after unlock to match the opening coordinator.
+
+At 100,000 entries, catalogue-order card-ready p95 was 4.6–5.1 ms and the maximum 6.1 ms. Final visible decoding and a paint opportunity required another 32–39 ms after the burst. A separate name-sort diagnostic had p95 of 26–33 ms. All accepted pages had the expected identities and 48-card limit; no stale page replaced the final view. The no-memory-sampler control overlapped primary paging timings.
+
+Sampled aggregate Electron RSS peaked at **1,079–1,128 MiB** for 100,000 entries and **668–673 MiB** for 10,000. These figures include the TypeScript loader/benchmark, can double-count shared pages, omit native lock-helper/system memory and miss allocation spikes between samples. They are not packaged-app memory requirements. A repeated post-lock increase prompted a five-cycle diagnostic: locked aggregate RSS was **632 → 807 → 718 → 723 → 722 MiB**, stabilizing over the last three cycles in that run. This does not establish absence of a leak. A preceding five-cycle attempt failed during reopening; the cause remains unresolved and its timings are excluded. The retry added numeric diagnostics and cycle checkpoints without changing production code.
+
+The smoke, primary, name-sort, reviewed five-cycle and sampler-control runs completed **23 sessions and 1,380 page transitions**, passing session isolation, zero private disk-cache/default-session requests, page correctness, final-image decoding and measured teardown checks. Canary scans covered 990, 2,072, 990, 991 and 991 fixture/profile files respectively. Benchmark/injected-script syntax, bounded numeric diagnostics, whitespace and independent review passed. No production regression suite or app build was run; no installed app, commit, push or release changed.
+
+The [measurement report](./private-hubs-startup-performance.md#peak-memory-and-rapid-paging--14-october-2026) contains exact commands, method limitations, timings and the unresolved failure. Aggregate evidence is `tmp/private-memory-paging-stage/results.json`. Compiled/packaged memory attribution, longer/adversarial workloads and other platforms remain next steps; there is no justified production correction from these measurements alone.
+
+### Cold encrypted-file startup measurement — 12 October 2026
+
+This milestone changes benchmark tooling and documentation only. The checkout remains `.`, branch `private-hubs`, HEAD `bdaa60b1bd59140c106059cb0dca29eeb27ec77a`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, with `vha.releaseWorktree=false`. Earlier recovery/opening/gallery changes remain uncommitted and were preserved. All eight measured production source hashes match the preceding gallery-preparation benchmark.
+
+A workspace-only macOS fixture helper evicts selected synthetic encrypted-file data pages and checks residency in a fresh process. A 64 MiB proof confirmed 4,096 resident pages → zero → 4,096 after rereading, with unchanged length and SHA-256. Twelve invalid-target cases were rejected. It performs no system-wide cache purge or production read changes.
+
+Three alternating cold/warm pairs at each of 10,000 and 100,000 entries completed in fresh Electron processes. At 100,000 entries, unlock through decoded visible thumbnails and a paint opportunity took **1.55–1.60 seconds cold versus 1.55–1.57 seconds warm**. Every cold trial began with zero of 4,313 target pages resident; every warm trial began fully resident. No large additional file-data-cache penalty was observed on the Apple M2 Pro. These are not cold-boot or device-cache measurements.
+
+A separate attribution retry showed bounded unlock reads at 26.8 ms cold versus 14.7 ms warm, while password derivation/header authentication took 427–437 ms and catalogue parse/schema validation about 243 ms. The first attribution attempt timed out waiting for the gallery; the cause remains unresolved. It is excluded from timing results and retained in the evidence. Failure-only numeric diagnostics were added before the successful retry; production code was unchanged.
+
+The 24 primary and four successful attribution sessions passed nonpersistent-session, cleanup, zero private disk-cache and zero ordinary-session request checks. Canary scans covered 484 primary and 150 attribution fixture/profile files. Helper compilation with warnings as errors, negative-case checks, benchmark syntax, whitespace and production-source identity checks passed. There was no new application build or production regression-suite run. No personal data, installed app, release, commit or push was involved.
+
+The [performance report](./private-hubs-startup-performance.md#cold-encrypted-file-data-cache--12-october-2026) contains exact commands, stage timing, residency, limitations and the unresolved timeout. Aggregate evidence is `tmp/private-cold-cache-stage/results.json`. Password derivation, cancellation, authentication, access controls and private-session isolation remain unchanged. Memory, rapid paging, adversarial catalogue shapes and other platforms remain unmeasured.
+
+### Gallery preparation and local test package — 12 October 2026
+
+Native profiling confirmed that initial gallery preparation eagerly created details and action data for every row. At 100,000 entries this included 100,000 full editing revisions, 300,000 source-location projections and 400,000 media URLs before the first 48 cards. Preparation now retains bounded list/search/sort metadata and original identity digests, issues thumbnails only for requested pages, and prepares details and action eligibility after the existing fresh selection read. All live hashes and the row limit remain validated before publication. Listed cards cannot invoke editing or original-media actions before details are issued.
+
+Preparation yields every 512 catalogue entries. Lock, navigation and stale-window checks can abandon it between batches; disposal waits for its drain while revoking public authority immediately. JSON parsing and individual row serialization remain synchronous. Storage authentication, private media delivery, source access, cancellation and nonpersistent browser isolation are preserved.
+
+Matching uninstrumented Electron runs on the Apple M2 Pro reduced 100,000-entry preparation from **1,565–1,633 to 289–297 ms**. Unlock through visible decoded thumbnails and a paint opportunity fell from **2.91–2.95 to 1.58–1.60 seconds**, about **46%** using the two sample means. Reopening also improved; later paging stayed about 58 ms. Additional 1,000/10,000-entry runs and a selected-detail observation are recorded in the [performance report](./private-hubs-startup-performance.md#second-correction-gallery-preparation). OS caches were uncontrolled; this is not a cold-storage result. Optional detail observations are kept separate from comparable reopening measurements.
+
+**1,039 targeted tests passed**, without failures, skips or cancellations:
+
+| Command | Tests | Log beneath `tmp/private-gallery-preparation-stage` |
+| --- | ---: | --- |
+| `npm run test:private-gallery-request` | 440 | `gallery-request-final.log` |
+| `npm run test:private-gallery-preload` | 102 | `boundaries.log` |
+| `npm run test:private-gallery-ui` | 362 | `boundaries.log` |
+| `npm run test:private-browser-protocol` | 18 | `boundaries.log` |
+| `npm run test:private-hub-browser` | 117 | `boundaries.log` |
+
+The 17 new cases cover deferred details, refusal of actions before selection, stable page IDs/URLs, rotation on reopening, off-page source replacement/reordering, original edit indices and stale revisions, invalid off-page string/nonstring hashes with clean retry, the 100,000-active-row limit, revocation while yielding, reentrant disposal, and late reads after a new owner is registered. `npm run check`, persistence-test types, benchmark syntax and whitespace checks passed. Independent production, regression and benchmark review found no blocking issue. The full private-hub suite was not rerun.
+
+| Build field | Value |
+| --- | --- |
+| Repository root | `.` |
+| Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
+| Branch | `private-hubs` |
+| HEAD | `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` |
+| Worktree state | Dirty; previous recovery/opening work preserved and included |
+| Release designation | `vha.releaseWorktree=false` |
+| Target | macOS arm64, unsigned, Electron `42.11.1` |
+| Artifact | `./release-test-private-gallery-preparation/mac-arm64/Theatrum Ex Machina.app` |
+| ASAR SHA-256 | `30066f65451d3e28a279cc85a44b10d6d887919d45d70e1915f313d4aba9dad8` |
+
+Exact build command from the repository root:
+
+```sh
+test ! -e release-test-private-gallery-preparation && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-gallery-preparation TMPDIR="$PWD/tmp/private-gallery-preparation-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-gallery-preparation-stage/build.log 2>&1
+```
+
+Build, packaged runtime/startup, media-tool and licensing checks passed. Existing Angular unused-compilation/CommonJS warnings remain. Read-only payload verification compared **119 compiled application and private UI files** with the workspace and confirmed the new gallery implementation is present. Application test files and the benchmark drivers are excluded. Earlier test apps were retained; dependencies, helpers and fixtures resolved beneath the workspace.
+
+```sh
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-gallery-preparation TMPDIR="$PWD/tmp/private-gallery-preparation-stage/temp" npm run test:private-package:host > tmp/private-gallery-preparation-stage/packaged-host.log 2>&1
+```
+
+The unchanged packaged main process passed all **10 host-workflow checkpoints**, including conversion, encrypted notes saving, preview decoding, private reopening, catalogue-recovery cancellation and restoration, interrupted-password recovery, and ordinary restoration. The native dialog adapter uses controlled replies, so this does not establish manual system-sheet acceptance. Eleven scans made 391 profile-file, 76 encrypted-hub and 128 ordinary-hub checks without configured plaintext canary exposure. All 20 unpacked files and the packaged archive/resources remained unchanged.
+
+The native benchmark separately verified fresh nonpersistent sessions, zero disk cache, no ordinary-session media requests, and canary scans across 447, 126 and 149 files in the all-size, attribution and matching-options runs. These scans do not cover OS diagnostics or swap. Evidence and source identities are retained in `tmp/private-gallery-preparation-stage/results.json`, `performance-comparison.json` and `package-source-verification.json`.
+
+The [review guide](./private-hubs-first-build.md#local-test-package) points to the new unsigned local app. No personal hub was used, no installed app was replaced, and no commit, push, publication or promotion was performed. Cold-storage behaviour, adversarial metadata, peak memory, rapid paging, Linux and signing remain outside this stage; Touch ID remains deferred.
+
+### Large-catalogue startup and local test package — 12 October 2026
+
+Synthetic measurements confirmed that healthy password opening read, decrypted and parsed its catalogue twice before the gallery's separate fresh read. The second pass was dominated by parsing and schema validation. Opening now reuses the validated primary projection after the recovery transaction fully settles; backup projections are discarded before confirmation, restored catalogues still receive a fresh read, and gallery entry never uses an opening cache. Store authentication, bounded no-follow access, cleanup, cancellation and password-derivation parameters are unchanged.
+
+On an Apple M2 Pro, 100,000-entry Node repeated-unlock medians improved from **1,138 to 729 ms (36%)** using the same 63.628 MiB synthetic catalogue. Native Electron unlock improved by about 25%, while unlock through visible thumbnails and a paint opportunity improved from **3.12–3.20 to 2.91–2.95 seconds (about 7%)**. Preparing all gallery rows remains the dominant post-unlock cost, about 1.5–1.6 seconds. Later pages took about 58 ms. Fresh-process measurements do not establish cold-storage performance; OS caches were uncontrolled. See the [methodology, tables and limitations](./private-hubs-startup-performance.md).
+
+**177 targeted tests passed** with no failures, skips or cancellations:
+
+| Command | Tests | Log |
+| --- | ---: | --- |
+| `npm run test:private-catalogue-recovery` | 33 | `tmp/private-catalogue-startup-stage/recovery-tests.log` |
+| `npm run test:private-catalogue-recovery-session` | 28 | `tmp/private-catalogue-startup-stage/recovery-session-tests.log` |
+| `npm run test:private-hub-session` | 53 | `tmp/private-startup-stage/regression.log` |
+| `npm run test:private-hub-open` | 36 | Same regression log |
+| `npm run test:private-hub-workspace` | 9 | Same regression log |
+| `npm run test:private-hub-password-session` | 9 | Same regression log |
+| `npm run test:private-hub-touch-id-session` | 9 | Same regression log |
+
+The nine added cases cover one primary read/parse on healthy opening, unknown-field preservation, fresh later reads, revocation during transaction completion, missing projections, cancellation and real descriptor-cleanup failure. Existing recovery and alternative opening paths remain covered. `npm run check`, `node_modules/.bin/tsc --project tsconfig.persistence-tests.json --noEmit`, benchmark syntax and `git diff --check` passed. Independent review found no blocking issue. The full private-hub suite was not rerun.
+
+| Build field | Value |
+| --- | --- |
+| Repository root | `.` |
+| Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
+| Branch | `private-hubs` |
+| HEAD | `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` |
+| Worktree state | Dirty; previous recovery-opening changes preserved and included with this correction |
+| Release designation | `vha.releaseWorktree=false` |
+| Target | macOS arm64, unsigned, Electron `42.11.1` |
+| Artifact | `./release-test-private-startup/mac-arm64/Theatrum Ex Machina.app` |
+| ASAR SHA-256 | `dbabc10096516ad8a5b626c29fb19626bc4668b6b5da5901420b9105b224068e` |
+
+Exact build command from the repository root:
+
+```sh
+test ! -e release-test-private-startup && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-startup TMPDIR="$PWD/tmp/private-startup-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-startup-stage/build.log 2>&1
+```
+
+Build, packaged runtime/startup, media-tool and licensing checks passed. Existing Angular unused-compilation/CommonJS warnings remain. Dependencies, helpers, caches and temporary files resolved beneath the authorized workspace. The output directory was new; earlier review builds were retained. Read-only inspection confirmed **119 compiled application and private UI files** match the workspace. The optimized opening helper is present; test drivers and all new benchmark files are excluded from the application. Physical private assets and native helpers passed payload verification.
+
+The untouched packaged main process passed all **10 host-workflow checkpoints**, including ordinary startup, conversion, private reopen, recovery cancellation, close with a pending native reply, refusal of late acceptance, authenticated catalogue restoration and encrypted evidence retention, interrupted-password recovery, and orderly close. The dialog adapter supplies controlled responses; this does not establish manual system-sheet interaction.
+
+```sh
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-startup TMPDIR="$PWD/tmp/private-startup-stage/temp" npm run test:private-package:host > tmp/private-startup-stage/packaged-host.log 2>&1
+```
+
+Eleven packaged-fixture scans performed 391 profile-file, 76 encrypted-hub and 128 ordinary-hub checks without finding the configured synthetic secrets. All 20 unpacked files and the original packaged ASAR/resources remained unchanged. Both performance runs separately confirmed nonpersistent private sessions with zero disk cache, no ordinary-session media requests, and 447 scanned fixture files each without configured canary exposure. These observations do not establish absence from OS diagnostics, swap or transformed data.
+
+The [review directions](./private-hubs-first-build.md#local-test-package) point to the new unsigned local app. No personal hub was used, no installed app was replaced, and no commit, push, publication or promotion was performed. Signing/notarization, Linux, Touch ID hardware acceptance and full cold-storage or adversarial-metadata performance remain outside this stage. Aggregate evidence is in `tmp/private-startup-stage/results.json`.
+
+### Catalogue recovery during password opening — 9 October 2026
+
+Password opening now offers **Restore catalogue backup?** when an already activated hub has a damaged or missing primary catalogue and a verified encrypted backup. Healthy primary catalogues open without a prompt. The confirmation explains that restoring may roll back membership, notes, tags, ratings and playback history while previews and protection settings remain current. Cancel is the default. The gallery opens only after restoration and validation.
+
+| Field | Value |
+| --- | --- |
+| Repository root | `.` |
+| Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
+| Branch | `private-hubs` |
+| HEAD | `bdaa60b1bd59140c106059cb0dca29eeb27ec77a` |
+| Worktree state | Clean at preflight; dirty with this stage's uncommitted recovery changes when built |
+| Release designation | `vha.releaseWorktree=false` |
+| Target | macOS arm64, unsigned, Electron `42.11.1` |
+| Artifact | `./release-test-private-catalogue-recovery/mac-arm64/Theatrum Ex Machina.app` |
+| ASAR SHA-256 | `bcdcad61accd1c288fefe399eb24d2e8d257d56c58c54ae6b0bed7c0f86287f2` |
+
+Recovery runs within the password-opening lifetime, before the normal catalogue read. It is unavailable during first conversion and Touch ID opening. Wrong passwords, invalid activation or protection, header errors and uncertain cleanup cannot enter this flow. Its confirmation has a fresh nonpersistent, cache-disabled browser session with static HTML/CSS only: JavaScript is disabled, and there is no preload, renderer bridge or media authority. Its native menu provides cancellation, Hide and Quit. Only the validated video count enters the confirmation.
+
+Cancellation aborts the native dialog and destroys its parent immediately; ordinary work stays paused until the outstanding native response and browser/storage cleanup finish. A late affirmative response cannot publish recovery. Confirmed user cancellation returns quietly only after disposal; unconfirmed cleanup retains quarantine. The session captures that cleanup failure before the storage adapter sanitizes its error. Independent production review found no blocking issue.
+
+**344 targeted tests passed**, with no failures, cancellations or skips:
+
+| Command | Tests | Log in `tmp/private-catalogue-opening-stage` |
+| --- | ---: | --- |
+| `npm run test:private-catalogue-recovery-session` | 25 | `session.log` |
+| `npm run test:private-hub-session` | 53 | `session-regression.log` |
+| `npm run test:private-hub-password-session` | 9 | `password-session.log` |
+| `npm run test:private-hub-touch-id-session` | 9 | `touch-id-session.log` |
+| `npm run test:private-hub-browser` | 117 | `browser.log` |
+| `npm run test:private-browser-protocol` | 18 | `private-browser-protocol.log` |
+| `npm run test:private-ui-paths` | 15 | `private-ui-paths.log` |
+| `npm run test:private-native-menu` | 31 | `private-native-menu.log` |
+| `npm run test:private-packaging` | 12 | `private-packaging.log` |
+| `npm run test:private-hub-open` | 36 | `coordinator.log` |
+| `npm run test:private-hub-workspace` | 9 | `workspace.log` |
+| `npm run test:private-host-instrumentation` | 10 | `host-instrumentation.log` |
+
+`npm run check`, `node_modules/.bin/tsc --project tsconfig.persistence-tests.json --noEmit`, driver syntax and whitespace checks passed. Cases include real storage descriptor delay/failure, cancellation while native confirmation remains pending, late acceptance, synchronous dialog reentry, failed menu/browser cleanup, and exclusion of conversion and Touch ID recovery. The focused tests used workspace-contained temporary directories. The full private-hub suite was not rerun.
+
+Exact test-build command, run from the repository root:
+
+```sh
+test ! -e release-test-private-catalogue-recovery && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-catalogue-recovery TMPDIR="$PWD/tmp/private-catalogue-opening-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-catalogue-opening-stage/build.log 2>&1
+```
+
+The build and packaged runtime/startup, media-tool and licensing checks passed. The existing runtime, build helpers, caches and temporary files resolve in the authorized workspace. Angular reported existing unused-compilation/CommonJS optimization warnings. Read-only package inspection found **119 application-owned compiled modules, main/preload and private UI files byte-identical to the current workspace**, including the catalogue adapter and both recovery assets. Test sources and node `.cjs` fixture drivers were excluded. Native helpers and physical private assets passed payload verification. Details are in `package-source-verification.json` under the stage directory.
+
+The packaged-host acceptance command was:
+
+```sh
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-catalogue-recovery TMPDIR="$PWD/tmp/private-catalogue-opening-stage/temp" npm run test:private-package:host > tmp/private-catalogue-opening-stage/packaged-host.log 2>&1
+```
+
+It passed **10 checkpoints** through the untouched packaged main process, registered native menus, preload/IPC and encrypted storage. The synthetic fixture damages a primary catalogue ciphertext after creating a known valid backup. Cancel leaves every encrypted file unchanged. Closing the recovery parent requests dialog abortion, keeps ordinary work paused until the response drains, and rejects a late acceptance without changing files. Accepted recovery publishes exactly the backup bytes, retains that backup, leaves every other encrypted record unchanged, and preserves the exact damaged bytes inside authenticated encrypted evidence. Saved notes and decoded previews remain available in a fresh isolated gallery session. The existing interrupted-password-change sequence and orderly ordinary restoration/close also passed.
+
+Eleven scans made **391 profile-file, 76 encrypted-hub and 128 ordinary-hub checks** for the configured synthetic secrets. Recovery and reopened gallery disk caches remained empty. The wrapper verified **20 unpacked files** and preserved the original ASAR/resources. Native dialog options were inspected and responses supplied through a controlled adapter; this is not a manual system-sheet interaction or physical dismissal check. No personal hub was used. These scans cover the fixture roots and specified markers, not OS diagnostics, swap or arbitrary transformed data.
+
+Healthy password opening currently authenticates/parses the catalogue in the recovery preflight and again in normal opening. Large-catalogue startup cost remains to be measured. Signing/notarization, Linux, provisioned Touch ID, power-loss durability and whole-app forced termination during this new confirmation remain outside this acceptance. Touch ID remains deferred. The stage's aggregate is recorded in `tmp/private-catalogue-opening-stage/results.json`.
+
+The [review directions](./private-hubs-first-build.md#local-test-package) point to this new local app. Previous builds remain in place. No installed app was replaced, and no commit, push, publication or promotion was performed.
 
 ### Catalogue-recovery storage foundation — 8 October 2026
 

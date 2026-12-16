@@ -37,7 +37,8 @@ export interface PrivateHubPreparedOpen {
 }
 
 export interface PrivateHubOpenDependencies<Hub extends PrivateHubOpenSession = PrivateHubSession> {
-  readonly createSession: () => Hub;
+  /** Recovery is permitted only for ordinary password opening, never conversion or Touch ID. */
+  readonly createSession: (lifetime: PrivateHubOpenLifetime & { readonly allowCatalogueRecovery: boolean }) => Hub;
   /** Settle only after prompt destruction and cleanup. Reject on cleanup failure. */
   readonly requestPassword: (lifetime: PrivateHubOpenLifetime & { touchIdAvailable?: () => Promise<boolean> }) => Promise<PrivateHubUnlockChoice | undefined>;
   /**
@@ -52,6 +53,8 @@ export interface PrivateHubOpenDependencies<Hub extends PrivateHubOpenSession = 
   readonly createBrowser: (options: PrivateHubOpenLifetime & { readonly hub: Hub; readonly generation: number }) => Promise<PrivateHubOpenBrowser>;
   /** Main-owned recognition of factory errors whose native resources were proven disposed. */
   readonly isDisposedFailure?: (error: unknown) => boolean;
+  /** Main-owned identity check for a cleanly declined catalogue recovery. */
+  readonly isCancelledFailure?: (error: unknown) => boolean;
 }
 
 export interface PrivateHubOpenOptions {
@@ -239,7 +242,9 @@ export class PrivateHubOpenCoordinator<Hub extends PrivateHubOpenSession = Priva
         if (!touchId && !validPassword(password)) { return 'unavailable'; }
       }
       if (!this.current(attempt)) { return 'cancelled'; }
-      attempt.hub = this.#dependencies.createSession();
+      attempt.hub = this.#dependencies.createSession(Object.freeze({ ...lifetime,
+        allowCatalogueRecovery: !this.#dependencies.prepareHub && !touchId,
+      }));
       if (!this.current(attempt)) { return 'cancelled'; }
       let unlocking: Promise<{ generation: number }> | undefined;
       try {
@@ -278,7 +283,13 @@ export class PrivateHubOpenCoordinator<Hub extends PrivateHubOpenSession = Priva
       if (!this.current(attempt)) { return 'cancelled'; }
       this.#state = 'open';
       return 'opened';
-    } catch { return attempt.cancelled ? 'cancelled' : 'unavailable'; }
+    } catch (error) {
+      let cancelled = false;
+      try { cancelled = this.#dependencies.isCancelledFailure?.(error) === true; }
+      catch { /* A failed classifier cannot turn an unknown error into cancellation. */ }
+      if (cancelled) { this.invalidate(attempt, true); }
+      return attempt.cancelled ? 'cancelled' : 'unavailable';
+    }
     finally { password = undefined; prepared = undefined; directory = ''; }
   }
 

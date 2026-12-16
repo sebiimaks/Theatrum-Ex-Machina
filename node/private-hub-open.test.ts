@@ -653,6 +653,70 @@ test('an unavailable Touch ID attempt drains and permits a later password attemp
   await coordinator.cancel();
 });
 
+test('session construction captures the opening lifetime and permits recovery only for password opens', async () => {
+  for (const method of ['password', 'prepared', 'touch-id'] as const) {
+    let captured: (PrivateHubOpenLifetime & { readonly allowCatalogueRecovery: boolean }) | undefined;
+    const session = new FakeSession(); session.unlockGate.resolve({ generation: 7 });
+    const hub = Object.assign(session, { unlockWithTouchId: async () => ({ generation: 7 }) });
+    const f = fixture({
+      createSession: lifetime => { captured = lifetime; return hub; },
+      requestPassword: async () => method === 'touch-id' ? { method: 'touch-id' } : 'synthetic secret',
+      touchIdAvailable: async () => true,
+      ...(method === 'prepared' ? { prepareHub: async () => ({ directory: '/synthetic/prepared', password: 'secret' }) } : {}),
+    });
+    assert.equal(await f.coordinator.open(f.options), 'opened');
+    assert.ok(captured && Object.isFrozen(captured));
+    assert.deepEqual(Object.keys(captured).sort(), ['allowCatalogueRecovery', 'isCurrent', 'signal']);
+    assert.equal(captured.allowCatalogueRecovery, method === 'password');
+    assert.equal(captured.signal, f.browserLifetimes[0].signal);
+    assert.equal(captured.isCurrent(), true);
+    await f.coordinator.cancel();
+    assert.equal(captured.signal.aborted, true);
+    assert.equal(captured.isCurrent(), false);
+  }
+});
+
+test('a recognised recovery decline cancels opening only after session cleanup drains', async () => {
+  const session = new FakeSession();
+  const cleanup = deferred(); session.lockGate = cleanup.promise;
+  const declined = new Error('Synthetic trusted recovery cancellation');
+  const f = fixture({ createSession: () => session, isCancelledFailure: error => error === declined });
+  const opening = f.coordinator.open(f.options);
+  await until(() => session.unlockCalls.length === 1);
+  let finished = false; void opening.then(() => { finished = true; });
+  session.unlockGate.reject(declined);
+  await until(() => session.lockCalls === 1);
+  assert.equal(finished, false);
+  assert.equal(f.browserLifetimes.length, 0);
+  assert.equal(await fixture().coordinator.open(f.options), 'busy');
+  cleanup.resolve();
+  assert.equal(await opening, 'cancelled');
+  assert.equal(session.closeCalls, 1);
+  assert.deepEqual(f.coordinator.status, { state: 'idle', cleanupFailed: false });
+  const next = fixture();
+  assert.equal(await next.coordinator.open(next.options), 'opened');
+  await next.coordinator.cancel();
+});
+
+test('unrecognised and throwing recovery classifiers cannot hide unlock failures as cancellation', async () => {
+  for (const kind of ['missing', 'false', 'throw', 'truthy']) {
+    const session = new FakeSession();
+    const f = fixture({ createSession: () => session,
+      ...(kind === 'missing' ? {} : { isCancelledFailure: () => {
+        if (kind === 'throw') { throw new Error('Synthetic classifier failure'); }
+        return kind === 'truthy' ? 'true' as unknown as boolean : false;
+      } }),
+    });
+    const opening = f.coordinator.open(f.options);
+    await until(() => session.unlockCalls.length === 1);
+    session.unlockGate.reject(new Error('Private hub recovery was cancelled.'));
+    assert.equal(await opening, 'unavailable');
+    assert.equal(f.browserLifetimes.length, 0);
+    assert.equal(session.closeCalls, 1);
+    assert.deepEqual(f.coordinator.status, { state: 'idle', cleanupFailed: false });
+  }
+});
+
 // Last because the intended response to uncertain cleanup is process-lifetime
 // quarantine, including all other coordinator instances; no reset escape hatch.
 test('cleanup failures attempt every owned drain and permanently quarantine admission', async () => {

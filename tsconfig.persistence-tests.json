@@ -87,6 +87,7 @@
     "node/private-catalogue-recovery.ts",
     "node/private-hub-record-recovery.test.ts",
     "node/private-catalogue-recovery.test.ts",
+    "node/private-catalogue-recovery-session.test.ts",
     "node/private-catalogue-recovery-interruption.test.ts",
     "node/private-save-interruption.test.ts",
     "node/private-hub-catalogue.ts",

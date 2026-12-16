@@ -1,6 +1,6 @@
 import { app, powerMonitor, type Event } from 'electron';
 import { PrivateHubOpenCoordinator, type PrivateHubOpenOptions, type PrivateHubOpenOutcome } from './private-hub-open';
-import { PrivateHubSession } from './private-hub-session';
+import { PrivateHubSession, isPrivateHubCatalogueRecoveryCancelled } from './private-hub-session';
 import { PrivateHubBrowser, isPrivateBrowserDisposedFailure, type PrivateHubLifecycle } from './private-hub-browser';
 
 import { createPrivateTouchIdProvider } from './private-touch-id';
@@ -26,13 +26,20 @@ export function createPrivateHubWorkspace(options: PrivateHubWorkspaceOptions): 
   const promptVisible = options.promptVisible !== false;
   const touchId = createPrivateTouchIdProvider();
   return new PrivateHubWorkspace(new PrivateHubOpenCoordinator({
-    createSession: () => new PrivateHubSession({ touchId }),
+    createSession: lifetime => new PrivateHubSession({ touchId,
+      confirmCatalogueRecovery: lifetime.allowCatalogueRecovery ? (review, recovery) => PrivateHubBrowser.requestCatalogueRecovery({
+        review, signal: recovery.signal, isCurrent: () => lifetime.isCurrent() && recovery.isCurrent(),
+        visible: promptVisible, lifecycle,
+      }) : undefined,
+      isCatalogueRecoveryCleanupFailure: error => !isPrivateBrowserDisposedFailure(error),
+    }),
     touchIdAvailable: (directory, lifetime) => PrivateHubStore.touchIdAvailable(directory, touchId, lifetime.signal),
     requestPassword: lifetime => PrivateHubBrowser.requestPassword({ ...lifetime, visible: promptVisible, lifecycle }),
     createBrowser: ({ hub, generation, signal, isCurrent }) => PrivateHubBrowser.create({
       hub, generation, signal, isAuthorized: isCurrent, appDirectory, lifecycle,
     }),
     isDisposedFailure: isPrivateBrowserDisposedFailure,
+    isCancelledFailure: isPrivateHubCatalogueRecoveryCancelled,
   }), { lifecycle });
 }
 

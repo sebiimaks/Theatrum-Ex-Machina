@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import type { PrivateHubSession } from './private-hub-session';
 import { THEATRUM_APP_PROTOCOL } from '../interfaces/theatrum-protocol';
 import { createPrivateBrowserProtocolHandler, createPrivateUnlockProtocolHandler, isPrivateBrowserRequestAllowed,
-  isPrivateUnlockRequestAllowed, createPrivateConversionProtocolHandler, isPrivateConversionRequestAllowed, PRIVATE_BROWSER_ENTRY_URL } from './private-browser-protocol';
+  isPrivateUnlockRequestAllowed, createPrivateConversionProtocolHandler, isPrivateConversionRequestAllowed,
+  createPrivateRecoveryProtocolHandler, isPrivateRecoveryRequestAllowed, PRIVATE_BROWSER_ENTRY_URL } from './private-browser-protocol';
 import { registerPrivateConversionRequest } from './private-conversion-request';
 import type { PrivateConversionReview, PrivateConversionProgress } from '../interfaces/private-conversion';
 import { registerPrivatePasswordRequest } from './private-password-request';
@@ -57,9 +58,18 @@ export interface PrivateConversionPromptOptions {
     chooseDestination: () => Promise<string | undefined>) => Promise<PrivateHubPreparedOpen | undefined>;
 }
 
+export interface PrivateCatalogueRecoveryPromptOptions {
+  readonly review: Readonly<{ videoCount: number }>;
+  readonly signal: AbortSignal;
+  readonly isCurrent: () => boolean;
+  readonly visible?: boolean;
+  readonly lifecycle?: PrivateHubLifecycle;
+}
+
 type BrowserAuthority = { kind: 'hub'; options: PrivateHubBrowserOptions }
   | { kind: 'password'; options: PrivatePasswordPromptOptions; submitted: (password: PrivateHubUnlockChoice) => void }
-  | { kind: 'conversion'; options: PrivateConversionPromptOptions; prepared: (result: PrivateHubPreparedOpen) => void };
+  | { kind: 'conversion'; options: PrivateConversionPromptOptions; prepared: (result: PrivateHubPreparedOpen) => void }
+  | { kind: 'recovery'; options: PrivateCatalogueRecoveryPromptOptions };
 
 let activeBrowser: PrivateHubBrowser | undefined;
 const disposedFailures = new WeakSet<Error>();
@@ -92,6 +102,9 @@ export class PrivateHubBrowser {
   readonly #observesSystemLifecycle: boolean;
   readonly #conversion?: PrivateConversionPromptOptions;
   readonly #prepared?: (result: PrivateHubPreparedOpen) => void;
+  readonly #recovery?: PrivateCatalogueRecoveryPromptOptions;
+  #recoveryDialogDrain?: Promise<void>;
+  #recoveryDialogAbort?: AbortController;
   #disposeConversionRequest?: () => Promise<void>;
   #disposePasswordRequest: (() => Promise<void>) | undefined;
   #disposeGalleryRequest: (() => Promise<void>) | undefined;
@@ -125,6 +138,11 @@ export class PrivateHubBrowser {
       this.#isAuthorized = authority.options.isCurrent;
       this.#submitted = authority.submitted;
       this.#touchIdAvailable = authority.options.touchIdAvailable;
+    } else if (authority.kind === 'recovery') {
+      this.#recovery = authority.options;
+      this.#appDirectory = path.resolve(__dirname, '../private-recovery');
+      this.#signal = authority.options.signal;
+      this.#isAuthorized = authority.options.isCurrent;
     } else {
       this.#conversion = Object.freeze({ ...authority.options });
       this.#prepared = authority.prepared;
@@ -203,6 +221,62 @@ export class PrivateHubBrowser {
     } finally { prepared = undefined; }
   }
 
+  /** Main-only recovery review; no catalogue, key, path or bridge enters its renderer. */
+  static async requestCatalogueRecovery(options: PrivateCatalogueRecoveryPromptOptions): Promise<boolean> {
+    let browser: PrivateHubBrowser | undefined;
+    try {
+      const { signal, isCurrent, visible, lifecycle } = options;
+      const review = options.review;
+      const videoCount = review?.videoCount;
+      if (!(signal instanceof AbortSignal) || typeof isCurrent !== 'function' || !review
+        || Reflect.ownKeys(review).length !== 1 || !Object.hasOwn(review, 'videoCount')
+        || !Number.isSafeInteger(videoCount) || videoCount < 0
+        || !app.isReady() || activeBrowser) { throw unavailable(); }
+      if (signal.aborted || isCurrent() !== true || signal.aborted) { return false; }
+      const captured = Object.freeze({ signal, isCurrent, visible, lifecycle,
+        review: Object.freeze({ videoCount }) });
+      browser = new PrivateHubBrowser({ kind: 'recovery', options: captured });
+      activeBrowser = browser;
+      await browser.initialize();
+      if (visible !== false) { browser.show(); }
+      const accepted = await browser.confirmCatalogueRecovery();
+      await browser.close();
+      if (!browser.#cleanupComplete || browser.#cleanupFailed || browser.#window) { throw unavailable(); }
+      return accepted && !signal.aborted && isCurrent() === true && !signal.aborted;
+    } catch {
+      const cancelled = !!browser && browser.#state === 'closed';
+      await browser?.close().catch(() => undefined);
+      const disposed = browser ? browser.#cleanupComplete && !browser.#cleanupFailed && !browser.#window : !activeBrowser;
+      if (cancelled && disposed) { return false; }
+      throw unavailable(disposed);
+    }
+  }
+
+  private async confirmCatalogueRecovery(): Promise<boolean> {
+    if (!this.current()) { return false; }
+    const window = this.#window;
+    if (!this.#recovery || !window || window.isDestroyed()) { throw unavailable(); }
+    // Reserve the drain before invoking native code: an adapter can synchronously
+    // abort or close the parent before returning its pending dialog promise.
+    let settled!: () => void;
+    this.#recoveryDialogAbort = new AbortController();
+    this.#recoveryDialogDrain = new Promise<void>(resolve => { settled = resolve; });
+    try {
+      const count = this.#recovery.review.videoCount;
+      const result = await dialog.showMessageBox(window, {
+        signal: this.#recoveryDialogAbort.signal, type: 'warning', title: 'Restore catalogue backup?', message: 'Restore catalogue backup?',
+        detail: `The current catalogue could not be read. The verified encrypted backup contains ${count} ${count === 1 ? 'video' : 'videos'}. `
+          + 'Restoring it may undo recent notes, tags, ratings and playback history, remove newer entries, or bring back removed entries. '
+          + 'Previews and protection settings will stay current. Any damaged catalogue file will be preserved as encrypted recovery evidence.',
+        buttons: ['Restore catalogue', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+      });
+      return this.current() && !window.isDestroyed() && result.response === 0;
+    } catch (error) {
+      if (!this.current()) { return false; }
+      throw error;
+    } finally { settled(); }
+  }
+
   get status(): Readonly<{ state: 'opening' | 'open' | 'closed'; cleanupFailed: boolean }> {
     return Object.freeze({ state: this.#state, cleanupFailed: this.#cleanupFailed });
   }
@@ -246,6 +320,7 @@ export class PrivateHubBrowser {
   };
 
   private nativeEdit(action: 'paste' | 'select-all'): void {
+    if (this.#recovery) { return; }
     if (!this.current()) { return; }
     // A deliberate native action only. DOM policy limits incoming paste to
     // enabled credential fields. Main never reads or retains clipboard data.
@@ -272,9 +347,50 @@ export class PrivateHubBrowser {
     } catch { return false; }
   }
 
+  // Construct persistent session callbacks outside initialize() so their
+  // lexical scope cannot retain its window-local values after retirement.
+  private configureSessionCallbacks(isolated: Session): void {
+    isolated.setPreloads([]);
+    isolated.setSpellCheckerEnabled(false);
+    isolated.setPermissionRequestHandler((contents, permission, callback, details) => {
+      callback(this.allowFullscreen(contents, permission, details));
+    });
+    isolated.setPermissionCheckHandler((contents, permission, origin, details) =>
+      origin === 'theatrum://app' && this.allowFullscreen(contents, permission, details));
+    isolated.setDevicePermissionHandler(() => false);
+    isolated.setDisplayMediaRequestHandler((_request, callback) => callback({}), { useSystemPicker: false });
+    isolated.on('will-download', event => event.preventDefault());
+    // No filter: this also covers custom schemes and websocket requests.
+    // This handler remains installed on retired sessions and denies everything.
+    isolated.webRequest.onBeforeRequest((details, callback) => {
+      let allowed = false;
+      try {
+        const routeAllowed = this.#recovery ? isPrivateRecoveryRequestAllowed : this.#conversion ? isPrivateConversionRequestAllowed
+          : this.#submitted ? isPrivateUnlockRequestAllowed : isPrivateBrowserRequestAllowed;
+        allowed = this.current() && routeAllowed(details.url, details.method)
+          && !!this.#window && !this.#window.isDestroyed() && details.webContentsId === this.#window.webContents.id
+          && details.resourceType !== 'subFrame'
+          && (details.resourceType !== 'mainFrame' || details.url === PRIVATE_BROWSER_ENTRY_URL);
+      } catch { /* no diagnostic URL is logged */ }
+      callback({ cancel: !allowed });
+    });
+    isolated.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = { ...details.requestHeaders };
+      for (const name of Object.keys(headers)) {
+        if (['cookie', 'authorization', 'proxy-authorization', 'referer'].includes(name.toLowerCase())) { delete headers[name]; }
+      }
+      callback({ requestHeaders: headers, cancel: !this.current() });
+    });
+  }
+
+  private createPlayback(): PrivateSourcePlayback {
+    return new PrivateSourcePlayback({ signal: this.#signal, isCurrent: this.current,
+      onFailure: () => { this.#cleanupFailed = true; this.retire(); } });
+  }
+
   private async initialize(): Promise<void> {
     try {
-      this.#nativeMenu = acquirePrivateNativeMenu({ kind: this.#conversion ? 'conversion' : this.#submitted ? 'password' : 'hub',
+      this.#nativeMenu = acquirePrivateNativeMenu({ kind: this.#recovery ? 'recovery' : this.#conversion ? 'conversion' : this.#submitted ? 'password' : 'hub',
         onClose: () => this.retire(), onPaste: () => this.nativeEdit('paste'), onSelectAll: () => this.nativeEdit('select-all') });
     } catch (error) {
       if (isPrivateNativeMenuCleanupFailure(error)) { this.#cleanupFailed = true; }
@@ -302,37 +418,7 @@ export class PrivateHubBrowser {
     if (isolated === session.defaultSession || isolated.isPersistent() || isolated.storagePath !== null) { throw unavailable(); }
     // Never adopt or clear an unexpectedly persistent/default session.
     this.#session = isolated;
-    isolated.setPreloads([]);
-    isolated.setSpellCheckerEnabled(false);
-    isolated.setPermissionRequestHandler((contents, permission, callback, details) => {
-      callback(this.allowFullscreen(contents, permission, details));
-    });
-    isolated.setPermissionCheckHandler((contents, permission, origin, details) =>
-      origin === 'theatrum://app' && this.allowFullscreen(contents, permission, details));
-    isolated.setDevicePermissionHandler(() => false);
-    isolated.setDisplayMediaRequestHandler((_request, callback) => callback({}), { useSystemPicker: false });
-    isolated.on('will-download', event => event.preventDefault());
-    // No filter: this also covers custom schemes and websocket requests.
-    // This handler remains installed on retired sessions and denies everything.
-    isolated.webRequest.onBeforeRequest((details, callback) => {
-      let allowed = false;
-      try {
-        const routeAllowed = this.#conversion ? isPrivateConversionRequestAllowed
-          : this.#submitted ? isPrivateUnlockRequestAllowed : isPrivateBrowserRequestAllowed;
-        allowed = this.current() && routeAllowed(details.url, details.method)
-          && !!this.#window && !this.#window.isDestroyed() && details.webContentsId === this.#window.webContents.id
-          && details.resourceType !== 'subFrame'
-          && (details.resourceType !== 'mainFrame' || details.url === PRIVATE_BROWSER_ENTRY_URL);
-      } catch { /* no diagnostic URL is logged */ }
-      callback({ cancel: !allowed });
-    });
-    isolated.webRequest.onBeforeSendHeaders((details, callback) => {
-      const headers = { ...details.requestHeaders };
-      for (const name of Object.keys(headers)) {
-        if (['cookie', 'authorization', 'proxy-authorization', 'referer'].includes(name.toLowerCase())) { delete headers[name]; }
-      }
-      callback({ requestHeaders: headers, cancel: !this.current() });
-    });
+    this.configureSessionCallbacks(isolated);
     // Additional defense for network APIs outside ordinary resource loads.
     // Offline emulation and WebRTC IP policy are not an OS network sandbox.
     isolated.enableNetworkEmulation({ offline: true });
@@ -347,14 +433,15 @@ export class PrivateHubBrowser {
     if (routes.some(route => route !== 'PROXY 127.0.0.1:0')) { throw unavailable(); }
     this.assertCurrent();
     if (this.#hub) {
-      this.#playback = new PrivateSourcePlayback({ signal: this.#signal, isCurrent: this.current,
-        onFailure: () => { this.#cleanupFailed = true; this.retire(); } });
+      this.#playback = this.createPlayback();
     }
     const handler = this.#hub
       ? createPrivateBrowserProtocolHandler({
         hub: this.#hub, generation: this.#generation!, playback: this.#playback, appDirectory: this.#appDirectory, isCurrent: this.current,
       })
-      : this.#conversion
+      : this.#recovery
+        ? createPrivateRecoveryProtocolHandler({ appDirectory: this.#appDirectory, isCurrent: this.current })
+        : this.#conversion
         ? createPrivateConversionProtocolHandler({ appDirectory: this.#appDirectory, isCurrent: this.current })
         : createPrivateUnlockProtocolHandler({ appDirectory: this.#appDirectory, isCurrent: this.current });
     // A generic 404 document can otherwise count as a successful navigation.
@@ -364,15 +451,17 @@ export class PrivateHubBrowser {
     this.assertCurrent();
     await isolated.protocol.handle(THEATRUM_APP_PROTOCOL, handler);
     this.assertCurrent();
-    const preload = getPrivateUiPath(this.#conversion ? 'private-conversion-preload.cjs'
+    const preload = this.#recovery ? undefined : getPrivateUiPath(this.#conversion ? 'private-conversion-preload.cjs'
       : this.#submitted ? 'private-password-preload.cjs' : 'private-gallery-preload.cjs');
-    const stat = fs.lstatSync(preload);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync.native(preload) !== preload) { throw unavailable(); }
+    if (preload) {
+      const stat = fs.lstatSync(preload);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync.native(preload) !== preload) { throw unavailable(); }
+    }
     const window = new BrowserWindow({
-      title: this.#conversion ? 'Create private copy — Theatrum Ex Machina'
+      title: this.#recovery ? 'Catalogue recovery — Theatrum Ex Machina' : this.#conversion ? 'Create private copy — Theatrum Ex Machina'
         : this.#submitted ? 'Unlock private hub — Theatrum Ex Machina' : 'Private hub — Theatrum Ex Machina',
-      show: false, width: this.#conversion ? 680 : this.#submitted ? 540 : 1200, height: this.#conversion ? 860 : this.#submitted ? 620 : 800,
-      minWidth: this.#conversion ? 440 : this.#submitted ? 400 : 600, minHeight: 400,
+      show: false, width: this.#recovery ? 680 : this.#conversion ? 680 : this.#submitted ? 540 : 1200, height: this.#recovery ? 460 : this.#conversion ? 860 : this.#submitted ? 620 : 800,
+      minWidth: this.#recovery ? 440 : this.#conversion ? 440 : this.#submitted ? 400 : 600, minHeight: 400,
       webPreferences: {
         session: isolated,
         nodeIntegration: false, nodeIntegrationInSubFrames: false, nodeIntegrationInWorker: false,
@@ -380,7 +469,7 @@ export class PrivateHubBrowser {
         allowRunningInsecureContent: false, navigateOnDragDrop: false,
         spellcheck: false, devTools: false, disableDialogs: true, enableWebSQL: false,
         v8CacheOptions: 'none', safeDialogs: true,
-        preload,
+        ...(this.#recovery ? { javascript: false } : { preload }),
       },
     });
     this.#window = window;
@@ -459,7 +548,7 @@ export class PrivateHubBrowser {
         contents, isCurrent: this.current, onSubmit: this.#submitted, onCancel: () => this.retire(),
         touchIdAvailable: this.#touchIdAvailable, onTouchId: () => this.#submitted!({ method: 'touch-id' }),
       });
-    } else {
+    } else if (this.#hub) {
       this.#disposeGalleryRequest = registerPrivateGalleryRequest({
         contents, hub: this.#hub!, generation: this.#generation!, playback: this.#playback, isCurrent: this.current, onLock: () => this.retire(),
         onProtectionChanged: settings => this.#idleLock?.setMinutes(settings.autoLockMinutes) === true,
@@ -618,6 +707,7 @@ export class PrivateHubBrowser {
     if (this.#retiring) { return; }
     this.#retiring = true;
     this.#state = 'closed';
+    try { this.#recoveryDialogAbort?.abort(); } catch { this.#cleanupFailed = true; }
     try { this.#conversion?.onRetire(); } catch { this.#cleanupFailed = true; }
     let conversionDrain: Promise<void> | undefined;
     try { conversionDrain = this.#disposeConversionRequest?.(); } catch { this.#cleanupFailed = true; }
@@ -651,7 +741,7 @@ export class PrivateHubBrowser {
     const cleanup: (() => Promise<unknown>)[] = [() => hubDrain ?? Promise.resolve(),
       () => this.#hubRevokedDrain ?? Promise.resolve(), () => galleryDrain ?? Promise.resolve(),
       () => passwordDrain ?? Promise.resolve(), () => conversionDrain ?? Promise.resolve(),
-      () => playbackDrain ?? Promise.resolve()];
+      () => playbackDrain ?? Promise.resolve(), () => this.#recoveryDialogDrain ?? Promise.resolve()];
     if (isolated) {
       cleanup.push(() => isolated.closeAllConnections(), () => isolated.clearData(),
         () => isolated.clearCache(), () => isolated.clearCodeCaches({}),

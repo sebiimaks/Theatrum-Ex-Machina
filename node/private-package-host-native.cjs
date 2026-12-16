@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, createHmac, randomBytes } = require('node:crypto');
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, webContents } = require('electron');
 const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const fixture = process.argv.find(value => value.startsWith('--private-package-fixture='))?.slice('--private-package-fixture='.length);
@@ -377,6 +377,135 @@ async function reopenWithPassword(previousPartitions, password = configuration.p
   await waitDom(opened.gallery, `document.getElementById('details-notes').value === ${JSON.stringify(configuration.marker)}`);
   return opened;
 }
+async function runCatalogueRecovery(previousPartitions) {
+  setStage('host-catalogue-fixture');
+  const { PrivateHubStore, PRIVATE_HUB_HEADER_FILE } = require(path.join(archive, 'node', 'private-hub-store.js'));
+  const { unlockPrivateHub, decryptPrivateHubRecord } = require(path.join(archive, 'node', 'private-hub-crypto.js'));
+  const store = await PrivateHubStore.open(encryptedDirectory, configuration.password);
+  let raw;
+  try {
+    raw = await store.readRecord('catalogue');
+    // Make a backup of the saved catalogue, then damage only the new primary.
+    await store.writeRecord('catalogue', raw);
+  } finally { raw?.fill(0); await store.lock(); }
+  const header = JSON.parse(fs.readFileSync(path.join(encryptedDirectory, PRIVATE_HUB_HEADER_FILE), 'utf8'));
+  const key = await unlockPrivateHub(header, configuration.password);
+  const primaryName = createHmac('sha256', key).update('theatrum-private-hub-record-name-v1\0').update('catalogue').digest('hex') + '.sealed';
+  const primaryPath = path.join(encryptedDirectory, primaryName);
+  const damaged = fs.readFileSync(primaryPath); damaged[damaged.length - 1] ^= 1;
+  fs.writeFileSync(primaryPath, damaged);
+  const before = fingerprint(encryptedDirectory);
+  const ordinaryBefore = fingerprint(normalDirectory);
+  const savedConfirmation = dialog.showMessageBox;
+  let held;
+  let confirmations = 0;
+  const recoveryPartitions = [];
+  dialog.showMessageBox = (owner, options) => {
+    assert.equal(options.title, 'Restore catalogue backup?');
+    assert.equal(options.message, 'Restore catalogue backup?');
+    assert.deepEqual(options.buttons, ['Restore catalogue', 'Cancel']);
+    assert.equal(options.defaultId, 1); assert.equal(options.cancelId, 1); assert.equal(options.noLink, true);
+    assert.ok(options.detail.includes('contains 1 video'));
+    assert.ok(options.detail.includes('Previews and protection settings will stay current.'));
+    for (const secret of [configuration.password, configuration.marker, encryptedDirectory, primaryName]) {
+      assert.equal(JSON.stringify(options).includes(secret), false);
+    }
+    assert.ok(owner && !owner.isDestroyed() && owner !== normalWindow);
+    const partition = owner.webContents.session;
+    assert.notEqual(partition, session.defaultSession);
+    assert.equal(partition.isPersistent(), false); assert.equal(partition.storagePath, null);
+    for (const previous of previousPartitions) { assert.notEqual(partition, previous); }
+    previousPartitions.push(partition); recoveryPartitions.push(partition);
+    const preferences = owner.webContents.getLastWebPreferences();
+    assert.equal(preferences.javascript, false);
+    assert.equal(preferences.preload ?? '', '');
+    assert.equal(preferences.nodeIntegration, false); assert.equal(preferences.contextIsolation, true);
+    assert.equal(preferences.sandbox, true);
+    assert.equal(owner.webContents.getURL(), 'theatrum://app/index.html');
+    assert.equal(Menu.getApplicationMenu().getMenuItemById('private-native-close').label, 'Cancel recovery');
+    assert.equal(Menu.getApplicationMenu().getMenuItemById('private-native-paste'), null);
+    ordinaryPaused(); confirmations++;
+    return new Promise(resolve => { held = { owner, resolve, signal: options.signal }; });
+  };
+  const begin = async () => {
+    held = undefined;
+    const expected = confirmations + 1;
+    await nativeEntry('private-hub-open');
+    const prompt = await privateWindow('privateUnlock');
+    const partition = await isolated(prompt, 'privateUnlock');
+    for (const previous of previousPartitions) { assert.notEqual(partition, previous); }
+    previousPartitions.push(partition);
+    await focus(prompt);
+    await waitDom(prompt, '!document.getElementById("unlock").disabled');
+    await type(prompt, '#password', configuration.password);
+    void evaluate(prompt, 'document.getElementById("unlock-form").requestSubmit(); true').catch(() => undefined);
+    await until(() => confirmations === expected && !!held);
+    assert.equal(prompt.isDestroyed(), true);
+    assert.equal(await partition.getCacheSize(), 0);
+    assert.deepEqual(fingerprint(encryptedDirectory), before);
+    return held;
+  };
+  try {
+    setStage('host-catalogue-cancel');
+    const declined = await begin();
+    declined.resolve({ response: 1, checkboxChecked: false });
+    await restored();
+    assert.equal(declined.owner.isDestroyed(), true);
+    assert.deepEqual(fingerprint(encryptedDirectory), before);
+    assert.deepEqual(fingerprint(normalDirectory), ordinaryBefore);
+    await checkpoint('host-catalogue-cancelled', { authenticatedBackupReview: true, countOnlyConfirmation: true,
+      cancelDefault: true, recoveryParentIsolated: true, noRecoveryBridge: true, cancellationUnchanged: true, ordinaryRestored: true });
+
+    setStage('host-catalogue-close-held');
+    const closed = await begin();
+    closed.owner.close();
+    await until(() => closed.owner.isDestroyed());
+    assert.equal(closed.signal.aborted, true);
+    ordinaryPaused();
+    assert.notEqual(Menu.getApplicationMenu(), ordinaryMenu);
+    assert.deepEqual(fingerprint(encryptedDirectory), before);
+    await checkpoint('host-catalogue-review-held', { parentDestroyed: true, dialogAbortRequested: true,
+      ordinaryPaused: true, menuRestricted: true, pendingConfirmationDraining: true, encryptedFilesUnchanged: true });
+    // A late native accept must not publish after its parent was closed.
+    closed.resolve({ response: 0, checkboxChecked: false });
+    await restored();
+    assert.deepEqual(fingerprint(encryptedDirectory), before);
+    assert.deepEqual(fingerprint(normalDirectory), ordinaryBefore);
+
+    setStage('host-catalogue-confirm');
+    const accepted = await begin();
+    accepted.resolve({ response: 0, checkboxChecked: false });
+    const reopened = await openGallery();
+    for (const previous of previousPartitions) { assert.notEqual(reopened.partition, previous); }
+    previousPartitions.push(reopened.partition);
+    assert.equal(await reopened.partition.getCacheSize(), 0);
+    assert.equal(accepted.owner.isDestroyed(), true);
+    await waitDom(reopened.gallery, `document.getElementById('details-notes').value === ${JSON.stringify(configuration.marker)}`);
+    const after = fingerprint(encryptedDirectory);
+    const archives = Object.keys(after).filter(name => /^[0-9a-f]{48}\.recovery$/.test(name));
+    assert.equal(archives.length, 1);
+    assert.deepEqual(after, { ...before, [primaryName]: before[primaryName + '.bak'], [archives[0]]: after[archives[0]] });
+    const retained = decryptPrivateHubRecord(key, header.hubId, 'recovery-evidence:' + archives[0].slice(0, 48),
+      fs.readFileSync(path.join(encryptedDirectory, archives[0])));
+    try {
+      const metadataLength = retained.readUInt32BE(0);
+      assert.deepEqual(JSON.parse(retained.subarray(4, 4 + metadataLength).toString('utf8')),
+        { format: 'theatrum-private-recovery-evidence', version: 1, recordId: 'catalogue' });
+      assert.ok(retained.subarray(4 + metadataLength).equals(damaged));
+    } finally { retained.fill(0); }
+    assert.equal(confirmations, 3);
+    for (const partition of recoveryPartitions) { assert.equal(await partition.getCacheSize(), 0); }
+    ordinaryPaused();
+    await checkpoint('host-catalogue-recovered', { lateAcceptanceRejected: true, catalogueRestored: true,
+      encryptedEvidenceVerified: true, backupPreserved: true, otherRecordsUnchanged: true, savedNotesPreserved: true,
+      previewDecoded: true, ordinaryPaused: true, noDiskCache: true });
+    void evaluate(reopened.gallery, 'document.getElementById("lock-hub").click(); true').catch(() => undefined);
+    await restored();
+    assert.equal(reopened.gallery.isDestroyed(), true);
+    assert.deepEqual(fingerprint(encryptedDirectory), after);
+    assert.deepEqual(fingerprint(normalDirectory), ordinaryBefore);
+  } finally { dialog.showMessageBox = savedConfirmation; key.fill(0); damaged.fill(0); }
+}
 async function runPasswordRecovery(previousPartitions) {
   setStage('host-recovery-fixture');
   // Seed only this locked synthetic hub with the exact authenticated envelope a
@@ -724,6 +853,8 @@ async function run() {
   await restored();
   assert.equal(reopened.gallery.isDestroyed(), true);
   assert.deepEqual(fingerprint(normalDirectory), ordinaryBeforeReopen);
-  await runPasswordRecovery([first.partition, reopened.partition]);
+  const previousPartitions = [first.partition, reopened.partition];
+  await runCatalogueRecovery(previousPartitions);
+  await runPasswordRecovery(previousPartitions);
 }
 void run().catch(fail);
