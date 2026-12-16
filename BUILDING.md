@@ -37,9 +37,9 @@ When adding a test under `node/`, give it a `.test.ts` or `.test.mjs` suffix and
 
 ### Build archive compatibility
 
-The build tools use the pinned `tar` 8 package through [a local adapter](./bin/tar-streams/index.cjs). It converts the Node streams used by `pacote` and `node-gyp`. Archive creation fails if any input is missing. Keep `bin/tar-streams/` alongside the manifests when running `npm ci`. The media build scripts use the system `tar` command separately. The npm CLI also manages its own copy of `tar` outside the project dependency tree.
+The build tools use the pinned `tar` 8 package through [a local adapter](./bin/tar-streams/index.cjs). It converts the Node streams used by `pacote` and `node-gyp`. Archive creation fails if an input is missing. Extraction also fails if an entry cannot be written. Keep `bin/tar-streams/` alongside the manifests when running `npm ci`. The media build scripts use the system `tar` command separately. The npm CLI also manages its own copy of `tar` outside the project dependency tree.
 
-When updating Electron Builder, node-gyp or pacote, remove each override once its tool supports `tar` 8 directly. Run `npm ls tar --all`, `npm run test:build-archives` and `npm audit --audit-level=high` after a clean install.
+When a tool supports `tar` 8 directly, remove its override and update the resolution checks in [the archive tests](./node/build-archives.test.mjs) to cover the new dependency layout. Keep checking every installed copy against the reviewed, patched version. Run `npm ls tar --all`, `npm run test:build-archives` and `npm audit --audit-level=high` after a clean install.
 
 ## Identifying a test package
 

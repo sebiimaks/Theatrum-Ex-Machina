@@ -6,13 +6,15 @@ const tar = require('tar');
 // Only bridge the stream calls used by pacote and node-gyp. File operations
 // from Electron Builder and node-gyp already use tar 8's promise API.
 function extract(options) {
-  if (options.file || options.input) return tar.extract(options);
+  // A skipped entry must fail the download, even if other files were written.
+  const extraction = { ...options, strict: true };
+  if (options.file || options.input) return tar.extract(extraction);
 
   const sink = Duplex.from(async source => {
     // tar can stop at its end marker. Keep the source open to consume any
     // remaining bytes so the caller finishes verifying the entire download.
     const input = { [Symbol.asyncIterator]: () => ({ next: () => source.next() }) };
-    await tar.extract({ ...options, input });
+    await tar.extract({ ...extraction, input });
     for await (const _ of source) { /* drain trailing padding */ }
   });
   // pacote waits for 'end'. Only signal success once extraction has finished.

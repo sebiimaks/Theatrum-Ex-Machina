@@ -89,6 +89,29 @@ test('file extraction and streamed header filtering preserve strip and consume t
   assert.equal(fs.readFileSync(path.join(headers, 'test.h'), 'utf8'), 'header');
 });
 
+test('a failed entry rejects the whole extraction even when another file succeeds', async t => {
+  const root = fixture(t);
+  const file = path.join(root, 'source.tgz');
+  fs.mkdirSync(path.join(root, 'nested'));
+  fs.writeFileSync(path.join(root, 'first'), 'ok');
+  fs.writeFileSync(path.join(root, 'nested', 'second'), 'second');
+  await tar.create({ file, cwd: root, gzip: true }, ['first', 'nested/second']);
+
+  for (const mode of ['file', 'stream']) {
+    const cwd = path.join(root, mode);
+    fs.mkdirSync(cwd);
+    // The second entry needs a directory where a regular file already exists.
+    fs.writeFileSync(path.join(cwd, 'nested'), 'keep');
+    let ended = false;
+    const result = mode === 'file'
+      ? tar.extract({ file, cwd })
+      : pipeline(fs.createReadStream(file), tar.x({ cwd }).on('end', () => { ended = true; }));
+    await assert.rejects(result, { tarCode: 'TAR_ENTRY_ERROR' });
+    assert.equal(ended, false);
+    assert.equal(fs.readFileSync(path.join(cwd, 'nested'), 'utf8'), 'keep');
+  }
+});
+
 test('an extraction failure or interrupted input cannot signal successful completion', async t => {
   const cwd = fixture(t);
   async function* interrupted() {
