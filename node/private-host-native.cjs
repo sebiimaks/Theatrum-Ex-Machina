@@ -12,7 +12,8 @@ const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const argument = name => process.argv.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
 const fixture = argument('--private-host-fixture');
 const assets = argument('--private-host-assets');
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+fixturePaths.requireRepository(repository);
 assert.ok(fixture && path.dirname(fixture) === path.join(repository, 'tmp') && fs.realpathSync(fixture) === fixture);
 assert.equal(assets, path.join(repository, 'tmp', 'private-transition-angular'));
 assert.equal(fs.realpathSync(assets), assets);
@@ -146,7 +147,7 @@ function makeOrdinaryFixtures() {
   fs.writeFileSync(cataloguePath, JSON.stringify(catalogue));
   fs.writeFileSync(secondCataloguePath, JSON.stringify({ ...catalogue, hubName: 'Second' }));
   const ffmpeg = fs.realpathSync(getMediaToolPath('ffmpeg'));
-  assert.ok(ffmpeg.startsWith('/Users/sm/Workspace/'));
+  fixturePaths.requireMediaTool(ffmpeg);
   const encode = args => {
     const result = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=teal:size=64x36:rate=2', ...args],
       { cwd: repository, timeout: 15000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });

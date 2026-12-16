@@ -11,7 +11,8 @@ const { app, BrowserWindow, ipcMain, net, protocol, session } = require('electro
 
 const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const fixture = process.argv.find(value => value.startsWith('--renderer-handoff-fixture='))?.split('=').slice(1).join('=');
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+fixturePaths.requireRepository(repository);
 assert.ok(fixture && path.isAbsolute(fixture) && path.dirname(fixture) === path.join(repository, 'tmp'));
 assert.equal(fs.realpathSync(fixture), fixture);
 const profile = path.join(fixture, 'profile');
@@ -198,7 +199,7 @@ async function run() {
   fs.mkdirSync(appDirectory, { recursive: true });
   const clip = path.join(appDirectory, 'clip.mp4');
   const ffmpeg = fs.realpathSync(path.join(repository, 'build', 'media-tools', 'ffmpeg'));
-  assert.ok(ffmpeg.startsWith('/Users/sm/Workspace/'));
+  fixturePaths.requireMediaTool(ffmpeg);
   const encoded = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
     'color=c=teal:size=64x36:rate=25', '-t', '5', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
     '-threads', '1', '-movflags', '+faststart', clip],

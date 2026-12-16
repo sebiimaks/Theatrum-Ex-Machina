@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 
-const WORKSPACE = '/Users/sm/Workspace';
+const { requireRepository } = require('../bin/native-fixture-paths.cjs');
 const DRIVER = '__privateHostAcceptance';
 
 function inside(root, value) {
@@ -114,7 +114,7 @@ function instrumentPrivateHostSource(source, { assets, preload }) {
 
 /** Compile actual main in memory; callers retain its repository module identity. */
 function compilePrivateHost({ repository, assets, preload }) {
-  const root = canonical(repository, WORKSPACE, true);
+  const root = requireRepository(repository);
   const temporary = canonical(path.join(root, 'tmp'), root, true);
   canonical(assets, temporary, true);
   canonical(path.join(assets, 'index.html'), assets, false);

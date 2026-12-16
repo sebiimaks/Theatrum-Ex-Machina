@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fixturePaths from './native-fixture-paths.cjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,16 +9,14 @@ import { fileURLToPath } from 'node:url';
 // Native DOM/IPC verification, separate from headless tests and app packaging.
 // Only a synthetic editor, generated clip and disposable profile are opened.
 const repository = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const workspace = '/Users/sm/Workspace';
-assert.ok(repository.startsWith(workspace + path.sep));
+fixturePaths.requireRepository(repository);
 const require = createRequire(import.meta.url);
 const electronPackage = path.dirname(require.resolve('electron/package.json'));
 const relative = (await fs.readFile(path.join(electronPackage, 'path.txt'), 'utf8')).trim();
 assert.ok(relative && !path.isAbsolute(relative) && !relative.split(/[\\/]/).includes('..'));
 const executable = await fs.realpath(path.join(electronPackage, 'dist', relative));
-assert.ok(executable.startsWith(workspace + path.sep), 'An existing Workspace Electron runtime is required.');
-await fs.mkdir(path.join(repository, 'tmp'), { recursive: true });
-const fixture = await fs.mkdtemp(path.join(repository, 'tmp', 'renderer-handoff-native-'));
+fixturePaths.requireElectron(executable, electronPackage);
+const fixture = await fs.mkdtemp(path.join(fixturePaths.requireTemporaryDirectory(), 'renderer-handoff-native-'));
 const profile = path.join(fixture, 'profile');
 const environment = { ...process.env };
 delete environment.ELECTRON_RUN_AS_NODE;

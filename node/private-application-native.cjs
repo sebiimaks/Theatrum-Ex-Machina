@@ -10,7 +10,8 @@ const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const argument = name => process.argv.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
 const fixture = argument('--private-application-fixture');
 const assets = argument('--private-application-assets');
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+fixturePaths.requireRepository(repository);
 assert.ok(fixture && path.dirname(fixture) === path.join(repository, 'tmp') && fs.realpathSync(fixture) === fixture);
 assert.equal(assets, path.join(repository, 'tmp', 'private-transition-angular'));
 assert.equal(fs.realpathSync(assets), assets);
@@ -128,7 +129,7 @@ async function makeCatalogues() {
     authorizedSourceWatchPaths: new Set(),
   });
   const ffmpeg = fs.realpathSync(getMediaToolPath('ffmpeg'));
-  assert.ok(ffmpeg.startsWith('/Users/sm/Workspace/'));
+  fixturePaths.requireMediaTool(ffmpeg);
   const encoded = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=teal:size=64x36',
     '-frames:v', '1', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'],
   { cwd: repository, timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -6,7 +6,7 @@ This record covers experimental storage, generation, browser isolation, the dedi
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `de9922a22cf2bee4b5b9456f4dfc03a77ab8ad79` |
@@ -14,7 +14,7 @@ This record covers experimental storage, generation, browser isolation, the dedi
 | Release designation | `vha.releaseWorktree=false` |
 | Tested runtime | macOS, arm64, Node.js `v22.23.2`, Electron `42.11.1` |
 | Build command | `npm run privacy:build` (also invoked by the private-hub test suite) |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/build/privacy-tools/private-hub-lock` |
+| Artifact | `./build/privacy-tools/private-hub-lock` |
 
 The native advisory-lock helper was rebuilt by `npm test` for the native-controls milestone. No application package was built or installed. Linux native execution, helper packaging, and code signing remain unverified.
 
@@ -22,7 +22,7 @@ The table above records the earlier integration milestones before commit `0bfe18
 
 ## Checks
 
-Run commands from the repository root above, with `TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp` for filesystem tests.
+Run commands from the repository root above, with `TMPDIR="$PWD/tmp"` for filesystem tests.
 
 ### Catalogue-recovery storage foundation — 8 October 2026
 
@@ -30,7 +30,7 @@ The main process now has an explicit, reviewed transaction for restoring a missi
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
@@ -64,30 +64,30 @@ A new unsigned Apple Silicon development app includes the current JPEG/PNG thumb
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
 | Worktree state | Dirty; prior uncommitted implementation included and preserved |
 | Release designation | `vha.releaseWorktree=false` |
 | Target | macOS arm64, unsigned, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-password-recovery/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-password-recovery/mac-arm64/Theatrum Ex Machina.app` |
 | ASAR SHA-256 | `71afb1b1fab857af273518b749a3198f85f67d3309d2604c1b4bd58a458388d8` |
 
 Exact build command, run from the repository root:
 
 ```sh
-test ! -e release-test-private-password-recovery && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-password-recovery TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-password-recovery-build/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-password-recovery-build/build.log 2>&1
+test ! -e release-test-private-password-recovery && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-password-recovery TMPDIR="$PWD/tmp/private-password-recovery-build/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-password-recovery-build/build.log 2>&1
 ```
 
-The build and its packaged runtime/startup, media-tool and licensing checks passed. The existing Electron runtime resolves beneath `/Users/sm/Workspace`; media and privacy helpers are local to this checkout. Build caches and temporary files were directed into the privacy checkout. No installed application was changed. Angular reported unused-compilation/CommonJS optimization warnings without failing the build.
+The build and its packaged runtime/startup, media-tool and licensing checks passed. The existing Electron runtime resolves in the authorized workspace; media and privacy helpers are local to this checkout. Build caches and temporary files were directed into the privacy checkout. No installed application was changed. Angular reported unused-compilation/CommonJS optimization warnings without failing the build.
 
 Independent package inspection found **116 application-owned compiled modules, main/preload and private UI files byte-identical to the workspace at packaging time**. All password-recovery entry points were present. Test sources, node test files and every node `.cjs` driver—including the process-kill fixtures—were absent. Physical private assets and native helper architectures passed verification. Details are in `tmp/private-password-recovery-build/package-source-verification.json`.
 
 The actual packaged-host fixture was extended through the current main process’s native menu entries, DOM, preload, IPC and store. It passed **seven checkpoints**: ordinary startup, conversion, ordinary restoration, private reopen, recovery review, confirmed recovery/reopen, and orderly close/settings save. It checked both incorrect credentials before prompting, Cancel-default native confirmation, cancellation with byte-identical files, exact staging inode adoption, unchanged encrypted records, independent private locking, old-password rejection and new-password reopening with saved notes and decoded previews. Ordinary actions stayed paused during private work and restored afterward. The native confirmation adapter inspected the dialog options and supplied responses; this does not claim manual system-sheet interaction.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-password-recovery TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-password-recovery-build/temp npm run test:private-package:host > tmp/private-password-recovery-build/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-password-recovery TMPDIR="$PWD/tmp/private-password-recovery-build/temp" npm run test:private-package:host > tmp/private-password-recovery-build/packaged-host.log 2>&1
 ```
 
 Eight scans performed **283 profile-file, 50 encrypted-hub and 87 ordinary-hub checks** for the configured synthetic secrets. Private disk-cache size remained zero. The wrapper verified **18 unpacked files** and preserved the original packaged ASAR/resources. These checks concern the isolated synthetic fixture, not personal hubs, OS diagnostics, swap or arbitrary transformed data. Ten instrumentation tests and syntax/whitespace checks passed; the production implementation was already covered by the focused and native results in the next section and did not change during this packaging stage.
@@ -100,7 +100,7 @@ The gallery now provides **Protection → Change password → Finish interrupted
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
@@ -134,7 +134,7 @@ The native Electron run passed **16 checkpoints** across two processes. The new 
 Eighteen scans made **344 profile-file and 2,584 encrypted-file checks**. Configured synthetic markers were absent, the private cache remained empty, and network connection/HTTP/WebSocket/UDP counters were all zero. These observations concern the fixture roots and specified markers, not universal absence from memory, swap or OS diagnostics.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-password-resume-stage/temp npm run test:private-browser:native > tmp/private-password-resume-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-password-resume-stage/temp" npm run test:private-browser:native > tmp/private-password-resume-stage/native-browser.log 2>&1
 npm run check > tmp/private-password-resume-stage/check.log 2>&1
 ```
 
@@ -148,7 +148,7 @@ This does not recover forgotten passwords or damaged/missing primary headers, ha
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
@@ -174,7 +174,7 @@ The targeted result was **39 passing tests**, none failed, cancelled or skipped:
 | `npm run test:private-hub-password-session` | 9 | `session.log` |
 | `npm run test:private-hub-password-verification` | 8 | `verification.log` |
 
-All filesystem tests used `TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-password-interruption-stage/temp`. TypeScript, lint and whitespace checks passed. Code-check output is in `check.log`; `results.json` records the aggregate. Independent production-code, fixture and user-guidance review found no blocking issue.
+All filesystem tests used `TMPDIR="$PWD/tmp/private-password-interruption-stage/temp"`. TypeScript, lint and whitespace checks passed. Code-check output is in `check.log`; `results.json` records the aggregate. Independent production-code, fixture and user-guidance review found no blocking issue.
 
 The two interruption points use a fully written, synced staged header. They do not establish incomplete-write behavior, power-loss durability, packaged whole-app crash recovery, native Linux behavior, Touch ID behavior, or image/video decoding. Preview payloads in this fixture are synthetic record bytes. Marker scans cover the fixture hub only, not swap, diagnostics or transformed data elsewhere. The current app cannot reconcile an orphaned credential header, and tests deliberately preserve it rather than bypass that restriction.
 
@@ -186,7 +186,7 @@ User directions now explain changing a password, checking which password survive
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
@@ -214,7 +214,7 @@ The targeted result was **106 passing tests**, none failed, cancelled or skipped
 | `npm run test:private-hub-lock` | 14 | `lease.log` |
 | `npm run test:private-hub-session` | 53 | `session.log` |
 
-All test commands used `TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-save-interruption-stage/temp`. TypeScript, lint and whitespace checks passed; `check.log` records the code checks and `results.json` contains the aggregate. Independent storage and fixture review found no blocking issue.
+All test commands used `TMPDIR="$PWD/tmp/private-save-interruption-stage/temp"`. TypeScript, lint and whitespace checks passed; `check.log` records the code checks and `results.json` contains the aggregate. Independent storage and fixture review found no blocking issue.
 
 This covers process termination while replacing a catalogue on the tested local filesystem. It does not simulate power loss, storage-device failure, password-header interruption, or termination of the packaged app. Native Linux execution remains unverified; unsupported-platform cases are skipped. Exact marker scans do not establish absence of transformed data, swap or OS diagnostics. Existing authenticated-backup recovery tests remain separate, and the gallery does not yet expose damaged-catalogue recovery.
 
@@ -226,7 +226,7 @@ No production defect was found and no application implementation changed. User d
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
@@ -248,10 +248,10 @@ The targeted result was **49 passing tests**, with none failed, cancelled or ski
 | `npm run test:private-custom-thumbnail-session` | 12 | `thumbnail-session.log` |
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-decoder-failure-stage/temp npm run test:private-decoder-failure > tmp/private-decoder-failure-stage/native-process-tests.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-decoder-failure-stage/temp npm run test:private-media-process > tmp/private-decoder-failure-stage/media-process.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-decoder-failure-stage/temp npm run test:private-hub-preview-failure > tmp/private-decoder-failure-stage/preview-failure.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-decoder-failure-stage/temp npm run test:private-custom-thumbnail-session > tmp/private-decoder-failure-stage/thumbnail-session.log 2>&1
+TMPDIR="$PWD/tmp/private-decoder-failure-stage/temp" npm run test:private-decoder-failure > tmp/private-decoder-failure-stage/native-process-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-decoder-failure-stage/temp" npm run test:private-media-process > tmp/private-decoder-failure-stage/media-process.log 2>&1
+env TMPDIR="$PWD/tmp/private-decoder-failure-stage/temp" npm run test:private-hub-preview-failure > tmp/private-decoder-failure-stage/preview-failure.log 2>&1
+env TMPDIR="$PWD/tmp/private-decoder-failure-stage/temp" npm run test:private-custom-thumbnail-session > tmp/private-decoder-failure-stage/thumbnail-session.log 2>&1
 npm run check > tmp/private-decoder-failure-stage/check.log 2>&1
 ```
 
@@ -267,21 +267,21 @@ The packaged-host fixture now provides `npm run test:private-package:crash`. It 
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
 | Worktree state | Dirty; existing JPEG/PNG work and this acceptance stage are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Existing tested artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-png-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
+| Existing tested artifact | `./release-test-private-png-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
 
 The production failure handlers required no change. This stage adds tests and review directions. Thirty-two packaged implementation files, including main, the browser, protocol and workspace transition, matched the current workspace byte for byte. The unchanged ASAR SHA-256 is `9601a293ca39c93d7ada95aa4eec7c4bfac38b4512528e29e2a8be17e2a4316f`; details are in `tmp/private-renderer-failure-stage/package-source-verification.json`. No new app was built or installed.
 
 The native run passed **nine checkpoints**. Within the renderer-death event, it observed removal of the password-cancel or gallery-lock listener while ordinary work remained paused and the restricted menu stayed active. The dead window was destroyed. A held source picker prevented ordinary restoration until its promise settled; the returned file-path getter was never read. The encrypted files remained unchanged during those failures. Fresh password entry reopened saved notes in new nonpersistent sessions, without retaining unsaved drafts or a source grant. The ordinary window and menus recovered afterward, and normal close saved settings without adding a private recent-document entry.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-renderer-failure-stage/temp npm run test:private-package:crash > tmp/private-renderer-failure-stage/packaged-crash-final.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR="$PWD/tmp/private-renderer-failure-stage/temp" npm run test:private-package:crash > tmp/private-renderer-failure-stage/packaged-crash-final.log 2>&1
 ```
 
 Ten scans performed **351 profile-file, 63 encrypted-hub and 110 ordinary-hub checks**. The synthetic password and saved/unsaved note markers were absent from those targets in UTF-8 and UTF-16 form. Private disk-cache size was zero; the redirected fixture crash directory stayed empty. Eighteen unpacked files and the original package identity were verified. These observations do not establish absence of transformed data, OS diagnostics, swap or decoded-memory remnants outside the scanned fixture roots.
@@ -298,12 +298,12 @@ Twelve new browser tests cover renderer death, unresponsiveness and direct destr
 | `npm run test:private-hub-workspace` | 9 | `workspace.log` |
 | `npm run test:private-native-menu` | 30 | `native-menu.log` |
 
-All commands ran with `TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-renderer-failure-stage/temp`. JavaScript syntax and whitespace checks passed. Unit tests establish synchronous generation/IPC revocation and failed-cleanup quarantine; the native fixture observes the production host without substituting its lifecycle handlers. Native file-picker answers and system recent-document/single-instance adapters remain controlled by the fixture.
+All commands ran with `TMPDIR="$PWD/tmp/private-renderer-failure-stage/temp"`. JavaScript syntax and whitespace checks passed. Unit tests establish synchronous generation/IPC revocation and failed-cleanup quarantine; the native fixture observes the production host without substituting its lifecycle handlers. Native file-picker answers and system recent-document/single-instance adapters remain controlled by the fixture.
 
 The existing `--host` acceptance path also passed all five checkpoints. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files. It was run separately using:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-renderer-failure-stage/temp npm run test:private-package:host > tmp/private-renderer-failure-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR="$PWD/tmp/private-renderer-failure-stage/temp" npm run test:private-package:host > tmp/private-renderer-failure-stage/packaged-host.log 2>&1
 ```
 
 No production promotion, commit, push, release or installed-application replacement was performed. Whole-app abrupt termination, in-flight encrypted publication/decoder failures and OS diagnostic behavior still need native acceptance.
@@ -318,25 +318,25 @@ Pixel tests identified a native decoder issue with transparency in 1-, 2- and 4-
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
 | Worktree state | Dirty; JPEG and PNG custom-thumbnail changes are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-png-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-png-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
 
 The media tools were rebuilt with system zlib enabled, retaining FFmpeg 8.1.2 and the pinned x264 version. The former shared `build/media-tools` symlink was retained as `build/media-tools-shared-reference`; the new binaries use a real directory in this private worktree. The shared target was not modified. macOS linkage checks found only system libraries. Linux build instructions and Debian dependencies include zlib; native Linux execution remains unverified.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-png-thumbnail-stage/temp npm run media:build > tmp/private-png-thumbnail-stage/media-build.log 2>&1
+env TMPDIR="$PWD/tmp/private-png-thumbnail-stage/temp" npm run media:build > tmp/private-png-thumbnail-stage/media-build.log 2>&1
 ```
 
 All **2,448 tests across 82 privacy component suites** passed in one complete run, with none failed, cancelled or skipped. `tmp/private-png-thumbnail-stage/privacy-suite-results.json` verifies every component declared by `test:private-hubs` completed exactly once. This includes 48 PNG sanitizer and 27 custom-thumbnail tests. Fixtures cover RGB, RGBA, grayscale alpha, indexed palettes, 16-bit samples, interlacing, grayscale transparency, corrupt CRCs, animation refusal, oversized inputs, compressed metadata removal, reads spanning multiple capability chunks and cancellation while input/output buffers are owned.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-png-thumbnail-stage/temp npm run test:private-hubs > tmp/private-png-thumbnail-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-png-thumbnail-stage/temp" npm run test:private-hubs > tmp/private-png-thumbnail-stage/full-private-tests.log 2>&1
 node tmp/private-png-thumbnail-stage/verify-privacy-suite.mjs
 npm run check > tmp/private-png-thumbnail-stage/check.log 2>&1
 ```
@@ -348,19 +348,19 @@ Native browser acceptance passed two phases and fifteen checkpoints. It verified
 Seventeen persistence scans performed 324 profile-file and 1,603 encrypted-file checks. Private markers were absent from those scan targets; network traffic, default-session private requests and private disk-cache sizes were zero. Source fixtures, deliberate plaintext exports and review screenshots are excluded from those targets. Native picker answers remain fixture-controlled; these checks do not establish real permission-dialog behavior, OS-wide erasure or signing acceptance.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-png-thumbnail-stage/temp npm run test:private-browser:native > tmp/private-png-thumbnail-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-png-thumbnail-stage/temp" npm run test:private-browser:native > tmp/private-png-thumbnail-stage/native-browser.log 2>&1
 ```
 
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-png-thumbnail && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-png-thumbnail-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-png-thumbnail-stage/build.log 2>&1
+test ! -e release-test-private-png-thumbnail && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR="$PWD/tmp/private-png-thumbnail-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-png-thumbnail-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Twenty-five packaged implementation files matched the workspace byte for byte. ASAR SHA-256: `9601a293ca39c93d7ada95aa4eec7c4bfac38b4512528e29e2a8be17e2a4316f`. The file list is recorded in `tmp/private-png-thumbnail-stage/package-source-verification.json`.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-png-thumbnail-stage/temp npm run test:private-package:host > tmp/private-png-thumbnail-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-png-thumbnail TMPDIR="$PWD/tmp/private-png-thumbnail-stage/temp" npm run test:private-package:host > tmp/private-png-thumbnail-stage/packaged-host.log 2>&1
 ```
 
 Packaged-host acceptance passed five checkpoints against the unchanged packaged main and registered native menus. Creation, preview decoding, saving notes, restoring the ordinary window, reopening and close passed. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files; eighteen unpacked files were verified. PNG interaction was exercised in native browser acceptance, with the matching implementation verified inside the packaged archive.
@@ -375,20 +375,20 @@ An immutable encrypted image is published through a strict authenticated overrid
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Branch | `private-hubs` |
 | HEAD | `9d71f2d8c254a8dd6013bcb9c31b4521ba5d8a63` |
 | Worktree state | Dirty; this custom-thumbnail stage is uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-custom-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-custom-thumbnail/mac-arm64/Theatrum Ex Machina.app` |
 
 All **2,385 tests across 81 privacy component suites** passed, with no skipped or cancelled tests. The run was completed in two parts after updating two existing assertions to count the added authenticated thumbnail-override lookup; the original preview buffer and admission limits were retained. `tmp/private-custom-thumbnail-stage/privacy-suite-results.json` verifies that every component listed by `test:private-hubs` has one passing result. Its source logs are `full-private-tests-verified.log` (passing prefix) and `remaining-private-tests.log` (session suite onward).
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-custom-thumbnail-stage/temp npm run test:private-hubs > tmp/private-custom-thumbnail-stage/full-private-tests-verified.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-custom-thumbnail-stage/temp node tmp/private-custom-thumbnail-stage/remaining-privacy-tests.cjs > tmp/private-custom-thumbnail-stage/remaining-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-custom-thumbnail-stage/temp" npm run test:private-hubs > tmp/private-custom-thumbnail-stage/full-private-tests-verified.log 2>&1
+env TMPDIR="$PWD/tmp/private-custom-thumbnail-stage/temp" node tmp/private-custom-thumbnail-stage/remaining-privacy-tests.cjs > tmp/private-custom-thumbnail-stage/remaining-private-tests.log 2>&1
 ```
 
 Focused checks passed **11 override, 13 decoder, 12 session, 32 plaintext-export, 7 preview-failure, 412 controller, 355 UI, 99 preload and 87 browser tests**. Coverage includes corruption and backup boundaries, legacy/generated preview compatibility, immutable members, export mutation checks, JPEG geometry/header bounds, metadata removal, exact-file substitution, cancellation during buffer handoff or publication, reentrant write exclusion, descriptor drainage, cleanup-failure quarantine, strict bridge projection, stale rows and draft preservation. TypeScript and lint passed. Independent backend and gallery reviews found no remaining blocking issues. Review caught competing JPEG frame headers before decoding; the header check now rejects duplicates and unsupported frame types before the scan.
@@ -399,19 +399,19 @@ Seventeen persistence scans performed 324 profile-file and 1,603 encrypted-file 
 
 ```sh
 npm run check > tmp/private-custom-thumbnail-stage/check-final.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-custom-thumbnail-stage/temp npm run test:private-browser:native > tmp/private-custom-thumbnail-stage/native-browser-final.log 2>&1
+env TMPDIR="$PWD/tmp/private-custom-thumbnail-stage/temp" npm run test:private-browser:native > tmp/private-custom-thumbnail-stage/native-browser-final.log 2>&1
 ```
 
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-custom-thumbnail && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-custom-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-custom-thumbnail-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-custom-thumbnail-stage/build.log 2>&1
+test ! -e release-test-private-custom-thumbnail && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-custom-thumbnail TMPDIR="$PWD/tmp/private-custom-thumbnail-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-custom-thumbnail-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Twenty-three packaged implementation files matched the workspace byte for byte. ASAR SHA-256: `910174d9d319b1b21740718eec156a710af50860be189af166c5b0d6761918e1`. The file list is recorded in `tmp/private-custom-thumbnail-stage/package-source-verification.json`.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-custom-thumbnail TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-custom-thumbnail-stage/temp npm run test:private-package:host > tmp/private-custom-thumbnail-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-custom-thumbnail TMPDIR="$PWD/tmp/private-custom-thumbnail-stage/temp" npm run test:private-package:host > tmp/private-custom-thumbnail-stage/packaged-host.log 2>&1
 ```
 
 Packaged-host acceptance passed all five checkpoints using the unchanged packaged main and its registered native menus. Creation, encrypted preview decoding, notes saving, restoration, reopening and ordinary close passed without private recent-history writes. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files; eighteen unpacked files were verified. Custom-thumbnail interaction was exercised in native browser acceptance; its packaged implementation was separately matched to the tested workspace files.
@@ -426,21 +426,21 @@ The operation uses a new main-generated preview namespace. Complete encrypted pr
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `e436afe6845e33e06e486a54a900823936af4e41` |
 | Worktree state | Dirty; preceding history/reset/source-check work and this refresh stage are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-refresh/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-refresh/mac-arm64/Theatrum Ex Machina.app` |
 
 The full privacy suite passed **2,293 tests across 78 files**, with no failures, skips or cancellations. Focused verification passed **27 refresh-helper, 24 refresh-session, 384 controller, 86 browser, 341 UI and 94 preload tests**. TypeScript and lint passed. Independent storage and controller/UI cross-reviews found no blocking issues. Coverage includes namespace collisions, retained/deleted namespace owners, raw metadata and optional omissions, stale rows and source/settings changes, source replacement, invalid probe results, write admission before reentrant callbacks, no-write cancellation, Lock and descriptor drainage, post-publication uncertainty, strict bridge projection, draft/IME/Protection/credential guards, and late responses or retired selection IDs.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-refresh-stage/temp npm run test:private-hubs > tmp/private-refresh-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-refresh-stage/temp" npm run test:private-hubs > tmp/private-refresh-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-refresh-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-refresh-stage/temp npm run test:private-browser:native > tmp/private-refresh-stage/native-browser-restart.log 2>&1
+env TMPDIR="$PWD/tmp/private-refresh-stage/temp" npm run test:private-browser:native > tmp/private-refresh-stage/native-browser-restart.log 2>&1
 ```
 
 Native acceptance passed two phases and fourteen checkpoints. A dedicated synthetic encrypted hub started with stale 1,920×1,080, twenty-frame metadata for a 32×18, four-second source. Refresh replaced its technical fields and three-frame encrypted filmstrip while preserving user/unknown metadata and leaving the alternate-location entry and original bytes unchanged. Native picker cancellation performed no catalogue or preview writes. A dirty notes draft blocked refresh and remained intact. The existing source grant was reused. A held response after actual catalogue publication allowed cancellation; the gallery correctly loaded the newly saved preview namespace. Saved metadata and previews survived both reopening and a new Electron process.
@@ -452,13 +452,13 @@ All local `main` commits through `7a569c7936f8f71b2af2af097ddad03aa2510e3e` are 
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-refresh && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-refresh TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-refresh-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-refresh-stage/build.log 2>&1
+test ! -e release-test-private-refresh && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-refresh TMPDIR="$PWD/tmp/private-refresh-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-refresh-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Seventeen packaged implementation files matched the tested workspace byte for byte, including the new video-refresh helper. ASAR SHA-256: `0ff0953cb6a34946cd79d11fcd736d91c18d6b925d929da5937ea92ed783f158`. The file list is recorded in `tmp/private-refresh-stage/package-source-verification.json`.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-refresh TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-refresh-stage/temp npm run test:private-package:host > tmp/private-refresh-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-refresh TMPDIR="$PWD/tmp/private-refresh-stage/temp" npm run test:private-package:host > tmp/private-refresh-stage/packaged-host.log 2>&1
 ```
 
 Packaged-host acceptance passed all five checkpoints using the unchanged packaged main and registered native menus. Creation, encrypted preview decoding, notes save, restoration, reopening and ordinary close passed without private recent-history writes. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files; eighteen unpacked files were verified. The new refresh interaction was tested by native browser acceptance, with the packaged implementation separately matched to those tested files.
@@ -471,23 +471,23 @@ This is an unsigned local test build. No commit, push, promotion, publication, i
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `e436afe6845e33e06e486a54a900823936af4e41` |
 | Worktree state | Dirty; previous history/reset work and this source-check stage are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-source-check/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-source-check/mac-arm64/Theatrum Ex Machina.app` |
 
 The full privacy suite passed **2,177 tests across 76 files**, with no failures, skips or cancellations. Focused suites passed **36 source-check, 345 controller, 86 browser, 320 UI and 89 preload tests**. TypeScript and lint passed. Independent helper and controller/bridge reviews found no blocking issues.
 
 Coverage includes validation before source access, bounded catalogue/location handling, aliases, ignored paths, unknown sizes, permission errors versus missing files, root/ancestor/leaf replacements, strict count-only responses, native grant reuse and revocation, late reader/picker results, Lock and cancellation drainage, stale catalogue/source configuration, and draft/selection preservation. The helper is bounded to 100,000 catalogue rows/raw locations, 256 sources, 10,000 selected references and 8,388,608 cumulative relative-path characters. Paths deeper than 32 parent levels are not probed. Path-based pre/post identity checks detect observed replacements; they are not a descriptor-relative traversal sandbox or a content-integrity guarantee.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-source-check-stage/temp npm run test:private-hubs > tmp/private-source-check-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-source-check-stage/temp" npm run test:private-hubs > tmp/private-source-check-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-source-check-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-source-check-stage/temp npm run test:private-browser:native > tmp/private-source-check-stage/native-browser-layout.log 2>&1
+env TMPDIR="$PWD/tmp/private-source-check-stage/temp" npm run test:private-browser:native > tmp/private-source-check-stage/native-browser-layout.log 2>&1
 ```
 
 Native acceptance passed two phases and thirteen checkpoints. A dedicated synthetic encrypted hub checked nine saved locations: three the same recorded size, one different size, one missing, three not verified and one ignored. The UI displayed the counts; its bridge omitted the internal revision and paths. Cancellation in the native picker did not start metadata checking. Cancellation during a held metadata request waited for settlement and discarded the report. Root disconnection refused the check; reconnecting recovered. Lock drained a held native picker and refused its late grant. Unsaved notes remained intact throughout checks and were not silently saved on Lock. Encrypted catalogue and original-file fingerprints remained unchanged; reopening cleared session connections and transient results.
@@ -499,13 +499,13 @@ Fifteen persistence scans performed 284 profile-file and 1,218 encrypted-file ch
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-source-check && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-source-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-source-check-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-source-check-stage/build.log 2>&1
+test ! -e release-test-private-source-check && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-source-check TMPDIR="$PWD/tmp/private-source-check-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-source-check-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Sixteen packaged implementation files matched the tested workspace byte for byte, including the new source-check helper. ASAR SHA-256: `f0465871215143ddbb27237da1677e40234c005b922c8c2a1e569959c205acb0`. The file list is recorded in `tmp/private-source-check-stage/package-source-verification.json`.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-source-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-source-check-stage/temp npm run test:private-package:host > tmp/private-source-check-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-source-check TMPDIR="$PWD/tmp/private-source-check-stage/temp" npm run test:private-package:host > tmp/private-source-check-stage/packaged-host.log 2>&1
 ```
 
 Packaged-host acceptance passed all five checkpoints using the untouched packaged main and registered native menus. Creation, encrypted preview decoding, notes save, restoration, reopening and ordinary close passed without private recent-history writes. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files; eighteen unpacked files were verified. The source-check interaction was exercised by native browser acceptance, with the packaged implementation separately matched to those tested files.
@@ -518,21 +518,21 @@ Protection now provides separate **Reset Last played…** and **Reset Times play
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `e436afe6845e33e06e486a54a900823936af4e41` |
 | Worktree state | Dirty; earlier playback-history work and this maintenance stage are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-history-reset/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-history-reset/mac-arm64/Theatrum Ex Machina.app` |
 
 The full privacy suite passed **2,083 tests across 75 files**, with no failures, skips or cancellations. Focused suites passed **18 reset-session, 306 controller, 86 browser, 305 UI and 85 preload tests**. Coverage includes queue ownership through confirmation, input and response bounds, raw-field preservation, malformed/deleted entries, duplicate no-op requests, no-write cancellation, history independence, encrypted backup retention, Lock during confirmation, stale publication authority, storage failures, pending cleanup, unsaved drafts, credential/composition guards, and stale gallery IDs. TypeScript and lint passed. Independent storage and UI/bridge reviews found no blocking issues.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-reset-stage/temp npm run test:private-hubs > tmp/private-history-reset-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-history-reset-stage/temp" npm run test:private-hubs > tmp/private-history-reset-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-history-reset-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-reset-stage/temp npm run test:private-browser:native > tmp/private-history-reset-stage/native-browser-verified.log 2>&1
+env TMPDIR="$PWD/tmp/private-history-reset-stage/temp" npm run test:private-browser:native > tmp/private-history-reset-stage/native-browser-verified.log 2>&1
 ```
 
 Native acceptance passed two phases and twelve checkpoints. The reset stage checked cancellation without writes, each metric independently, repeated no-op resets without another prompt or write, the unchanged recording preference, Recently played refresh, retired selection IDs, and unchanged notes, other metadata and original bytes. Lock held restoration until an outstanding confirmation returned, then refused its late affirmative answer without writing. Both reset buttons passed bounds and hit tests at 600×400; `tmp/private-history-reset-stage/compact-reset.png` was visually inspected. Reopening and a fresh process retained the reset values. The existing playback-history recording, imports, source management, preview generation, encryption, password, export and isolation acceptance also passed.
@@ -542,13 +542,13 @@ The first native run completed all application checks but failed the harness's f
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-history-reset && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history-reset TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-reset-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-history-reset-stage/build.log 2>&1
+test ! -e release-test-private-history-reset && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history-reset TMPDIR="$PWD/tmp/private-history-reset-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-history-reset-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Fifteen packaged files matched the tested workspace byte for byte, including the gallery, preload, interfaces, controller, browser, session and playback-history module. ASAR SHA-256: `af0d63d8c49c8309d33b94c79c093c87c2c285450d07533f941538907dec07d9`. The file list is recorded in `tmp/private-history-reset-stage/package-source-verification.json`.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history-reset TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-reset-stage/temp npm run test:private-package:host > tmp/private-history-reset-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history-reset TMPDIR="$PWD/tmp/private-history-reset-stage/temp" npm run test:private-package:host > tmp/private-history-reset-stage/packaged-host.log 2>&1
 ```
 
 Packaged-host acceptance passed all five checkpoints using the unchanged packaged main and registered native menus. It covered private-copy creation, preview decoding and notes save, restoration, reopening and normal close without private recent-history writes. Six scans checked 215 profile, 35 encrypted-hub and 62 ordinary-hub files; eighteen unpacked files were verified. The new reset workflow was exercised by native browser acceptance, with the packaged implementation separately matched to those tested sources.
@@ -565,21 +565,21 @@ Protection settings now write version 2; an omitted history flag from an older i
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `e436afe6845e33e06e486a54a900823936af4e41` |
 | Worktree state | Dirty; playback-history changes are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-history/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-history/mac-arm64/Theatrum Ex Machina.app` |
 
 The full privacy suite passed **2,001 tests across 74 test files**, with no failures, skips or cancellations. Focused tests passed: **7 history-helper, 21 history-session, 21 protection, 9 password-session, 270 request-controller, 81 browser, 20 source-playback, 287 UI and 80 preload tests**. They cover migration/default-off/no-write behavior, policy ordering, strict snapshots, raw-field preservation, queue limits and buffer clearing, malformed metrics, CAS conflicts, duplicate/stale acknowledgements, delivered-data gating, main-owned time, delayed Stop/Lock outcomes, dirty-draft preservation, deferred list refresh, and late playback callback messages. TypeScript and lint passed.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-stage/temp npm run test:private-hubs > tmp/private-history-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-history-stage/temp" npm run test:private-hubs > tmp/private-history-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-history-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-stage/temp npm run test:private-browser:native > tmp/private-history-stage/native-browser-verified.log 2>&1
+env TMPDIR="$PWD/tmp/private-history-stage/temp" npm run test:private-browser:native > tmp/private-history-stage/native-browser-verified.log 2>&1
 ```
 
 Native acceptance passed two phases and eleven checkpoints. Default-off original playback left the encrypted catalogue unchanged. Enabling recording and starting an imported synthetic video saved one play; seeking, pause/resume and an attempted duplicate acknowledgement did not increment it. Its unsaved note remained a draft and subsequently saved without a conflict. A separate start recorded a second play, Recently played included the video, and previews added no plays. Disabling recording preserved both plays and prevented another increment. The count, last-played timestamp, saved note and disabled policy survived process restart; source video bytes remained unchanged.
@@ -591,7 +591,7 @@ Thirteen persistence scans covered 244 profile and 940 encrypted-file checks. Sy
 Exact local test-packaging command:
 
 ```sh
-test ! -e release-test-private-history && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-history-stage/build.log 2>&1
+test ! -e release-test-private-history && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history TMPDIR="$PWD/tmp/private-history-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-history-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Fifteen packaged files matched their tested workspace sources byte for byte: gallery HTML/CSS/JavaScript, preload, both interfaces, request controller, playback-history helper, protection helper, session, browser, protocol, source playback, captured source and metadata helper. ASAR SHA-256: `899569273e88285e9686d10469119feb9168534490c7ec155c2b76d29929696e`. Results are recorded in `tmp/private-history-stage/package-source-verification.json`.
@@ -599,7 +599,7 @@ Packaging, runtime startup and licensing verification passed. Fifteen packaged f
 Packaged-host acceptance passed all five checkpoints using the untouched packaged main and registered menus: private-copy creation, encrypted preview decoding and notes save, lock/restoration, password reopening, and ordinary close without private recent-history entries. Six scans checked 215 profile files, 35 encrypted files and 62 ordinary fixture files; eighteen unpacked files were verified. The new playback-history interaction is covered by the native browser workflow above; its package files were separately matched byte for byte.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-history-stage/temp npm run test:private-package:host > tmp/private-history-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-history TMPDIR="$PWD/tmp/private-history-stage/temp" npm run test:private-package:host > tmp/private-history-stage/packaged-host.log 2>&1
 ```
 
 This is an unsigned local test build. No commit, push, promotion, publication, installation or replacement of the installed app was performed. Touch ID remains deferred. Source reconciliation/watching, broader failure/reconnection acceptance and other-platform verification remain separate work.
@@ -614,21 +614,21 @@ The directory API is path-based. Pre/post identity and realpath checks detect ob
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; previous privacy stages and folder discovery are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-scan/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-scan/mac-arm64/Theatrum Ex Machina.app` |
 
 The full privacy suite passed **1,913 tests across 72 test files**, with no failures, skips or cancellations. Focused tests passed: **24 scanner, 246 request-controller, 81 browser, 264 UI and 73 preload tests**. These cover scan bounds, extension/ignore/link exclusions, identity replacement, stale grants and source policy, late directory access, close failure/deadline, cancellation during confirmation and import, import progress, draft guards, strict bridge validation and count-only confirmation. Main/renderer/worker TypeScript and lint passed.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-scan-stage/temp npm run test:private-hubs > tmp/private-scan-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-scan-stage/temp" npm run test:private-hubs > tmp/private-scan-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-scan-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-scan-stage/temp npm run test:private-browser:native > tmp/private-scan-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-scan-stage/temp" npm run test:private-browser:native > tmp/private-scan-stage/native-browser.log 2>&1
 ```
 
 Native acceptance passed two phases and eleven checkpoints. Declining confirmation and cancelling before a late affirmative response left the encrypted catalogue unchanged. A confirmed scan imported exactly two new videos, including one nested file with an uppercase extension; linked, ignored, generated-preview and already catalogued files were excluded. A repeated scan found nothing new and did not prompt again. Both encrypted thumbnails decoded and both entries survived a process restart. Source bytes and links remained unchanged. Existing metadata, rating, collections, import, source management, playback/fullscreen, protection, export and lock checks also passed.
@@ -640,7 +640,7 @@ All local `main` commits through `7a569c7936f8f71b2af2af097ddad03aa2510e3e` are 
 Exact test-packaging command:
 
 ```sh
-test ! -e release-test-private-scan && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-scan TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-scan-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-scan-stage/build.log 2>&1
+test ! -e release-test-private-scan && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-scan TMPDIR="$PWD/tmp/private-scan-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-scan-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. Thirteen packaged files matched the tested workspace byte for byte: gallery HTML/CSS/JavaScript, preload, compiled interface, request controller, scanner, source access, captured source, video import, session, browser and protocol. ASAR SHA-256: `69bead37b948ea47873077ffbf4aeb90de855df9d51bb271b63da599316f95da`. File results are recorded in `tmp/private-scan-stage/package-source-verification.json`.
@@ -648,7 +648,7 @@ Packaging, runtime startup and licensing verification passed. Thirteen packaged 
 Packaged-host acceptance passed all five checkpoints using the untouched packaged main and registered menus: private-copy creation, encrypted preview decoding and notes save, lock/restoration, password reopening, and ordinary close without private recent-history entries. Six scans checked 215 profile files, 35 encrypted files and 62 ordinary fixture files; eighteen unpacked files were verified. This packaged-host scenario exercises the existing application transition; new discovery behavior is covered by the native browser workflow above, with its packaged code separately matched byte for byte.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-scan TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-scan-stage/temp npm run test:private-package:host > tmp/private-scan-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-scan TMPDIR="$PWD/tmp/private-scan-stage/temp" npm run test:private-package:host > tmp/private-scan-stage/packaged-host.log 2>&1
 ```
 
 The package is an unsigned local test build. No commit, push, promotion, publication, installation or replacement of the installed app was performed. Touch ID remains deferred. Private play-history updates, folder reconciliation/watching, broader failure/reconnection acceptance and other-platform verification remain separate work.
@@ -661,23 +661,23 @@ An optional integer `rating` extends the existing edit request. Only an explicit
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; previous privacy stages and rating editing are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-rating/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-rating/mac-arm64/Theatrum Ex Machina.app` |
 
 All local `main` commits through `7a569c7936f8f71b2af2af097ddad03aa2510e3e` are included; `git rev-list --count HEAD..main` returned zero. No branch switch or merge was needed.
 
 The full privacy suite passed **1,856 tests across 71 test files**, with no failures, skips or cancellations. Focused checks passed **23 encrypted-metadata, 227 request, 257 UI and 70 preload tests**. They cover all six persisted rating values, combined edits, raw legacy preservation, invalid requests rejected before storage reads, queued-request detachment, full-row conflicts, cancellation before publication, a committed write drained during lock, stable selection IDs, Favourites and sorting refresh, draft navigation/composition/protection guards, failed saves and stale responses. Persistence and main/renderer/worker TypeScript, lint, JavaScript syntax and whitespace checks passed.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-rating-stage/temp npm run test:private-hubs > tmp/private-rating-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-rating-stage/temp" npm run test:private-hubs > tmp/private-rating-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-rating-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-rating-stage/temp npm run test:private-browser:native > tmp/private-rating-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-rating-stage/temp" npm run test:private-browser:native > tmp/private-rating-stage/native-browser.log 2>&1
 ```
 
 The native browser workflow passed two phases and eleven checkpoints. A synthetic video went from an unsaved five-star draft back to Unrated through Discard, then saved five stars and appeared in Favourites. Saving three stars removed it from that collection while retaining Details. The rating sort reflected the change; three stars survived password reopening and a full process restart, while other saved ratings and original file bytes were unchanged. Existing collection, import, source connection/relocation, playback/fullscreen, notes/tags, protection, password, export and lock checks also passed.
@@ -687,7 +687,7 @@ The rating editor, Save, Discard and Lock controls were bounds- and hit-tested a
 Exact test-packaging command:
 
 ```sh
-test ! -e release-test-private-rating && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-rating TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-rating-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-rating-stage/build.log 2>&1
+test ! -e release-test-private-rating && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-rating TMPDIR="$PWD/tmp/private-rating-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-rating-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing checks passed. Ten packaged files matched the tested workspace byte for byte: gallery HTML/CSS/JavaScript, preload, compiled interface, request controller, metadata transaction helper, session, browser and protocol. ASAR SHA-256: `6a1290a38bbc544061df8b233c3494569ef3ff4149bb39280c3ce8782d71df27`.
@@ -695,7 +695,7 @@ Packaging, runtime startup and licensing checks passed. Ten packaged files match
 Packaged-host acceptance passed all five checkpoints using the untouched packaged main and its registered menus: private-copy creation, encrypted preview decoding and notes save, lock/restoration, password reopening, and ordinary close without private recent-history entries. Six scans checked 215 profile files, 35 encrypted files and 62 ordinary fixture files; eighteen unpacked files were verified. This packaged-host scenario exercises notes editing; rating acceptance is the native browser scenario above, with its compiled package files separately matched byte for byte.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-rating TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-rating-stage/temp npm run test:private-package:host > tmp/private-rating-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-rating TMPDIR="$PWD/tmp/private-rating-stage/temp" npm run test:private-package:host > tmp/private-rating-stage/packaged-host.log 2>&1
 ```
 
 The package is an unsigned local test build. No commit, push, promotion, publication, installation or replacement of the installed app was performed. Touch ID remains deferred; private play-history updates and broader folder scans/watching remain separate work.
@@ -708,23 +708,23 @@ Fixed optional selectors extend the existing list request; no IPC method or publ
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; previous privacy stages and collections/sorting are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-library/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-library/mac-arm64/Theatrum Ex Machina.app` |
 
 The branch contains all local `main` commits through `7a569c7936f8f71b2af2af097ddad03aa2510e3e`; `git rev-list --count HEAD..main` returned zero. No branch switch or merge was needed.
 
 The full private suite passed **1,833 tests across 71 test files**, with no failures, skips or cancellations. Focused request, preload and UI checks passed 223, 67 and 247 tests respectively. These cover strict query validation, all sort choices/directions, stable pagination and IDs, invalid metrics, collection/search intersections, stale authority, metadata refreshes, draft/composition guards and asynchronous result retirement. Main/renderer/worker and persistence TypeScript checks, lint, JavaScript syntax and whitespace checks passed. The UI suite also passed after the final compact CSS change.
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-library-stage/temp npm run test:private-hubs > tmp/private-library-stage/full-private-tests.log 2>&1
+env TMPDIR="$PWD/tmp/private-library-stage/temp" npm run test:private-hubs > tmp/private-library-stage/full-private-tests.log 2>&1
 npm run check > tmp/private-library-stage/check.log 2>&1
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-library-stage/temp npm run test:private-browser:native > tmp/private-library-stage/native-browser-reviewed.log 2>&1
+env TMPDIR="$PWD/tmp/private-library-stage/temp" npm run test:private-browser:native > tmp/private-library-stage/native-browser-reviewed.log 2>&1
 ```
 
 The final native workflow passed two phases and eleven checkpoints. A 50-row synthetic encrypted catalogue verified Favourites, saved-history Recent, combined search, no-match results, direction changes and stable 48-row pagination. Forced control events could not discard an unsaved note. Browsing and discarding a draft left encrypted catalogue/preview bytes and original files unchanged. A nondefault Recent view reset to All videos/catalogue order/ascending after locking and reopening. Existing import, playback, fullscreen, relocation, metadata, protection, password, export and restart checks also passed.
@@ -750,7 +750,7 @@ Natural-name sorting made 1,515,948 comparisons, consistent with ordinary O(n lo
 Exact test-packaging command (outside the execution sandbox for native startup verification):
 
 ```sh
-test ! -e release-test-private-library && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-library TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-library-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-library-stage/build.log 2>&1
+test ! -e release-test-private-library && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-library TMPDIR="$PWD/tmp/private-library-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-library-stage/build.log 2>&1
 ```
 
 Packaging, runtime startup and licensing verification passed. The packaged gallery HTML/CSS/JavaScript, preload, compiled interface, request controller, private browser and protocol modules were byte-identical to this workspace (eight files). ASAR SHA-256: `e1bb3d1066531126ea8e511284da56d6ef1614f48b345ead1d27d8cd03d60659`.
@@ -758,7 +758,7 @@ Packaging, runtime startup and licensing verification passed. The packaged galle
 Packaged-host acceptance also passed all five checkpoints using the untouched packaged main and registered native menu entries. It created a private copy, decoded a preview, saved notes, locked, reopened with a password, restored the ordinary workspace and closed without private recent-history entries. Six scans checked 215 profile files, 35 encrypted files and 62 ordinary fixture files. Eighteen unpacked files were verified; synthetic secrets were absent from scanned persistent storage.
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-library TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-library-stage/temp npm run test:private-package:host > tmp/private-library-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-library TMPDIR="$PWD/tmp/private-library-stage/temp" npm run test:private-package:host > tmp/private-library-stage/packaged-host.log 2>&1
 ```
 
 The application is an unsigned local test build. No commit, push, promotion, publication, installation or replacement of the installed app was performed. Touch ID remains deferred. Broader folder scans/watching, private play-history updates, production signing and real OS permission/clipboard acceptance remain separate work.
@@ -771,14 +771,14 @@ The new `importProgress` bridge returns bounded numeric counters only. It requir
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; previous privacy stages and batch import are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-batch-reviewed/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-batch-reviewed/mac-arm64/Theatrum Ex Machina.app` |
 
 The branch contains all local `main` commits through `7a569c7936f8f71b2af2af097ddad03aa2510e3e`; `git rev-list --count HEAD..main` returned zero. No branch switch or merge was needed.
 
@@ -787,13 +787,13 @@ The full privacy suite passed **1,786 tests in 71 test files**, with no failures
 Exact full-suite command:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-batch-stage/temp npm run test:private-hubs > tmp/private-batch-stage/privacy-suite.log 2>&1
+env TMPDIR="$PWD/tmp/private-batch-stage/temp" npm run test:private-hubs > tmp/private-batch-stage/privacy-suite.log 2>&1
 ```
 
 Native browser command:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-batch-stage/temp npm run test:private-browser:native > tmp/private-batch-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-batch-stage/temp" npm run test:private-browser:native > tmp/private-batch-stage/native-browser.log 2>&1
 ```
 
 Two phases and eleven checkpoints passed. A mixed selection of four files produced two imported videos, one duplicate and one failed synthetic video. A second batch cancelled after one known completed import retained that entry and did not admit later candidates. The encrypted thumbnails decoded, original bytes stayed unchanged, paths remained absent from the DOM, and all 55 expected catalogue rows survived export and a full process restart. Existing fullscreen, source addition/relocation, regeneration, metadata, protection, password, export and locking checks also passed.
@@ -805,13 +805,13 @@ The first native attempt stopped at the initial password-screen stage without en
 Exact final packaging command (outside the execution sandbox for native startup verification):
 
 ```sh
-test ! -e release-test-private-batch-reviewed && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-batch-reviewed TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-batch-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-batch-stage/reviewed-build.log 2>&1
+test ! -e release-test-private-batch-reviewed && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-batch-reviewed TMPDIR="$PWD/tmp/private-batch-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-batch-stage/reviewed-build.log 2>&1
 ```
 
 Packaging, native startup, helper payload and licensing verification passed. Packaged host acceptance also passed:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-batch-reviewed TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-batch-stage/temp npm run test:private-package:host > tmp/private-batch-stage/reviewed-packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-batch-reviewed TMPDIR="$PWD/tmp/private-batch-stage/temp" npm run test:private-package:host > tmp/private-batch-stage/reviewed-packaged-host.log 2>&1
 ```
 
 Five checkpoints used untouched packaged `main.js`, registered native menus and isolated synthetic ordinary/private hubs. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-hub file checks; 18 unpacked resources stayed unchanged. Twenty-two private assets and compiled modules were byte-compared with the final worktree. ASAR SHA-256: `ae2c62bea93cc70da4a96911d2f1b61c620cb59526eb036e4585167d87cab764`.
@@ -826,27 +826,27 @@ The branded review reserves every configured or referenced source index, includi
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; prior privacy stages and source-folder addition are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-add-source-reviewed/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-add-source-reviewed/mac-arm64/Theatrum Ex Machina.app` |
 
 `npm run test:private-hubs` passed **1,753 tests in 71 test files**, with no failures, skips or cancellations. The new helper/session suites include 24 and 23 tests. Main/renderer/worker and persistence TypeScript checks, lint, native-driver syntax and `git diff --check` passed. After a final limit-message correction, all 226 gallery UI tests passed again. The full suite preceded that text-only correction.
 
 Exact full-suite command:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-add-source-stage/temp npm run test:private-hubs > tmp/private-add-source-stage/privacy-suite.log 2>&1
+env TMPDIR="$PWD/tmp/private-add-source-stage/temp" npm run test:private-hubs > tmp/private-add-source-stage/privacy-suite.log 2>&1
 ```
 
 Native browser command:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-add-source-stage/temp npm run test:private-browser:native > tmp/private-add-source-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-add-source-stage/temp" npm run test:private-browser:native > tmp/private-add-source-stage/native-browser.log 2>&1
 ```
 
 Two phases and eleven checkpoints passed. The native workflow covered cancelled selection, duplicate refusal, a saved zero-video disconnected source, a required subsequent grant, one imported video with an encrypted thumbnail, unchanged original bytes and persistence after process restart. Compact 600×400 inspection and hit testing confirmed the Add folder control and first source actions fit. Existing relocation, original/preview playback and fullscreen, regeneration, metadata, password, export and locking checks also passed. Thirteen scans covered 244 private-profile and 723 encrypted-file checks. Synthetic secrets were absent from the scanned profile and encrypted files; all network counters and reported disk-cache sizes were zero. These are bounded synthetic checks using controlled native dialogs, not evidence of OS-wide memory/cache erasure or real permission-dialog acceptance.
@@ -854,13 +854,13 @@ Two phases and eleven checkpoints passed. The native workflow covered cancelled 
 Exact final packaging command (run outside the execution sandbox for the native startup check):
 
 ```sh
-test ! -e release-test-private-add-source-reviewed && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-add-source-reviewed TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-add-source-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-add-source-stage/reviewed-build.log 2>&1
+test ! -e release-test-private-add-source-reviewed && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-add-source-reviewed TMPDIR="$PWD/tmp/private-add-source-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-add-source-stage/reviewed-build.log 2>&1
 ```
 
 Packaging, normal startup, native helper payload and licensing verification passed. The corresponding media-source archive is alongside the app output. The packaged host acceptance passed:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-add-source-reviewed TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-add-source-stage/temp npm run test:private-package:host > tmp/private-add-source-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-add-source-reviewed TMPDIR="$PWD/tmp/private-add-source-stage/temp" npm run test:private-package:host > tmp/private-add-source-stage/packaged-host.log 2>&1
 ```
 
 Five packaged-host checkpoints loaded untouched packaged `main.js`, its registered native menus and isolated synthetic ordinary/private hubs. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-hub file checks; 18 unpacked resources stayed unchanged. Twenty-two packaged assets and compiled modules were byte-compared with the reviewed worktree. ASAR SHA-256: `66e2068951d843a8168e8427f3867a8c7da52aee2295afbf968a22aec0c06091`.
@@ -875,21 +875,21 @@ Mutation admission is held through generation and publication. Cancel/lock drain
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
 | Worktree state | Dirty; prior privacy stages and manual import are uncommitted |
 | Release designation | `vha.releaseWorktree=false` |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-import/mac-arm64/Theatrum Ex Machina.app` |
+| Artifact | `./release-test-private-import/mac-arm64/Theatrum Ex Machina.app` |
 
 `npm run test:private-hubs` passed **1,672 tests in 69 test files**, with no failures, skips or cancellations. Main/renderer/worker and persistence TypeScript checks, lint, native driver syntax and `git diff --check` passed. New helper/session tests cover duplicate/ignored/outside-root cases, conflicting source/catalogue identities, preservation of unknown fields, bounded metadata, pre-publication preview denial, mutation exclusion/reentry, decode cancellation, lock drainage, post-publication cancellation and cleanup quarantine. Bridge/preload/UI tests cover foreign frames, stale IDs/results, late native pickers, draft preservation, playback retirement and refresh after uncertain completion.
 
 Native browser command:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-import-stage/temp npm run test:private-browser:native > tmp/private-import-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-import-stage/temp" npm run test:private-browser:native > tmp/private-import-stage/native-browser.log 2>&1
 ```
 
 Two phases and eleven checkpoints passed. A real synthetic video was imported, its encrypted thumbnail and clip decoded, a second import of the same path was refused, its original bytes stayed unchanged, and the catalogue entry/FPS/preview survived process restart. Native picker cancellation, 600×400 button visibility/hit testing, earlier source relocation, regeneration, original playback/fullscreen, password/export and lock checks also passed. Thirteen scans covered 244 private-profile and 681 encrypted-file checks. Synthetic secrets were absent; all network counters and reported disk-cache sizes were zero. These are bounded synthetic checks, not proof of OS/GPU memory erasure or real permission/signing acceptance.
@@ -897,19 +897,19 @@ Two phases and eleven checkpoints passed. A real synthetic video was imported, i
 Exact packaging command:
 
 ```sh
-test ! -e release-test-private-import && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-import TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-import-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-import-stage/build.log 2>&1
+test ! -e release-test-private-import && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-import TMPDIR="$PWD/tmp/private-import-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-import-stage/build.log 2>&1
 ```
 
 Packaging and the corresponding-source archive completed. The final GUI smoke check inside the execution sandbox aborted during macOS application registration, leaving this combined command with exit status 1. The supplied crash report's time and parent process matched that launch, with a stack in HIServices/AppKit registration. The existing package was retained without rebuilding or replacing it, and the exact verifier succeeded outside the execution sandbox with an isolated workspace profile:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-import-stage/temp node bin/verify-packaged-app.mjs './release-test-private-import/mac-arm64/Theatrum Ex Machina.app' > tmp/private-import-stage/package-verification.log 2>&1
+env TMPDIR="$PWD/tmp/private-import-stage/temp" node bin/verify-packaged-app.mjs './release-test-private-import/mac-arm64/Theatrum Ex Machina.app' > tmp/private-import-stage/package-verification.log 2>&1
 ```
 
 The packaged host acceptance then passed:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-import TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-import-stage/temp npm run test:private-package:host > tmp/private-import-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-import TMPDIR="$PWD/tmp/private-import-stage/temp" npm run test:private-package:host > tmp/private-import-stage/packaged-host.log 2>&1
 ```
 
 The five packaged-host checkpoints use untouched packaged `main.js`, native menu registration, an isolated profile and synthetic ordinary/private hubs. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-hub file checks; 18 unpacked resources stayed unchanged. Twenty-one packaged assets/compiled modules were byte-compared with the current worktree. ASAR SHA-256: `bce24a1887631131658af5e4b1d3579321ab353b0a500eb334b69d7261ba8550`.
@@ -924,7 +924,7 @@ The gallery leaves Escape to the fullscreen player before closing Details. Stop/
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
@@ -937,15 +937,15 @@ The gallery leaves Escape to the fullscreen player before closing Details. Stop/
 The native command passed:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-fullscreen-stage/temp npm run test:private-browser:native > tmp/private-fullscreen-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-fullscreen-stage/temp" npm run test:private-browser:native > tmp/private-fullscreen-stage/native-browser.log 2>&1
 ```
 
 Actual HTML fullscreen entry was verified for an original video and an encrypted preview, with video bounds covering the viewport. Native Escape returned to the same Details/player, Stop exited fullscreen and retired source access, and locking while fullscreen destroyed the browser and drained original playback. Two phases and eleven checkpoints also passed earlier source, relocation, regeneration, metadata, password, export, inactivity and restart checks. Thirteen repeated scans covered 244 profile and 639 encrypted-file checks; all network counters and reported disk-cache sizes were zero. These use synthetic files and controlled native dialogs within the workspace; no user hub was opened. Real permission dialogs, all codecs, non-macOS behavior and OS memory/cache erasure remain outside this evidence.
 
-The unsigned Apple Silicon test app is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-fullscreen/mac-arm64/Theatrum Ex Machina.app`. Exact build command:
+The unsigned Apple Silicon test app is `./release-test-private-fullscreen/mac-arm64/Theatrum Ex Machina.app`. Exact build command:
 
 ```sh
-test ! -e release-test-private-fullscreen && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-fullscreen TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-fullscreen-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-fullscreen-stage/build.log 2>&1
+test ! -e release-test-private-fullscreen && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-fullscreen TMPDIR="$PWD/tmp/private-fullscreen-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-fullscreen-stage/build.log 2>&1
 ```
 
 Startup, runtime/media and licensing verification passed. Fourteen packaged assets/modules were byte-compared with current inputs, including the gallery and browser correction. Media source: `release-test-private-fullscreen/theatrum-ex-machina-media-source-v2.0.1.tar.xz`. The installed app and earlier test packages remain unchanged. No commit, push, promotion or installation was performed; Touch ID remains deferred.
@@ -953,7 +953,7 @@ Startup, runtime/media and licensing verification passed. Fourteen packaged asse
 Packaged-host verification passed all five checkpoints with:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-fullscreen TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-fullscreen-stage/temp npm run test:private-package:host > tmp/private-fullscreen-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-fullscreen TMPDIR="$PWD/tmp/private-fullscreen-stage/temp" npm run test:private-package:host > tmp/private-fullscreen-stage/packaged-host.log 2>&1
 ```
 
 The untouched packaged main completed synthetic conversion, preview decoding, note saving, lock/ordinary restoration, password reopening and clean shutdown. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree checks. Its archive and 18 unpacked files remained unchanged. ASAR SHA-256: `139f5cf76ed87600061f3349e82a3741a1028dd673f68fad4e97f68e1fd6be5c`. Fullscreen interaction coverage comes from the native fixture; this packaged fixture verifies the native opening/editing/locking lifecycle.
@@ -966,7 +966,7 @@ One main-owned manager issues a random 64-hex capability URL and serves GET/HEAD
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
@@ -979,7 +979,7 @@ One main-owned manager issues a random 64-hex capability URL and serves GET/HEAD
 The final native acceptance command passed:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-playback-stage/temp npm run test:private-browser:native > tmp/private-playback-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-playback-stage/temp" npm run test:private-browser:native > tmp/private-playback-stage/native-browser.log 2>&1
 ```
 
 Two phases and eleven checkpoints verified actual original MP4 decoding and seeking, reuse of a source grant after relocation, distinct opaque playback URLs, unchanged source/catalogue fingerprints, preserved unsaved notes, retired tokens after Stop/selection/details closure, and lock while an original is open. The native fixture observes the manager used by the real protocol to check explicit range bytes and retired-token denial from main; the gallery's `connect-src 'none'` still blocks JavaScript fetch. That restriction caused an early test failure and was preserved when correcting the test.
@@ -988,10 +988,10 @@ Visual inspection caught a clipped Stop button at 600 × 400 with unsaved edits.
 
 Thirteen repeated scans covered 241 profile and 639 encrypted-file checks. Reported disk caches and all network counters were zero. Existing source connection/relocation, encrypted regeneration, metadata, password, export, clipboard, automatic-lock and restart regressions passed. These checks use synthetic data and controlled native dialog results within the workspace; they do not establish OS cache or memory erasure, real permission prompts, all codecs, physical-drive reconnection or non-macOS behavior. No user hub was opened. Touch ID remains deferred.
 
-The unsigned Apple Silicon test app is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-playback/mac-arm64/Theatrum Ex Machina.app`. It was built from the dirty checkout recorded above with this exact command:
+The unsigned Apple Silicon test app is `./release-test-private-playback/mac-arm64/Theatrum Ex Machina.app`. It was built from the dirty checkout recorded above with this exact command:
 
 ```sh
-test ! -e release-test-private-playback && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-playback TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-playback-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-playback-stage/build.log 2>&1
+test ! -e release-test-private-playback && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-playback TMPDIR="$PWD/tmp/private-playback-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-playback-stage/build.log 2>&1
 ```
 
 Startup, runtime/media and licensing verification passed. Twenty packaged UI/preload/compiled files were byte-compared with the current build inputs, including the original-stream manager, source descriptor capability, private protocol, gallery bridge, browser lifecycle and earlier source/relocation stage. The media source archive is `release-test-private-playback/theatrum-ex-machina-media-source-v2.0.1.tar.xz`. Earlier test apps and the installed application were preserved; no commit, push, installation or production release was performed.
@@ -999,7 +999,7 @@ Startup, runtime/media and licensing verification passed. Twenty packaged UI/pre
 Packaged-host acceptance passed all five checkpoints with:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-playback TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-playback-stage/temp npm run test:private-package:host > tmp/private-playback-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-playback TMPDIR="$PWD/tmp/private-playback-stage/temp" npm run test:private-package:host > tmp/private-playback-stage/packaged-host.log 2>&1
 ```
 
 The untouched packaged main completed synthetic conversion, decoded an encrypted preview, saved a note, restored the ordinary workspace after locking, reopened by password and closed cleanly. Six repeated scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree checks. The original archive and 18 unpacked files remained unchanged. ASAR SHA-256: `d40675856bbc3723b37ec80fb68055845ffd7327b8df0d837af9474b9770ee23`. Detailed original-playback acceptance comes from the native fixture above; this packaged fixture checks the native opening/editing/locking lifecycle.
@@ -1014,7 +1014,7 @@ The session reserves writer admission before queueing so preview generation and 
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
@@ -1027,17 +1027,17 @@ The session reserves writer admission before queueing so preview generation and 
 The final native test command passed:
 
 ```sh
-env TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-relocation-stage/temp npm run test:private-browser:native > tmp/private-relocation-stage/native-browser.log 2>&1
+env TMPDIR="$PWD/tmp/private-relocation-stage/temp" npm run test:private-browser:native > tmp/private-relocation-stage/native-browser.log 2>&1
 ```
 
 Two phases and eleven checkpoints verified incomplete-folder refusal, cancelled confirmation without catalogue changes, saved relocation, retired IDs, original files unchanged, no selected path in the DOM, explicit reconnection, encrypted preview regeneration from the new folder and persistence through a full process restart. Existing cancellation, lock, password, export and clipboard regressions also passed. At 600 × 400, the full first source row and both actions fit; Refresh and Cancel remain reachable through scrolling. Thirteen repeated scans covered 241 profile and 639 encrypted-file checks. All network counters and reported session disk-cache sizes were zero.
 
 These native checks used synthetic files and controlled dialog responses inside the workspace. Real macOS permission dialogs, physically disconnected drives, memory erasure and arbitrary OS traces remain outside this evidence. Touch ID remains deferred. No user hub was opened.
 
-The unsigned Apple Silicon test app is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-relocation/mac-arm64/Theatrum Ex Machina.app`. It was built from the dirty checkout above using this exact command:
+The unsigned Apple Silicon test app is `./release-test-private-relocation/mac-arm64/Theatrum Ex Machina.app`. It was built from the dirty checkout above using this exact command:
 
 ```sh
-test ! -e release-test-private-relocation && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-relocation TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-relocation-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-relocation-stage/build.log 2>&1
+test ! -e release-test-private-relocation && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-relocation TMPDIR="$PWD/tmp/private-relocation-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-relocation-stage/build.log 2>&1
 ```
 
 Startup, runtime/media and licensing verification passed. Nine packaged UI/preload/compiled files were byte-compared with the current build inputs. The corresponding media source is `release-test-private-relocation/theatrum-ex-machina-media-source-v2.0.1.tar.xz`. Earlier review apps and the installed application were preserved. No commit, push, installation or production release was performed.
@@ -1045,7 +1045,7 @@ Startup, runtime/media and licensing verification passed. Nine packaged UI/prelo
 Packaged-host acceptance passed all five checkpoints with this command:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-relocation TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-relocation-stage/temp npm run test:private-package:host > tmp/private-relocation-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-relocation TMPDIR="$PWD/tmp/private-relocation-stage/temp" npm run test:private-package:host > tmp/private-relocation-stage/packaged-host.log 2>&1
 ```
 
 The untouched packaged main completed synthetic conversion, decoded an encrypted preview, saved a note, locked/restored the ordinary workspace, reopened by password and closed cleanly. Six repeated scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree checks. The original package and its 18 unpacked files remained unchanged. ASAR SHA-256: `9daf4e44042d5751f0ab916127f2e718ce4b3a74347a429eba89b9735152ee32`. Detailed relocation coverage comes from the native fixture above; this packaged fixture checks the opening/editing/locking lifecycle.
@@ -1058,7 +1058,7 @@ The main process retains source paths and saved source identities. The renderer 
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `dea0b90f016692d6b54dfa7a186a80e1047fdde4` |
@@ -1072,10 +1072,10 @@ The native Electron acceptance fixture passed two phases and eleven checkpoints,
 
 Native checks use synthetic catalogues, files and controlled picker results inside the workspace. They do not verify real macOS permission prompts, a physically disconnected drive, process memory or every possible OS trace. No user hub was opened for this stage.
 
-The unsigned Apple Silicon test app is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-sources/mac-arm64/Theatrum Ex Machina.app`. The corresponding media source is `release-test-private-sources/theatrum-ex-machina-media-source-v2.0.1.tar.xz`. It was built from the dirty checkout recorded above, with this exact successful command:
+The unsigned Apple Silicon test app is `./release-test-private-sources/mac-arm64/Theatrum Ex Machina.app`. The corresponding media source is `release-test-private-sources/theatrum-ex-machina-media-source-v2.0.1.tar.xz`. It was built from the dirty checkout recorded above, with this exact successful command:
 
 ```sh
-test ! -e release-test-private-sources && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-sources TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-sources-stage/temp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-sources-stage/build.log 2>&1
+test ! -e release-test-private-sources && THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-sources TMPDIR="$PWD/tmp/private-sources-stage/temp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-sources-stage/build.log 2>&1
 ```
 
 The package startup, runtime/media and licensing verifier passed. Six packaged UI/preload/compiled bridge files were byte-compared with the current build inputs. Previous test apps and the installed application were preserved. No commit, push, installation or production release was performed.
@@ -1083,7 +1083,7 @@ The package startup, runtime/media and licensing verifier passed. Six packaged U
 The packaged-host acceptance also passed all five checkpoints with:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-sources TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-sources-stage/temp npm run test:private-package:host > tmp/private-sources-stage/packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-sources TMPDIR="$PWD/tmp/private-sources-stage/temp" npm run test:private-package:host > tmp/private-sources-stage/packaged-host.log 2>&1
 ```
 
 The untouched packaged main created a synthetic private copy through the native menu, decoded its preview, saved an encrypted note, locked/restored the ordinary workspace, reopened by password with the note intact and closed cleanly. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree checks across repeated stages. The package and its 18 unpacked files remained unchanged. ASAR SHA-256: `6fc5e2b25b78095d8caa5a0cf0700a0db9a595c4bee956fa75383bc60062cdb4`. This packaged test covers the complete opening/editing/locking lifecycle; detailed source connection and compact-layout acceptance comes from the native fixture above.
@@ -1100,19 +1100,19 @@ All **60 focused conversion tests** passed: 30 review tests, including seven new
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `0bfe180d953875654d72354796770d648623e2ea` |
 | Worktree state | Dirty; preceding work preserved and changes uncommitted |
 | Release designation | `vha.releaseWorktree=false`; unsigned local test package |
-| Application artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-metadata-check/mac-arm64/Theatrum Ex Machina.app` |
-| Corresponding media source | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-metadata-check/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
+| Application artifact | `./release-test-private-metadata-check/mac-arm64/Theatrum Ex Machina.app` |
+| Corresponding media source | `./release-test-private-metadata-check/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
 
 Exact successful build command:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-metadata-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-metadata-build.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-metadata-check TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-metadata-build.log 2>&1
 ```
 
 The package startup, media and licensing verifier passed. No commit, push, installation or production release was performed; previous review apps remain available. Broader real-world conversion acceptance remains outstanding.
@@ -1120,7 +1120,7 @@ The package startup, media and licensing verifier passed. No commit, push, insta
 The exact packaged failure case passed after the fix with:
 
 ```sh
-THEATRUM_PRIVATE_PICKER_DELAY_MS=3000 THEATRUM_PRIVATE_PICKER_TOUCH_CTIME=1 THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-metadata-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:host > tmp/private-picker-ctime-green-host.log 2>&1
+THEATRUM_PRIVATE_PICKER_DELAY_MS=3000 THEATRUM_PRIVATE_PICKER_TOUCH_CTIME=1 THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-metadata-check TMPDIR="$PWD/tmp" npm run test:private-package:host > tmp/private-picker-ctime-green-host.log 2>&1
 ```
 
 Both packages saw `ctimeChanged:true`, `mtimeChanged:false`, `identityChanged:false` and `contentEqual:true`. The previous package reported `sourceChangedFailure:true`; the new package reported `false` and passed all five normal/private checkpoints: conversion, decoded preview, encrypted note save, lock/restore, password reopen and clean close. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree file checks, without the tested private markers in UTF-8/UTF-16LE form. Eighteen unpacked files and the package were verified unchanged. Archive SHA-256: `ad26d9939828cc3de7c895e539b2d4f6b836c03e6cd10d8acc81317c9ed2e7b0`. This controlled metadata-only reproduction validates the fix; it does not substitute for broader real-world conversion and filesystem-permission acceptance.
@@ -1137,20 +1137,20 @@ Conversion failures now identify source inspection, changed source data, storage
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `0bfe180d953875654d72354796770d648623e2ea` |
 | Worktree state | Dirty; preceding work preserved and changes uncommitted |
 | Release designation | `vha.releaseWorktree=false`; unsigned local test package |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Application artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-path-check/mac-arm64/Theatrum Ex Machina.app` |
-| Corresponding media source | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-path-check/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
+| Application artifact | `./release-test-private-path-check/mac-arm64/Theatrum Ex Machina.app` |
+| Corresponding media source | `./release-test-private-path-check/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
 
 Exact successful build command:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-path-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-path-build.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-path-check TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-path-build.log 2>&1
 ```
 
 The standard package verifier passed application startup, media and licensing checks. The preceding app and installed application were preserved. No commit, push, installation or production release was performed.
@@ -1158,7 +1158,7 @@ The standard package verifier passed application startup, media and licensing ch
 The packaged-host test passed all five checkpoints with:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-path-check TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:host > tmp/private-path-packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-path-check TMPDIR="$PWD/tmp" npm run test:private-package:host > tmp/private-path-packaged-host.log 2>&1
 ```
 
 Its synthetic picker returned a case-variant parent, with retained existing files and an occupied **Private hub** name. The packaged main created **Private hub 2**, decoded its preview, saved an encrypted note, locked, reopened by password with the note intact, restored the ordinary workspace and closed cleanly. Six scans covered 215 profile, 35 encrypted-hub and 62 ordinary-tree file checks; synthetic private-note/password markers were absent in the tested encodings. Eighteen unpacked files and the original package remained unchanged. Archive SHA-256: `952b142212fa7f1761ef7aa50fb16c1535a9f4b5c912d741b3b63149a286b399`. Native picker responses were automated, so this remains a synthetic packaged-application result, not acceptance of real macOS permission prompts.
@@ -1171,19 +1171,19 @@ The native picker now selects an existing parent folder, with **New Folder** ava
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `0bfe180d953875654d72354796770d648623e2ea` |
 | Worktree state | Dirty; preceding work preserved and changes uncommitted |
 | Release designation | `vha.releaseWorktree=false`; unsigned local test package |
-| Application artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-folder-fix/mac-arm64/Theatrum Ex Machina.app` |
-| Corresponding media source | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private-folder-fix/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
+| Application artifact | `./release-test-private-folder-fix/mac-arm64/Theatrum Ex Machina.app` |
+| Corresponding media source | `./release-test-private-folder-fix/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
 
 Exact successful build command:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-folder-fix TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-folder-build.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-folder-fix TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-folder-build.log 2>&1
 ```
 
 The standard package verifier passed startup, media tools and licensing checks. The prior review app and installed application were preserved. The build used macOS arm64, Node.js `22.23.2` and Electron `42.11.1`; it was not committed, pushed, installed or released.
@@ -1191,7 +1191,7 @@ The standard package verifier passed startup, media tools and licensing checks. 
 The corrected native packaged-host regression passed all five checkpoints with:
 
 ```sh
-THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-folder-fix TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:host > tmp/private-folder-packaged-host.log 2>&1
+THEATRUM_PRIVATE_TEST_OUTPUT=release-test-private-folder-fix TMPDIR="$PWD/tmp" npm run test:private-package:host > tmp/private-folder-packaged-host.log 2>&1
 ```
 
 The actual packaged main/menu ran in the existing disposable exact-material fixture. Its picker created a new folder beside the source catalogue **after review**, populated it with retained files and an existing **Private hub** folder, then selected that parent. Conversion successfully created **Private hub 2**, preserved the existing contents, displayed the encrypted preview, saved a private note, locked, password reopened with the note intact, restored the ordinary workspace and closed with settings saved. The native picker response is automated; no user catalogue or original video was accessed by this verification.
@@ -1206,21 +1206,21 @@ This fixes the reproduced selection and source-parent defects. Broader real-worl
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `0bfe180d953875654d72354796770d648623e2ea` |
 | Worktree state | Dirty; existing work and this milestone remain uncommitted |
 | Release designation | `vha.releaseWorktree=false`; unsigned local test package |
-| Application artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private/mac-arm64/Theatrum Ex Machina.app` |
-| Corresponding media source | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-private/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
+| Application artifact | `./release-test-private/mac-arm64/Theatrum Ex Machina.app` |
+| Corresponding media source | `./release-test-private/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
 
 The macOS File menu now offers **Create private copy…** and **Open private hub…** through main-owned callbacks. No ordinary renderer capability was added. Duplicate clicks share a pending-operation reservation; missing writable catalogues, unavailable operations and password/folder failures receive generic native feedback. Entry remains unavailable on other platforms. Touch ID signing and biometric acceptance are deferred; this review build uses passwords. The [first-build guide](./private-hubs-first-build.md) describes supported operations and the retained unencrypted originals.
 
 The exact build command was:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-first-build.log 2>&1
+TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:private:test > tmp/private-first-build.log 2>&1
 ```
 
 The new test script uses a separate output directory, preserves the earlier test app, explicitly disables publishing and runs the standard package verifier. Ordinary startup, runtime/media payloads and licensing verification passed. No installed app, commit, branch, remote or release was changed. Node.js `22.23.2` and Electron `42.11.1` were used on macOS arm64.
@@ -1228,7 +1228,7 @@ The new test script uses a separate output directory, preserves the earlier test
 The complete packaged-host acceptance command passed all **five checkpoints**:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:host > tmp/private-first-packaged-host.log 2>&1
+TMPDIR="$PWD/tmp" npm run test:private-package:host > tmp/private-first-packaged-host.log 2>&1
 ```
 
 - Loaded the untouched packaged `main.js`, ordinary Angular UI and synthetic catalogue, with the real native File menu registered.
@@ -1249,30 +1249,30 @@ This first working test build covers the password-based create/edit/lock/reopen 
 
 | Field | Value |
 | --- | --- |
-| Repository root | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs` |
+| Repository root | `.` |
 | Origin | `https://github.com/sebiimaks/Theatrum-Ex-Machina.git` |
 | Development workstream | Private hubs |
 | HEAD | `0bfe180d953875654d72354796770d648623e2ea` |
 | Worktree state | Dirty: preceding privacy work and this milestone remain uncommitted |
 | Release designation | `vha.releaseWorktree=false`; local unsigned test packaging only |
 | Runtime | macOS arm64, Node.js `22.23.2`, Electron `42.11.1` |
-| Application artifact | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test/mac-arm64/Theatrum Ex Machina.app` |
-| Corresponding media source | `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
+| Application artifact | `./release-test/mac-arm64/Theatrum Ex Machina.app` |
+| Corresponding media source | `./release-test/theatrum-ex-machina-media-source-v2.0.0.tar.xz` |
 
 The exact successful build command was:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm_config_cache=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/npm-cache ELECTRON_BUILDER_CACHE=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/electron-builder-cache CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:test > tmp/private-mac-package-build.log 2>&1
+TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm-cache" ELECTRON_BUILDER_CACHE="$PWD/tmp/electron-builder-cache" CSC_IDENTITY_AUTO_DISCOVERY=false npm run electron:mac:test > tmp/private-mac-package-build.log 2>&1
 ```
 
-The test script explicitly disables publishing and uses the installed Electron distribution. It reuses verified media tools and rebuilds the two native privacy helpers before packaging. Existing runtime/media links resolve only to the other authorized worktree beneath `/Users/sm/Workspace`; those targets were not modified. The full package verifier passed, including ordinary startup of the untouched test app, media tools, architectures and licensing payload. Existing Angular unused-file/CommonJS optimization warnings were nonfatal. No installed application, branch, commit, remote or release was changed.
+The test script explicitly disables publishing and uses the installed Electron distribution. It reuses verified media tools and rebuilds the two native privacy helpers before packaging. Existing runtime/media links resolve only to the other authorized worktree in the authorized workspace; those targets were not modified. The full package verifier passed, including ordinary startup of the untouched test app, media tools, architectures and licensing payload. Existing Angular unused-file/CommonJS optimization warnings were nonfatal. No installed application, branch, commit, remote or release was changed.
 
 Actual packaging exposed two defects that source-only checks missed. The main/preload compiler now explicitly emits CommonJS; the previous output mixed ES imports with CommonJS runtime assumptions and failed at packaged startup. The strict private file reader also correctly rejected ASAR virtual file identities. The twelve public private-interface assets and standalone preloads now ship as physical `app.asar.unpacked` files, selected by a fixed main-process resolver. Encrypted catalogue/media records do not use that directory. File identity, link refusal, bounded reads and no-store protocol checks remain intact; no generic archive extraction fallback was added. The package verifier checks unpacked flags, physical files and exact source bytes. Explicit package smoke tests now redirect their profiles, diagnostics, temporary files and downloads into their disposable workspace directory.
 
 The packaged acceptance command passed all **five stages**:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:native > tmp/private-packaged-native.log 2>&1
+TMPDIR="$PWD/tmp" npm run test:private-package:native > tmp/private-packaged-native.log 2>&1
 ```
 
 1. **Packaged material:** real packaged Electron loaded compiled private modules, the native Touch ID addon and fixed Resources helper paths; an encrypted synthetic hub used the actual native lease.
@@ -1303,12 +1303,12 @@ Main/renderer/worker and persistence TypeScript checks, lint, syntax checks and 
 
 ### Private-copy creation through the actual main host — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with preceding privacy work. The existing compiled Angular assets in `tmp/private-transition-angular`, native helper and media tools were reused unchanged. No browser/helper build, application package, install, commit, push or release was performed.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with preceding privacy work. The existing compiled Angular assets in `tmp/private-transition-angular`, native helper and media tools were reused unchanged. No browser/helper build, application package, install, commit, push or release was performed.
 
 The extended native command passed all **12 stages**, including five new creation stages through actual `main.ts`, its transition singleton, ordinary source monitor/watcher and compiled Angular editor:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-host:native
+TMPDIR="$PWD/tmp" npm run test:private-host:native
 ```
 
 - **Saved review:** pending notes and a row-tag draft were saved before the isolated count-only review appeared. The ordinary window was hidden and inert, its watcher stopped and ordinary admission closed. Concurrent native open/create requests were refused.
@@ -1327,7 +1327,7 @@ The main host is compiled in memory with the existing test-only readiness substi
 
 ### Isolated private-copy creation and verified activation — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with preceding work and these changes. Existing native helpers and media tools were reused; no browser/helper build, application package, install, commit, push or release was performed.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with preceding work and these changes. Existing native helpers and media tools were reused; no browser/helper build, application package, install, commit, push or release was performed.
 
 The isolated **Create private copy** screen displays only inventory counts, takes a confirmed password and separate acknowledgements for retained originals and missing previews, and reports bounded progress. Its standalone preload exposes only state, one submission and cancellation. The main-owned native dialog chooses a new destination. Retirement aborts admitted work before draining the request, picker, conversion and browser cleanup; uncertain cleanup retains quarantine. First activation reopens and verifies the completed encrypted receipt and content through the existing session before showing the private gallery. The application adapter captures the authorized writable source, pauses normal work and saves ordinary drafts before review. Opening and creation share admission and the same ordinary restoration path.
 
@@ -1336,7 +1336,7 @@ The affected headless suites passed **357 tests**, with no failures or skips: 32
 The native command was:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-conversion:native
+TMPDIR="$PWD/tmp" npm run test:private-conversion:native
 ```
 
 All four stages passed using the actual conversion document, preload, browser, workspace, converter, store, session and gallery:
@@ -1352,7 +1352,7 @@ This standalone harness calls the actual conversion workspace directly with a sy
 
 ### Storage cleanup and conversion inventory review — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with the preceding work and these changes. No application package, browser build, install, commit, push or release was performed.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The worktree remains intentionally dirty with the preceding work and these changes. No application package, browser build, install, commit, push or release was performed.
 
 The store now confirms closure of its read/write/directory-sync descriptors and both streamed directory handles. Failed or timed-out closure immediately revokes keys and new work, remains identity-branded through static create/open and session disposal, and retains a process-local directory quarantine after late settlement. Lease acquisition/release preserves unconfirmed helper or descriptor cleanup separately from safely rejected acquisition. Touch ID availability can no longer hide a storage cleanup failure behind an unavailable result. Repeated session close/unlock cannot reset the failure.
 
@@ -1365,19 +1365,19 @@ The affected suites passed **375 tests**, with no failures or skips: 20 review, 
 Run the new review suite separately with:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-hub-conversion-review
+TMPDIR="$PWD/tmp" npm run test:private-hub-conversion-review
 ```
 
 At this earlier milestone, the isolated conversion interface, native destination selection and main conversion/activation controller were outstanding; the later private-copy milestone above connects and tests them. `PRIVATE_HUB_UI_READY` remains false and the native entries remain unregistered. Signed Touch ID acceptance, broader native failure/reconnection cases and helper packaging remain required before entry is enabled.
 
 ### Actual main-host lifecycle and conversion cleanup — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The checkout remains intentionally dirty with the preceding uncommitted work and this milestone. The successful production Angular assets at `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-transition-angular` were reused unchanged. No additional browser build, application package, install, commit, push or release was performed.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The checkout remains intentionally dirty with the preceding uncommitted work and this milestone. The successful production Angular assets at `./tmp/private-transition-angular` were reused unchanged. No additional browser build, application package, install, commit, push or release was performed.
 
 The native command was:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-host:native
+TMPDIR="$PWD/tmp" npm run test:private-host:native
 ```
 
 Seven stages passed against actual `main.ts`, its private-workspace singleton, startup/catalogue authority, ordinary source monitor and watchers, scan/extraction queues, trusted IPC and close/save handlers. A test-only TypeScript AST compiler changes exactly the literal-false readiness initializer, ordinary preload path and app-assets path in memory, then appends a frozen main-process driver. It rejects a changed gate, registered entry, unexpected path expressions or noncanonical fixture paths. The production source remains disabled and unregistered; the fixture does not add a shipping test flag or renderer capability.
@@ -1401,22 +1401,22 @@ At this earlier milestone, store-internal descriptor-close failures were not yet
 
 ### Actual Angular/native composition — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The checkout is intentionally dirty: the earlier filmstrip changes and this integration work are uncommitted. No commit, push, release package or installed-application change is part of this milestone.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. The checkout is intentionally dirty: the earlier filmstrip changes and this integration work are uncommitted. No commit, push, release package or installed-application change is part of this milestone.
 
 The actual Angular browser assets were compiled with:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp node_modules/.bin/ng build --configuration production --base-href ./ --output-path tmp/private-transition-angular
+TMPDIR="$PWD/tmp" node_modules/.bin/ng build --configuration production --base-href ./ --output-path tmp/private-transition-angular
 ```
 
-The build passed with production AOT, the existing CSP and normal licence extraction settings. Its artifact directory is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp/private-transition-angular`; these are test-only browser assets, not an application package. The log is `tmp/private-transition-angular-build.log`. The build exposed renderer imports of main-process `GLOBALS` through Home and the file-size pipe. Those imports now use the public `APP_VERSION` constant and preload platform metadata; a runtime import-graph test rejects privileged Node and main-storage dependencies from the renderer entry points.
+The build passed with production AOT, the existing CSP and normal licence extraction settings. Its artifact directory is `./tmp/private-transition-angular`; these are test-only browser assets, not an application package. The log is `tmp/private-transition-angular-build.log`. The build exposed renderer imports of main-process `GLOBALS` through Home and the file-size pipe. Those imports now use the public `APP_VERSION` constant and preload platform metadata; a runtime import-graph test rejects privileged Node and main-storage dependencies from the renderer entry points.
 
 The focused regressions passed **108 tests**: 10 Electron-security, 19 Home-handoff, 22 editor-handoff, 17 application-workspace, 15 application-host and 25 normal-snapshot tests, with no failures or skips. `npm run check`, persistence TypeScript checking, JavaScript syntax checks, scoped lint and `git diff --check` passed. Scoped lint has no errors; the existing Home import/type warnings remain. Logs are `tmp/private-application-security.log`, `tmp/private-application-regressions.log`, `tmp/private-application-check.log`, `tmp/private-application-types.log` and `tmp/private-application-lint.log`.
 
 Run the native check after compiling these assets:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-application:native
+TMPDIR="$PWD/tmp" npm run test:private-application:native
 ```
 
 Eight stages passed using the compiled Angular Home/catalogue editor, production normal preload, production application-workspace factory and saved-document writer, ordinary media protocol, isolated password screen and private gallery. The run verified:
@@ -1435,7 +1435,7 @@ This harness uses synthetic startup, source pause/resume and media-queue callbac
 
 ### Encrypted filmstrip viewing — 23 September 2026
 
-This milestone uses `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. Preflight found a clean checkout; the filmstrip changes are uncommitted. No native helper or application package was built, and no application was installed or released during this milestone.
+This milestone uses `.`, the private-hub development worktree, HEAD `0bfe180d953875654d72354796770d648623e2ea`, origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. Preflight found a clean checkout; the filmstrip changes are uncommitted. No native helper or application package was built, and no application was installed or released during this milestone.
 
 The targeted gallery suites passed **260 tests**: 91 request tests, 39 preload tests and 130 UI tests. They cover detail-only filmstrip projection, exact preview URLs, shared image admission, finite retries, cancellation and stale callbacks, draft preservation, credential-operation cleanup, regenerated URLs and editing controls during clean, dirty, saving and conflicting states. `npm run check`, persistence TypeScript checking, scoped JavaScript/TypeScript lint and `git diff --check` passed. Scoped lint has zero errors and the existing test-file `any`/import warnings. The full 1,643-test checkpoint below was not repeated for this change. Logs are `tmp/private-filmstrip-request.log`, `tmp/private-filmstrip-preload.log`, `tmp/private-filmstrip-ui-tests.log`, `tmp/private-filmstrip-check.log` and `tmp/private-filmstrip-types.log`.
 
@@ -1463,7 +1463,7 @@ The native Electron fixture exercises the actual UI, preload, bridge, store, ses
 
 Review corrected two failure paths that treated uncertain native cleanup as ordinary unavailability. A poisoned status query now locks and quarantines its session; a poisoned unlock-capability query retires the prompt and rejects its disposal. A failed fingerprint/enrollment capability does not imply that an earlier Keychain item is absent: the interface retains a removal action and reports unsuccessful deletion honestly. Password changes invalidate the full-header binding even when a different or unsigned identity cannot inspect an old credential.
 
-Development compilation uses `npm run privacy:build`, which builds the advisory-lock helper and runs `node bin/build-touch-id.mjs` on macOS. The Touch ID artifact is `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/build/privacy-tools/private-touch-id.node`, built from the dirty private-hub development worktree at `de9922a22cf2bee4b5b9456f4dfc03a77ab8ad79`, with the root and fork recorded above. No application was packaged, signed, installed, committed or pushed. See [Touch ID controls and signing acceptance](./private-hubs-touch-id.md).
+Development compilation uses `npm run privacy:build`, which builds the advisory-lock helper and runs `node bin/build-touch-id.mjs` on macOS. The Touch ID artifact is `./build/privacy-tools/private-touch-id.node`, built from the dirty private-hub development worktree at `de9922a22cf2bee4b5b9456f4dfc03a77ab8ad79`, with the root and fork recorded above. No application was packaged, signed, installed, committed or pushed. See [Touch ID controls and signing acceptance](./private-hubs-touch-id.md).
 
 ### Native menu and clipboard controls milestone
 
@@ -1709,4 +1709,4 @@ These are bounded fixture results. Raw marker scans do not detect every encoding
 
 The normal close guard, trusted close-cancel acknowledgement, deferred catalogue opens, ordinary progress/source restoration, private-copy creation and verified activation, private notes/tag editing, per-video regeneration with session-only folder grants, encrypted automatic-lock settings, authenticated password changes and verified unprotected copies are connected behind the disabled readiness gate. Their regression and compilation checks are recorded above. The compiled Angular/private-window composition and actual main host now have bounded native coverage, including private-copy creation, late-picker cancellation, real watcher recovery and close/save handlers, with test-only entry admission and controlled OS adapters. Broader main-host failure/reconnection and native cleanup-fault coverage, real OS permission prompts, source import/relocation and other protected preview operations, real Touch ID authentication in a provisioned signed build, broader native cache/crash verification, and native-helper packaging remain integration gates. Native picker history, the complete application menu handoff, real OS paste and other platforms' selection/clipboard behavior still need review. The tests do not establish that the complete application is ready to handle private hubs.
 
-At the end of the Touch ID milestone, the production checkout `/Users/sm/Workspace/Theatrum-Ex-Machina` was confirmed clean on `main` at the same HEAD and origin, with `vha.releaseWorktree=true`. Current work remains in the development checkout; no commits, pushes, releases or installed-application changes are part of this milestone. See [the design](./private-hubs.md) and [live renderer integration checklist](./private-hubs-renderer-integration.md) for the work required before enabling private hubs.
+At the end of the Touch ID milestone, the production checkout was confirmed clean on `main` at the same HEAD and origin, with `vha.releaseWorktree=true`. Current work remains in the development checkout; no commits, pushes, releases or installed-application changes are part of this milestone. See [the design](./private-hubs.md) and [live renderer integration checklist](./private-hubs-renderer-integration.md) for the work required before enabling private hubs.

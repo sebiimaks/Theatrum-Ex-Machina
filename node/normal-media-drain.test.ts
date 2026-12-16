@@ -8,7 +8,8 @@ import { NewImageElement } from '../interfaces/final-object.interface';
 import { addCatalogueMediaLocationAuthority } from './catalogue-media-authority';
 
 const NodeModule = require('node:module');
-const workspace = '/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs';
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+const workspace = fixturePaths.requireRepository(path.resolve(__dirname, '..'));
 
 function deferred<T>() {
   let resolve: (value: T) => void;
@@ -44,8 +45,7 @@ async function fixture(run: (context: ReturnType<typeof load>) => Promise<void>)
 }
 
 function load() {
-  fs.mkdirSync(path.join(workspace, 'tmp'), { recursive: true });
-  const directory = fs.mkdtempSync(path.join(workspace, 'tmp/normal-media-drain-'));
+  const directory = fs.mkdtempSync(path.join(fixturePaths.requireTemporaryDirectory(), 'normal-media-drain-'));
   const source = path.join(directory, 'source');
   const asset = path.join(directory, 'vha-fixture');
   fs.mkdirSync(source);
@@ -283,8 +283,8 @@ test('cancelled regeneration still drains pending staging writes and their clean
 
 
 test('drain stops a real suspended decoder and waits for native close', { skip: process.platform === 'win32' }, async () => fixture(async c => {
-  const decoder = path.join(workspace, 'build', 'media-tools', 'ffmpeg');
-  assert.ok(fs.realpathSync(decoder).startsWith('/Users/sm/Workspace/'));
+  const decoder = fs.realpathSync(path.join(workspace, 'build', 'media-tools', 'ffmpeg'));
+  fixturePaths.requireMediaTool(decoder);
   let child: ChildProcess;
   const result = c.extraction.spawn_ffmpeg_and_run_detailed(
     ['-f', 'lavfi', '-i', 'color=c=black:s=16x16:r=1', '-f', 'null', '-'],

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fixturePaths from './native-fixture-paths.cjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -8,15 +9,14 @@ import { fileURLToPath } from 'node:url';
 
 // Explicit native acceptance only; no packaging, installation or existing hub.
 const repository = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-assert.ok(repository.startsWith('/Users/sm/Workspace/'), 'Native acceptance must remain in the authorized workspace.');
+fixturePaths.requireRepository(repository);
 const require = createRequire(import.meta.url);
 const electronPackage = path.dirname(require.resolve('electron/package.json'));
 const relativeBinary = (await fs.readFile(path.join(electronPackage, 'path.txt'), 'utf8')).trim();
 assert.ok(relativeBinary && !path.isAbsolute(relativeBinary) && !relativeBinary.split(/[\\/]/).includes('..'));
 const executable = await fs.realpath(path.join(electronPackage, 'dist', relativeBinary));
-assert.ok(executable.startsWith('/Users/sm/Workspace/'), 'Use the existing Workspace Electron installation.');
-await fs.mkdir(path.join(repository, 'tmp'), { recursive: true });
-const fixture = await fs.mkdtemp(path.join(repository, 'tmp', 'private-conversion-native-'));
+fixturePaths.requireElectron(executable, electronPackage);
+const fixture = await fs.mkdtemp(path.join(fixturePaths.requireTemporaryDirectory(), 'private-conversion-native-'));
 const profile = path.join(fixture, 'profile');
 await fs.mkdir(profile);
 const marker = 'NATIVE_CONVERSION_PRIVATE_' + randomBytes(24).toString('hex');

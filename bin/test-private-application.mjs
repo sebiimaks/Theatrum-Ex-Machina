@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fixturePaths from './native-fixture-paths.cjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -9,20 +10,19 @@ import { fileURLToPath } from 'node:url';
 // Native acceptance uses the actual compiled Angular UI. It remains separate
 // from the headless suite and never installs or replaces an application.
 const repository = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const workspace = '/Users/sm/Workspace';
-assert.ok(repository.startsWith(workspace + path.sep), 'Native acceptance must remain in the authorized workspace.');
+fixturePaths.requireRepository(repository);
 const require = createRequire(import.meta.url);
 const electronPackage = path.dirname(require.resolve('electron/package.json'));
 // Reading the package path directly avoids Electron's download/install entry.
 const binaryRelative = (await fs.readFile(path.join(electronPackage, 'path.txt'), 'utf8')).trim();
 assert.ok(binaryRelative && !path.isAbsolute(binaryRelative) && !binaryRelative.split(/[\\/]/).includes('..'));
 const executable = await fs.realpath(path.join(electronPackage, 'dist', binaryRelative));
-assert.ok(executable.startsWith(workspace + path.sep), 'Use the existing Workspace Electron installation.');
+fixturePaths.requireElectron(executable, electronPackage);
 const requestedAssets = path.join(repository, 'tmp', 'private-transition-angular');
 const assets = await fs.realpath(requestedAssets);
 assert.equal(assets, requestedAssets, 'Compiled native-acceptance assets must remain in repository tmp.');
 assert.ok((await fs.lstat(path.join(assets, 'index.html'))).isFile(), 'Compile the Angular acceptance assets before this native test.');
-const fixture = await fs.mkdtemp(path.join(repository, 'tmp', 'private-application-native-'));
+const fixture = await fs.mkdtemp(path.join(fixturePaths.requireTemporaryDirectory(), 'private-application-native-'));
 const profile = path.join(fixture, 'profile');
 await fs.mkdir(profile);
 

@@ -60,7 +60,7 @@ function fixture(t: TestContext, lifecycle: PrivateHubLifecycle = 'standalone') 
     createBrowser: async () => { browserCreated = true; return browser; },
   });
   const workspace = new PrivateHubWorkspace(coordinator, { lifecycle });
-  const open = () => workspace.open({ directory: '/Users/sm/Workspace/synthetic-private-hub', isAuthorized: () => true, signal: transition.signal });
+  const open = () => workspace.open({ directory: '/synthetic/synthetic-private-hub', isAuthorized: () => true, signal: transition.signal });
   t.after(async () => {
     const cancelled = workspace.cancel(); unlock.resolve({ generation: 1 }); storageDrain.resolve();
     await cancelled;
@@ -155,7 +155,7 @@ test('external lifecycle owner retains the sole quit decision through delayed un
 test('external lifecycle mode cannot open without an abort lifetime', async t => {
   const f = fixture(t, 'external');
   assert.equal(await f.workspace.open({
-    directory: '/Users/sm/Workspace/synthetic-private-hub', isAuthorized: () => true,
+    directory: '/synthetic/synthetic-private-hub', isAuthorized: () => true,
   }), 'unavailable');
   assert.equal(f.unlocking(), false);
   assert.deepEqual(f.workspace.status, { state: 'idle', cleanupFailed: false });
@@ -167,7 +167,7 @@ test('lifecycle ownership is captured before mutable caller options can change',
   const workspace = new PrivateHubWorkspace(f.coordinator, options);
   options.lifecycle = 'standalone';
   const opening = workspace.open({
-    directory: '/Users/sm/Workspace/synthetic-private-hub', isAuthorized: () => true, signal: f.transition.signal,
+    directory: '/synthetic/synthetic-private-hub', isAuthorized: () => true, signal: f.transition.signal,
   });
   await until(f.unlocking);
   assert.equal(app.listenerCount('before-quit'), 0);

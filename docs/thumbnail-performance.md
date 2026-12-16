@@ -5,7 +5,7 @@
 - Privacy development baseline: `676dc87b49b4dd67b8bc7502634f51f244c73023`.
 - Production reference: `de9922a22cf2bee4b5b9456f4dfc03a77ab8ad79`, branch `main`.
 - Repository: `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`.
-- Working root: `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs`.
+- Working root: `.`.
 - Preflight was clean; the correction and its tests were built and measured as uncommitted changes on the privacy branch. This worktree is not designated for production releases.
 - Electron comparisons used Electron 42.11.1 / Chromium 148.0.7778.280 on macOS arm64. The separate Node worker experiment used Node 22.23.2.
 
@@ -88,7 +88,7 @@ Local test packaging used the working root, privacy branch and baseline commit l
 npm run media:prepare && npm run build:prod && ./node_modules/.bin/electron-builder build --mac dir --arm64 --publish never --config.electronDist=node_modules/electron/dist --config.directories.output=release-test-thumbnail-performance && sh ./bin/package-media-source.sh ./release-test-thumbnail-performance && node ./bin/verify-packaged-app.mjs './release-test-thumbnail-performance/mac-arm64/Theatrum Ex Machina.app'
 ```
 
-Artifact: `/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/release-test-thumbnail-performance/mac-arm64/Theatrum Ex Machina.app`. The initial sandboxed verifier launch aborted; rerunning the same verifier with GUI execution permission passed runtime and licensing checks. This is a local test artifact, not a production release. No installed application was replaced.
+Artifact: `./release-test-thumbnail-performance/mac-arm64/Theatrum Ex Machina.app`. The initial sandboxed verifier launch aborted; rerunning the same verifier with GUI execution permission passed runtime and licensing checks. This is a local test artifact, not a production release. No installed application was replaced.
 
 ## Corrected application measurements
 

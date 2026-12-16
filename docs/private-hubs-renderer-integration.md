@@ -89,8 +89,8 @@ The production Angular build exposed renderer imports of main-process state thro
 Compile the acceptance assets, then run the harness from the development repository root:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp node_modules/.bin/ng build --configuration production --base-href ./ --output-path tmp/private-transition-angular
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-application:native
+TMPDIR="$PWD/tmp" node_modules/.bin/ng build --configuration production --base-href ./ --output-path tmp/private-transition-angular
+TMPDIR="$PWD/tmp" npm run test:private-application:native
 ```
 
 The output directory contains test-only browser assets; these commands do not package or install the application. Review results and scan limits in [the validation log](./private-hubs-validation.md).
@@ -106,7 +106,7 @@ The fixture automates native dialog choices to owned synthetic paths and records
 After compiling the acceptance assets above, run:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-host:native
+TMPDIR="$PWD/tmp" npm run test:private-host:native
 ```
 
 ## Conversion cleanup propagation
@@ -148,7 +148,7 @@ The harness keeps the built test application unchanged. It copies the applicatio
 After building the local test package, run from the development repository root:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina-private-hubs/tmp npm run test:private-package:native
+TMPDIR="$PWD/tmp" npm run test:private-package:native
 ```
 
 The default input is `release-test/mac-arm64/Theatrum Ex Machina.app`. The harness does not build, install or release the app. See [the validation log](./private-hubs-validation.md) for the exact build identity, commands and remaining acceptance boundaries.

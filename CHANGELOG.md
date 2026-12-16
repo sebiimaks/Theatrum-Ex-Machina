@@ -31,7 +31,9 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 <details>
 <summary><strong><a href="https://github.com/sebiimaks/Theatrum-Ex-Machina/releases/tag/v2.0.0">v2.0.0</a> — 22 September 2026</strong></summary>
 
-![Theatrum Ex Machina 2.0.0](./screens/20260921_main_hub.png)
+The gallery example uses a fictional catalogue and generated illustrations.
+
+![Gallery with example clips and details](./screens/20260921_main_hub.png)
 
 <details>
 <summary><strong>Reconnect source folders without reopening the catalogue</strong></summary>

@@ -9,7 +9,8 @@ const { app, BrowserWindow, net, protocol, session } = require('electron');
 
 const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const fixture = process.argv.find(value => value.startsWith('--normal-protocol-fixture='))?.split('=').slice(1).join('=');
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+fixturePaths.requireRepository(repository);
 assert.ok(fixture && path.isAbsolute(fixture) && path.dirname(fixture) === path.join(repository, 'tmp'));
 assert.equal(fs.realpathSync(fixture), fixture);
 const profile = path.join(fixture, 'profile');
@@ -61,7 +62,7 @@ async function run() {
   fs.writeFileSync(path.join(appDirectory, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Ordinary protocol fixture</title><script src="app.js" defer></script><main>Synthetic fixture</main>');
   fs.writeFileSync(path.join(appDirectory, 'app.js'), 'globalThis.fixtureReady = true;');
   const ffmpeg = fs.realpathSync(getMediaToolPath('ffmpeg'));
-  assert.ok(ffmpeg.startsWith('/Users/sm/Workspace/'));
+  fixturePaths.requireMediaTool(ffmpeg);
   for (const args of [
     ['-f', 'lavfi', '-i', 'color=c=teal:size=64x36', '-frames:v', '1', '-threads', '1', jpegPath],
     ['-f', 'lavfi', '-i', 'color=c=teal:size=64x36:rate=25', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1', '-movflags', '+faststart', clipPath],

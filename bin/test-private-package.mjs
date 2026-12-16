@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fixturePaths from './native-fixture-paths.cjs';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 // native menu entries. The outer launcher is a fixture, never signing acceptance
 // or production release packaging.
 const repository = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+fixturePaths.requireRepository(repository);
 assert.equal(process.platform, 'darwin');
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
@@ -84,8 +85,7 @@ if (hostMode) {
     assert.ok(nativeMenu.includes(id), 'Packaged host acceptance requires the shipping native menu entries.');
   }
 }
-await fs.mkdir(path.join(repository, 'tmp'), { recursive: true });
-const fixture = await fs.mkdtemp(path.join(repository, 'tmp', 'private-package-native-'));
+const fixture = await fs.mkdtemp(path.join(fixturePaths.requireTemporaryDirectory(), 'private-package-native-'));
 const fixtureApp = path.join(fixture, 'Private package fixture.app');
 const resources = path.join(fixtureApp, 'Contents', 'Resources');
 const profile = path.join(fixture, 'profile');

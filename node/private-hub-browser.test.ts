@@ -1097,7 +1097,7 @@ async function conversionPrompt(options: Partial<import('./private-hub-browser')
 
 test('creation uses isolated form-only routes and returns credentials only after browser cleanup', async t => {
   const f = fixture(t);
-  const prepared = { directory: '/Users/sm/Workspace/synthetic-created-hub', password: 'synthetic creation password' };
+  const prepared = { directory: '/synthetic/synthetic-created-hub', password: 'synthetic creation password' };
   let pickerCalls = 0;
   t.mock.method(dialog, 'showOpenDialog', async (window, options) => {
     pickerCalls++;
@@ -1106,10 +1106,10 @@ test('creation uses isolated form-only routes and returns credentials only after
       message: 'Choose a folder to contain the encrypted copy. A new “Private hub” subfolder will be created; existing files will not be replaced.',
       buttonLabel: 'Create private copy here',
       properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'], securityScopedBookmarks: false });
-    return { canceled: false, filePaths: ['/Users/sm/Workspace/selected-parent'] };
+    return { canceled: false, filePaths: ['/synthetic/selected-parent'] };
   });
   t.mock.method(conversionDestination, 'privateConversionDestination', async parent => {
-    assert.equal(parent, '/Users/sm/Workspace/selected-parent'); return prepared.directory;
+    assert.equal(parent, '/synthetic/selected-parent'); return prepared.directory;
   });
   const prompt = await conversionPrompt({ start: async (password, allowMissing, progress, select) => {
     assert.equal(password, prepared.password); assert.equal(allowMissing, false);
@@ -1158,7 +1158,7 @@ test('cancelling creation destroys its form immediately but drains a pending des
   assert.equal(prompt.window.destroyed, true); assert.equal(prompt.retirements(), 1);
   await Promise.resolve(); await Promise.resolve();
   assert.equal(settled, false); assert.equal(f.menu.releases, 0);
-  release({ canceled: false, filePaths: ['/Users/sm/Workspace/late-destination'] });
+  release({ canceled: false, filePaths: ['/synthetic/late-destination'] });
   await submit;
   assert.equal(await prompt.pending, undefined); assert.equal(f.menu.releases, 1);
 });
@@ -1180,7 +1180,7 @@ test('ordinary copy failure retains a generic close-only form and refuses anothe
 
 test('failed creation browser cleanup never releases prepared credentials', async t => {
   fixture(t);
-  const prompt = await conversionPrompt({ start: async () => ({ directory: '/Users/sm/Workspace/synthetic-created-hub', password: 'synthetic password' }) });
+  const prompt = await conversionPrompt({ start: async () => ({ directory: '/synthetic/synthetic-created-hub', password: 'synthetic password' }) });
   const rejection = assert.rejects(prompt.pending, error => !isPrivateBrowserDisposedFailure(error));
   cleanupError = true;
   await invokeHandlers.get('private-conversion-submit')!(prompt.event, 'synthetic password', false, true);

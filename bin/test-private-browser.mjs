@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fixturePaths from './native-fixture-paths.cjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import dgram from 'node:dgram';
@@ -11,8 +12,7 @@ import { fileURLToPath } from 'node:url';
 // This launches a hidden native Electron window. It deliberately is not part of
 // the headless unit suite; run only through the explicit native-test command.
 const repository = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const workspace = '/Users/sm/Workspace';
-assert.ok(repository.startsWith(workspace + path.sep), 'Native fixture must remain in the authorized workspace.');
+fixturePaths.requireRepository(repository);
 const require = createRequire(import.meta.url);
 // Do not load Electron's Node entry point: it can install/download a missing
 // runtime. This test requires an already-present Workspace executable.
@@ -20,9 +20,8 @@ const electronPackage = path.dirname(require.resolve('electron/package.json'));
 const binaryRelative = (await fs.readFile(path.join(electronPackage, 'path.txt'), 'utf8')).trim();
 assert.ok(binaryRelative && !path.isAbsolute(binaryRelative) && !binaryRelative.split(/[\\/]/).includes('..'));
 const executable = await fs.realpath(path.join(electronPackage, 'dist', binaryRelative));
-assert.ok(executable.startsWith(workspace + path.sep), 'Use the existing Workspace Electron installation.');
-await fs.mkdir(path.join(repository, 'tmp'), { recursive: true });
-const fixture = await fs.mkdtemp(path.join(repository, 'tmp', 'private-browser-native-'));
+fixturePaths.requireElectron(executable, electronPackage);
+const fixture = await fs.mkdtemp(path.join(fixturePaths.requireTemporaryDirectory(), 'private-browser-native-'));
 const profile = path.join(fixture, 'profile');
 const appDirectory = path.join(fixture, 'app');
 await fs.mkdir(appDirectory);

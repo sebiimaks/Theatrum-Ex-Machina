@@ -140,14 +140,14 @@ function fixture(t: TestContext) {
   };
   makeWorkspace = options => {
     factoryCalls++;
-    assert.deepEqual(options, { appDirectory: '/Users/sm/Workspace/synthetic-private-ui', lifecycle: 'external' });
+    assert.deepEqual(options, { appDirectory: '/synthetic/synthetic-private-ui', lifecycle: 'external' });
     assert.equal(operations.accepting, false);
     assert.equal(window.visible, false);
     return native;
   };
   makeConversionWorkspace = options => { conversionFactoryCalls++; return makeWorkspace(options); };
   const workspace = createPrivateApplicationWorkspace({
-    appDirectory: '/Users/sm/Workspace/synthetic-private-ui', normal, operations, state,
+    appDirectory: '/synthetic/synthetic-private-ui', normal, operations, state,
     getNormalWindow: () => window as unknown as BrowserWindow,
     canStart: () => canStart,
     isAllowedRendererUrl: url => url === 'theatrum://app/index.html',
@@ -161,7 +161,7 @@ function fixture(t: TestContext) {
       senderFrame: changes.senderFrame ?? window.webContents.mainFrame,
     }, changes.id ?? request()![1], { status: 'snapshot', document: changes.document ?? null });
   };
-  const select = (): void => picker.resolve({ canceled: false, filePaths: ['/Users/sm/Workspace/synthetic-private-hub'] });
+  const select = (): void => picker.resolve({ canceled: false, filePaths: ['/synthetic/synthetic-private-hub'] });
   t.after(async () => {
     picker.resolve({ canceled: true, filePaths: [] }); mediaDrain.resolve(); opening.resolve('cancelled');
     holdPrivate = false; retire();
@@ -232,7 +232,7 @@ test('snapshot follows actual normal drain and accepts only the original main fr
   f.snapshot();
   assert.equal(await opening, 'opened');
   assert.equal(f.factoryCalls(), 1);
-  assert.equal(f.nativeOptions()!.directory, '/Users/sm/Workspace/synthetic-private-hub');
+  assert.equal(f.nativeOptions()!.directory, '/synthetic/synthetic-private-hub');
   assert.equal(f.nativeOptions()!.isAuthorized(), true);
   assert.equal(f.window.webContents.mainFrame.messages.some(message => JSON.stringify(message).includes('synthetic-private-hub')), false);
   await f.workspace.cancel();
@@ -296,7 +296,7 @@ test('saved main-authority drift revokes private admission even when window and 
   const f = fixture(t);
   const opening = f.workspace.open(); f.select(); await until(() => !!f.request()); f.snapshot();
   assert.equal(await opening, 'opened');
-  f.state.authorizedSourceFolderPaths = new Set(['/Users/sm/Workspace/synthetic-new-source']);
+  f.state.authorizedSourceFolderPaths = new Set(['/synthetic/synthetic-new-source']);
   assert.equal(f.nativeOptions()!.isAuthorized(), false);
   assert.equal(f.nativeOptions()!.signal!.aborted, true);
   await f.workspace.settled;

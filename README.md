@@ -1,6 +1,8 @@
 # Theatrum Ex Machina
 
-![Theatrum Ex Machina main library](./screens/20260921_main_hub.png)
+The gallery example uses a fictional catalogue and generated illustrations.
+
+![Gallery with example clips and details](./screens/20260921_main_hub.png)
 
 **Theatrum Ex Machina** is a desktop video catalogue for browsing, searching, previewing, and organising your video collection. Browse thumbnails and filmstrips, organise videos with tags, ratings, and notes, and open videos in your preferred player. Your videos stay in their original folders; each hub stores its catalogue and generated previews separately.
 

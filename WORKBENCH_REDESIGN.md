@@ -4,8 +4,6 @@ Workstream: Workbench interface redesign
 
 Base: `503d2e4fcb726952d73533599efb6ad1fa967a4b`
 
-Worktree: `/Users/sm/Workspace/Theatrum-Ex-Machina-redesign`
-
 This review checkpoint translates the Workbench concept into the existing Angular application. It is a development checkpoint for review, not a packaged release.
 
 ## Review the running interface
@@ -58,7 +56,7 @@ Local restart instructions are in ignored `tmp/ui/README.md`; run `node tmp/ui/p
 
 ## Validation
 
-Checks for checkpoints 1–3 passed on 18 September 2026; checkpoint 4 passed on 19 September 2026 (Australia/Brisbane). The builds for checkpoints 1–4 used this worktree on `design/workbench-ui` at the base commit above with uncommitted changes (dirty working tree), expected origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. Output: `/Users/sm/Workspace/Theatrum-Ex-Machina-redesign/dist/`.
+Checks for checkpoints 1–3 passed on 18 September 2026; checkpoint 4 passed on 19 September 2026 (Australia/Brisbane). The builds for checkpoints 1–4 used this worktree on `design/workbench-ui` at the base commit above with uncommitted changes (dirty working tree), expected origin `https://github.com/sebiimaks/Theatrum-Ex-Machina.git`, and `vha.releaseWorktree=false`. Output: `dist/`.
 
 - `npm run check` — TypeScript and lint.
 - `npm run build:prod` — unpackaged compilation to `dist/`; no Electron release packaging.
@@ -74,7 +72,7 @@ Checks for checkpoints 1–3 passed on 18 September 2026; checkpoint 4 passed on
 - Fourth-pass browser checks: inspector Tab/Shift+Tab wrapping, staged Escape for a tag draft, return focus after inspector/settings/rename/wizard/colour-picker close, shortcut capture Escape/Tab cancellation, video action-menu arrow wrapping, and editor initial focus. Delayed in-memory save and metadata-picker cancellation keep both Tab directions on Close while busy, then restore the original control; Escape respects the busy guard. Invalid tag paths keep the editor open, and Escape from a nested bulk confirmation returns to its Apply button without closing the editor. No console errors observed. These are fixture checks, not native file-operation tests.
 - Fifth-pass checks (20 September 2026): `npm run check` passes; settings presentation 13/13, gallery layout 7/7, virtual scroll 11/11 and workbench navigation 3/3 pass. `git diff --check` passes.
 - Fifth-pass browser checks: pinned controls remain a single 40px row at 600px and 420px, keyboard navigation reveals the last button, and flat icons retain the same geometry. Empty-results recovery restores search focus; empty catalogues open Library & sources; unavailable clip previews return to thumbnails and focus the view selector. Light and dark themes checked. A 5,000-video fictional catalogue rendered 16 thumbnail cards initially and 23 text rows at the bottom; its final entry remained searchable. No console errors observed. These checks demonstrate bounded rendering, not a native performance benchmark.
-- Latest unpackaged build: exact command `npm run build:prod`; root `/Users/sm/Workspace/Theatrum-Ex-Machina-redesign`; redesign development worktree; HEAD `db29b8a092948e1accf01a8a34834e4a69a4ecc4`; dirty authorized redesign worktree; artifact `/Users/sm/Workspace/Theatrum-Ex-Machina-redesign/dist/`; build hash `6f8aad9f4a1082bf` (20 September 2026). Existing unused-compilation-entry and CommonJS `path` warnings remain.
+- Latest unpackaged build: exact command `npm run build:prod`; from the repository root on branch `codex/workbench-ui-redesign`; HEAD `db29b8a092948e1accf01a8a34834e4a69a4ecc4`; dirty authorized redesign worktree; artifact `dist/`; build hash `6f8aad9f4a1082bf` (20 September 2026). Existing unused-compilation-entry and CommonJS `path` warnings remain.
 - Sixth-pass checks (20 September 2026): `npm run check` and `git diff --check` pass. Workbench navigation 9/9, gallery layout 7/7, virtual scroll 11/11, settings presentation 13/13, settings workspace 7/7 and dialog keyboard 4/4 pass (51 total). The five persistence/media suites pass 71/71, using a fresh workspace-local temporary directory and workspace-contained media binaries; these include real disk roundtrips and FFmpeg/FFprobe extraction.
 - Sixth-pass browser checks: Recently played contains 13 of the 18 sample videos and retains its identity after alphabetical sorting; the Recent tray excludes unplayed videos and its keyboard-accessible Show more opens that collection. Settings navigation/content work at 320×568, 320×250 and 500×250, with search and zoom reset reachable at the tester's minimum actual viewport of 240×160. The requested 168×100 override was clamped by the browser tester, so that exact size is not claimed as verified. At 420×250, tray content scrolls while Close remains visible and restores focus to the active tab; gallery height remains 123px instead of becoming negative. At normal height the tray still reserves 170px. Sidebar and breadcrumb bounds remain inside 420×250 with the optional top panel shown. Context-menu End navigation reveals its last action at 240×160; menus opened from trays stay above them. No browser console errors observed.
 - Isolated native Electron startup passed with `THEATRUM_PACKAGED_SMOKE_READY` and exit code 0. This is an unpackaged startup check, not a production release test.
@@ -95,7 +93,7 @@ Checkpoint 7 uses a fresh, isolated native profile, six generated videos and a s
 Native startup command previously checked in this worktree on `design/workbench-ui`, at `503d2e4fcb726952d73533599efb6ad1fa967a4b` with uncommitted changes:
 
 ```sh
-env PORTABLE_EXECUTABLE_DIR=/Users/sm/Workspace/Theatrum-Ex-Machina-redesign/tmp/native-smoke THEATRUM_PACKAGED_SMOKE_TEST=1 VIDEO_HUB_APP_SIN_MEDIA_TOOLS=/Users/sm/Workspace/Theatrum-Ex-Machina/build/media-tools ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .
+env PORTABLE_EXECUTABLE_DIR="$PWD/tmp/startup-smoke" THEATRUM_PACKAGED_SMOKE_TEST=1 VIDEO_HUB_APP_SIN_MEDIA_TOOLS="$PWD/build/media-tools" ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .
 ```
 
 This stores test preferences and user data beneath `tmp/native-smoke/` and exits automatically. The launch printed an ignored relative catalogue-argument warning for `.` and an existing Electron event-deprecation warning; renderer startup completed successfully.

@@ -8,7 +8,8 @@ const { spawnSync } = require('node:child_process');
 const { app, BrowserWindow, dialog, Menu, protocol, session } = require('electron');
 const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const fixture = process.argv.find(value => value.startsWith('--private-conversion-fixture='))?.slice('--private-conversion-fixture='.length);
-assert.ok(repository.startsWith('/Users/sm/Workspace/'));
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
+fixturePaths.requireRepository(repository);
 assert.ok(fixture && path.dirname(fixture) === path.join(repository, 'tmp') && fs.realpathSync(fixture) === fixture);
 for (const [key, name] of [['appData', 'app-data'], ['userData', 'user-data'], ['sessionData', 'session-data'],
   ['temp', 'temporary'], ['crashDumps', 'crash-dumps'], ['logs', 'logs'], ['downloads', 'downloads']]) {
@@ -135,7 +136,7 @@ function makeCatalogue() {
   fs.writeFileSync(cataloguePath, JSON.stringify(catalogue));
   fs.writeFileSync(cataloguePath + '.bak', JSON.stringify(catalogue));
   const ffmpeg = fs.realpathSync(getMediaToolPath('ffmpeg'));
-  assert.ok(ffmpeg.startsWith('/Users/sm/Workspace/'));
+  fixturePaths.requireMediaTool(ffmpeg);
   const encoded = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=teal:size=64x36',
     '-frames:v', '1', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'],
   { cwd: repository, timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });

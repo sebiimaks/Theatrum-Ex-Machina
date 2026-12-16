@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { runInNewContext, Script } from 'node:vm';
 
 const { compilePrivateHost, instrumentPrivateHostSource } = require('./private-host-instrumentation.cjs');
+const fixturePaths = require('../bin/native-fixture-paths.cjs');
 const repository = fs.realpathSync(path.resolve(__dirname, '..'));
 const actual = fs.readFileSync(path.join(repository, 'main.ts'), 'utf8');
 const paths = { assets: path.join(repository, 'tmp', 'synthetic-assets'), preload: path.join(repository, 'tmp', 'synthetic-preload.cjs') };
@@ -129,8 +130,7 @@ test('malformed TypeScript is rejected before generating a driver', () => {
 });
 
 test('compiler accepts only canonical owned fixture assets/preload and writes no production source', t => {
-  const temporary = path.join(repository, 'tmp');
-  fs.mkdirSync(temporary, { recursive: true });
+  const temporary = fixturePaths.requireTemporaryDirectory();
   const fixture = fs.mkdtempSync(path.join(temporary, 'host-instrumentation-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   const assets = path.join(fixture, 'assets');
@@ -143,6 +143,7 @@ test('compiler accepts only canonical owned fixture assets/preload and writes no
   assert.doesNotThrow(() => new Script(compiled));
   assert.equal(fs.readFileSync(path.join(repository, 'main.ts'), 'utf8'), before);
   assert.throws(() => compilePrivateHost({ repository: '/unowned-repository', assets, preload }), /owned root/);
+  assert.throws(() => compilePrivateHost({ repository: fixture, assets, preload }), /owned root/);
   assert.throws(() => compilePrivateHost({ repository, assets: repository, preload }), /owned root/);
   assert.throws(() => compilePrivateHost({ repository, assets, preload: path.join(repository, 'preload.ts') }), /owned root/);
   const linkedPreload = path.join(fixture, 'linked-preload.cjs');
@@ -157,4 +158,40 @@ test('compiler accepts only canonical owned fixture assets/preload and writes no
 test('a missing or additionally registered conversion action is refused by acceptance instrumentation', () => {
   assert.throws(() => instrumentPrivateHostSource(actual + '\ncreatePrivateCopyFromNative();', paths), /conversion entry/);
   assert.throws(() => instrumentPrivateHostSource(actual.replace('function createPrivateCopyFromNative()', 'function renamedCreationAction()'), paths), /conversion entry/);
+});
+
+test('native fixture roots and tools cannot be redirected to a sibling directory', t => {
+  const temporary = fixturePaths.requireTemporaryDirectory();
+  const fixture = fs.mkdtempSync(path.join(temporary, 'fixture-paths-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const root = path.join(fixture, 'checkout');
+  const bin = path.join(root, 'bin');
+  const sibling = path.join(fixture, 'sibling');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(sibling);
+  const file = path.join(bin, 'native-fixture-paths.cjs');
+  fs.copyFileSync(require.resolve('../bin/native-fixture-paths.cjs'), file);
+  const guard = require(file);
+  t.after(() => { delete require.cache[file]; });
+  assert.equal(guard.requireRepository(root), root);
+  assert.throws(() => guard.requireRepository(sibling), /owned root/);
+  fs.symlinkSync(sibling, path.join(root, 'tmp'), 'dir');
+  assert.throws(() => guard.requireTemporaryDirectory(), /storage/);
+  assert.deepEqual(fs.readdirSync(sibling), []);
+
+  const tools = path.join(root, 'build', 'media-tools');
+  const dist = path.join(root, 'dist');
+  fs.mkdirSync(tools, { recursive: true });
+  fs.mkdirSync(dist);
+  const media = path.join(tools, 'decoder');
+  const runtime = path.join(dist, 'runtime');
+  const outside = path.join(sibling, 'other');
+  for (const name of [media, runtime, outside]) { fs.writeFileSync(name, 'fixture'); }
+  guard.requireMediaTool(media);
+  guard.requireElectron(runtime, root);
+  assert.throws(() => guard.requireMediaTool(outside), /media tools/);
+  assert.throws(() => guard.requireElectron(outside, root), /Electron/);
+  const redirected = path.join(tools, 'linked');
+  fs.symlinkSync(outside, redirected);
+  assert.throws(() => guard.requireMediaTool(redirected), /media tools/);
 });

@@ -86,7 +86,7 @@ function fixture() {
   };
   const transition = new PrivateApplicationTransition(dependencies);
   const advanceToSave = async () => {
-    picker.resolve('/Users/sm/Workspace/synthetic-private-hub'); normalDrain.resolve();
+    picker.resolve('/synthetic/synthetic-private-hub'); normalDrain.resolve();
     await until(() => calls.includes('save'));
   };
   const advanceToPrivate = async () => { await advanceToSave(); saving.resolve(saved); await until(() => calls.includes('private open')); };
@@ -109,7 +109,7 @@ function fixture() {
 
 test('native selection, normal drain and exact saved proof precede private opening; natural close restores afterward', async () => {
   const f = fixture(); const opening = f.transition.open();
-  f.picker.resolve('/Users/sm/Workspace/synthetic-private-hub');
+  f.picker.resolve('/synthetic/synthetic-private-hub');
   await until(() => f.calls.includes('pause'));
   assert.equal(f.operations.accepting, false); assert.equal(f.calls.includes('save'), false);
   f.normalDrain.resolve(); await until(() => f.calls.includes('save'));
@@ -139,13 +139,13 @@ test('cancel waits for a late picker result and does not pause or save', async (
   const f = fixture(); const opening = f.transition.open(); const cancellation = f.transition.cancel();
   let done = false; void cancellation.then(() => { done = true; }); await turn();
   assert.equal(done, false);
-  f.picker.resolve('/Users/sm/Workspace/stale-choice'); await cancellation;
+  f.picker.resolve('/synthetic/stale-choice'); await cancellation;
   assert.equal(await opening, 'cancelled'); assert.deepEqual(f.calls, ['picker']);
 });
 
 test('cancel while normal drain is pending waits and restores without requesting a snapshot', async () => {
   const f = fixture(); const opening = f.transition.open();
-  f.picker.resolve('/Users/sm/Workspace/synthetic-private-hub');
+  f.picker.resolve('/synthetic/synthetic-private-hub');
   await until(() => f.calls.includes('pause'));
   const cancelled = f.transition.cancel(); await turn();
   assert.equal(f.operations.accepting, false);
@@ -239,7 +239,7 @@ test('quit before selection finishes waits for the picker then uses ordinary sav
 });
 
 test('invalid picker paths fail before pausing or saving', async () => {
-  for (const selected of ['relative-private-hub', '/Users/sm/Workspace/invalid\0hub']) {
+  for (const selected of ['relative-private-hub', '/synthetic/invalid\0hub']) {
     const f = fixture(); const opening = f.transition.open(); f.picker.resolve(selected);
     assert.equal(await opening, 'unavailable'); assert.deepEqual(f.calls, ['picker']);
   }
@@ -247,7 +247,7 @@ test('invalid picker paths fail before pausing or saving', async () => {
 
 test('failed normal cleanup never requests a snapshot or opens a private workspace', async () => {
   const f = fixture(); const opening = f.transition.open();
-  f.picker.resolve('/Users/sm/Workspace/synthetic-private-hub');
+  f.picker.resolve('/synthetic/synthetic-private-hub');
   f.normalDrain.reject(new Error('Synthetic watcher failure'));
   assert.equal(await opening, 'unavailable');
   assert.equal(f.transition.status.cleanupFailed, true); assert.equal(f.operations.accepting, false);
