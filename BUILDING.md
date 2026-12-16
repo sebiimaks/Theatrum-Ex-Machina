@@ -37,9 +37,15 @@ When adding a test under `node/`, give it a `.test.ts` or `.test.mjs` suffix and
 
 ### Build archive compatibility
 
-The build tools use the pinned `tar` 8 package through [a local adapter](./bin/tar-streams/index.cjs). It converts the Node streams used by `pacote` and `node-gyp`. Archive creation fails if an input is missing. Extraction also fails if an entry cannot be written. Keep `bin/tar-streams/` alongside the manifests when running `npm ci`. The media build scripts use the system `tar` command separately. The npm CLI also manages its own copy of `tar` outside the project dependency tree.
+The build tools use the pinned `tar` 8 package through [a local adapter](./bin/tar-streams/index.cjs). It converts the Node streams used by `pacote` and `node-gyp`. Archive creation fails if an input is missing. Extraction also fails if an entry cannot be written. Keep `bin/tar-streams/` alongside the manifests when running `npm ci`. The media build scripts use BSD tar on macOS and GNU tar on Linux. The npm CLI also manages its own copy of `tar` outside the project dependency tree.
 
 When a tool supports `tar` 8 directly, remove its override and update the resolution checks in [the archive tests](./node/build-archives.test.mjs) to cover the new dependency layout. Keep checking every installed copy against the reviewed, patched version. Run `npm ls tar --all`, `npm run test:build-archives` and `npm audit --audit-level=high` after a clean install.
+
+### Privacy checks before distribution
+
+Use repository-relative paths in documentation and synthetic locations in tests. Run `npm run test:build-validation` in a Git checkout to check tracked text files for local account paths.
+
+Generate the companion archive with the matching app build. The archive includes only the required source files, licences, build manifest and build script. Packaging normalises ownership, permissions and timestamps and excludes filesystem metadata. Both package verifiers check the member list and ownership before extraction. Run `npm run test:package-media-source` to test the packaging rules. Regenerate older archives and checksums before distribution.
 
 ## Identifying a test package
 

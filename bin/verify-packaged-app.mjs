@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import * as asar from '@electron/asar';
 import { fileURLToPath } from 'node:url';
 
+import { verifyMediaSourceArchive } from './verify-media-source.mjs';
 import { collectRuntimePackagePaths } from './runtime-dependencies.mjs';
 
 const appPath = process.argv[2];
@@ -530,28 +531,15 @@ try {
 }
 
 if (correspondingSourcePath) {
-  const archiveContents = run('tar', ['-tf', path.resolve(correspondingSourcePath)]);
-  for (const expectedName of [
-    'sources/ffmpeg-8.1.4.tar.xz',
-    'sources/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz',
-    'build-scripts/build-media-tools.sh',
-    'licenses/GPL-2.0-or-later.txt',
-    'licenses/FFMPEG-LICENSE.md',
-    'licenses/X264-LICENSE.txt',
-    'BUILD-MANIFEST.txt',
-  ]) {
-    assert.ok(archiveContents.includes(expectedName), `Corresponding-source archive is missing ${expectedName}`);
-  }
+  const sourceRootName = `theatrum-ex-machina-media-source-v${packageVersion}`;
+  verifyMediaSourceArchive(path.resolve(correspondingSourcePath), sourceRootName);
 
   const sourceVerificationDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'theatrum-ex-machina-source-verification-'),
   );
   try {
     run('tar', ['-xf', path.resolve(correspondingSourcePath), '-C', sourceVerificationDirectory]);
-    const sourceRoot = path.join(
-      sourceVerificationDirectory,
-      `theatrum-ex-machina-media-source-v${packageVersion}`,
-    );
+    const sourceRoot = path.join(sourceVerificationDirectory, sourceRootName);
     assert.equal(
       sha256(path.join(sourceRoot, 'sources', 'ffmpeg-8.1.4.tar.xz')),
       '8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac',
@@ -560,6 +548,13 @@ if (correspondingSourcePath) {
       sha256(path.join(sourceRoot, 'sources', 'x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz')),
       'cd71a7515b0e9a012e1ac9b1f8415bebcaf6fc97d4db32286642ac4c0fbe24f9',
     );
+    for (const name of ['GPL-2.0-or-later.txt', 'FFMPEG-LICENSE.md', 'X264-LICENSE.txt']) {
+      assert.equal(
+        sha256(path.join(sourceRoot, 'licenses', name)),
+        sha256(path.join(resourcesPath, 'licenses', name)),
+        'The corresponding-source licence differs from the packaged licence.',
+      );
+    }
     const sourceManifest = fs.readFileSync(path.join(sourceRoot, 'BUILD-MANIFEST.txt'), 'utf8');
     assert.equal(
       sourceManifest,
