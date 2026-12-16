@@ -1,11 +1,4 @@
-/*
- * This whole file is meant to contain only PURE functions
- *
- * There should be no side-effects of running any of them
- * They should depend only on their inputs and behave exactly
- * the same way each time they run no matter the outside state
- */
-
+import { createHash, randomUUID } from 'node:crypto';
 import type { VhaGlobals } from './main-globals';
 import { GLOBALS } from './main-globals'; // TODO -- eliminate dependence on `GLOBALS` in this file!
 
@@ -14,8 +7,6 @@ import * as path from 'path';
 const execFile = require('child_process').execFile;
 import { ffprobePath } from './media-tool-paths';
 const fs = require('fs');
-const hash = require('object-hash');
-const hasher = require('crypto').createHash;
 import type { Stats } from 'fs';
 
 import type { ImportStage } from '../interfaces/electron-bridge';
@@ -466,7 +457,7 @@ async function hashFileAsync(pathToFile: string, stats: Stats): Promise<string> 
   }
 
   const bufferWithSize = Buffer.concat([data, Buffer.from(fileSize.toString())]);
-  return hasher('md5').update(bufferWithSize.toString('hex')).digest('hex');
+  return createHash('md5').update(bufferWithSize.toString('hex')).digest('hex');
 }
 
 /**
@@ -623,7 +614,9 @@ export function insertTemporaryFieldsSingle(element: ImageElement): ImageElement
   element.bitrate = getBitrate(element.fileSize, element.duration);
   element.resBucket = resolution.bucket;
   element.resolution = resolution.label;
-  element.uuid = hash(element);
+  // Each delivered row needs its own gallery and preview cache key, even
+  // for identical entries or a reopened hub. Media access uses element.hash.
+  element.uuid = randomUUID();
 
   return element;
 }
