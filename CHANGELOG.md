@@ -6,23 +6,45 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 
 `v1.0.0` begins the independent Theatrum Ex Machina version line. Earlier entries preserve the fork's pre-1.0 development history.
 
-<details>
-<summary><strong>Unreleased — gallery, catalogue, privacy and runtime updates</strong></summary>
-<p>In regular and compact layouts, <strong>Cycle on hover</strong> now loops back to the first frame. Choosing a default screenshot or starting playback at a screenshot uses the frame on screen.</p>
-<p>Automatic tags refresh after imports, renames and deletions, including when two hubs share a name. Multi-word suggestions also find filenames with separators such as underscores. You can retry a failed calculation. In read-only hubs you can search suggestions without editing them. Word cloud now refreshes after renames, includes repeated words and clears empty results.</p>
-<p>Linux now accepts local file URLs and paths from file managers, including multiple selections. Opening a catalogue from the desktop takes priority over reopening the previous hub.</p>
-<p>On macOS and Windows, open <strong>Settings → Maintenance → Privacy</strong> to enable system recent documents or let the operating system supply thumbnails when FFmpeg fails. Both options start off. The app saves each choice immediately and warns you if it can only apply a change for the current session.</p>
-<p>Routine diagnostic messages omit media paths and catalogue details. Temporary playlists contain video paths and titles. The app now tries to remove them on exit or if playback fails, as well as after the usual minute. On startup, it also checks its application support folder for playlists left by an interrupted session. Portable builds skip this startup check.</p>
-<p>New Mac builds require macOS 13 Ventura or later on Apple Silicon. The app now uses Electron 45.7.0 and Angular 21.2.27. FFmpeg and FFprobe have been updated to 8.1.4 with networking disabled.</p>
-<p>The catalogue editor now waits for the system clipboard to confirm a copy before showing “Copied”.</p>
-<p>New videos and edits that arrive during a save stay marked as unsaved. Closing the app waits for the current save and includes any newer changes. If a scan updates the catalogue while you close or switch hubs, you may be asked to try again when scanning finishes.</p>
-<p>Catalogue saves and copies now enforce the same 256 MiB limit as opening a hub. If a save exceeds the limit, the existing catalogue and its backup stay intact.</p>
-<p>On filesystems that support Unix permissions, new catalogues, backups, settings and metadata exports are created with owner-only access. Saving an existing shared catalogue keeps its read and write permissions when the owner and group match.</p>
-<p>Large hubs open faster, especially when many videos share tags. Very large catalogues and folders can now display all their entries without an error during filter or folder setup.</p>
-<p>Large imports now reuse a list of known video locations to check for duplicates and recover metadata after moves and renames. A successful metadata retry also updates the import error tag count.</p>
-<p>When you open a hub, the app checks several source folders at a time and retries slow folders in the background. Switching hubs cancels pending checks for the previous hub. Disconnecting a folder while its watcher starts no longer leaves imports from other folders paused.</p>
-<p>Reconnecting a moved source now changes its path without scanning media or regenerating previews. Existing catalogue metadata, per-video filmstrip counts and media access restrictions are retained. An explicit rescan reuses the updated source paths.</p>
-<p>Manual scans use bounded asynchronous network checks, show progress and support cancellation. Incomplete or cancelled traversals cannot publish a missing-file snapshot, and late work from a previous source location is rejected.</p>
+<details open>
+<summary><strong>v2.1.0 — Faster large hubs, privacy controls and safer recovery</strong></summary>
+
+![Theatrum Ex Machina gallery with video details and hierarchical tags](./screens/20261216_main_hub.png)
+
+### Before upgrading
+
+- Mac users need **macOS 13 Ventura or later on Apple Silicon**. Quit the app and back up your catalogues and preview folders before updating.
+- Existing `.scaena` hubs keep their format. Shared settings and saved folder permissions carry over from 2.0.1.
+
+### Gallery and playback
+
+- Large catalogues open faster, especially when videos share tags. Very large folders and filter lists no longer exceed the JavaScript argument limit. Selecting one of two identical entries keeps the correct video selected after an edit.
+- Press **Tab** to focus a preview. Use the **arrow keys**, **Home** and **End** to move, **Space** to select and **Enter** to play. In batch tagging mode, both keys toggle selection. Focus follows a video when the gallery order changes.
+- **Cycle on hover** loops through frames in regular and compact views. Setting the default screenshot or starting playback from a frame uses the frame on screen.
+- Automatic tags refresh after imports, renames, deletions and switches between hubs with the same name. Multi-word suggestions match filename separators. Word cloud counts repeated words and clears empty results.
+- In **Settings → Maintenance**, reset the last played dates without clearing play counts. In **Catalogue editor**, change **Last Played** for individual videos or a group.
+
+### Saving and recovery
+
+- Changes arriving during a save stay marked as unsaved. Closing waits for the save and includes later edits. If a scan updates the catalogue while you close or switch hubs, finish scanning and try again.
+- Backup recovery rechecks the files before replacing a damaged catalogue. If either file has changed since the prompt opened, reopen the catalogue to review it again.
+- Saving, copying and opening a catalogue use the same 256 MiB file limit. An oversized save leaves the existing file and backup intact.
+- On filesystems that support Unix permissions, new catalogues, backups, settings and metadata exports start with owner-only access. Saving an existing shared catalogue preserves read and write permissions when the owner and group match.
+
+### Sources and previews
+
+- The app checks several source folders at once and retries slow connections in the background. Switching hubs cancels pending checks for the previous hub.
+- Reconnecting a moved folder preserves metadata, filmstrip counts and previews. Choose **Rescan** separately to check for changes. Scans show progress and support cancellation. A cancelled or incomplete scan no longer marks files missing based on partial results.
+- Large imports reuse a list of known media locations to identify duplicates and recover metadata after moves and renames. A successful retry updates the import error tag count.
+
+### Privacy and desktop integration
+
+- On macOS and Windows, **Settings → Maintenance → Privacy** controls system recent documents and system thumbnail fallback. Both switches start off. The app warns you if a change applies only to the current session.
+- Routine diagnostic messages omit media paths and catalogue details. Temporary playlists contain video paths and titles. The app now tries to remove them after a playback failure and on exit, as well as after the usual minute. Non-portable builds also check for stale playlists on startup.
+- Linux dropdowns use contrasting backgrounds and text. Opening several local catalogue files from a file manager processes them in order. An explicit launch takes priority over the previously open hub.
+- The catalogue editor waits for clipboard confirmation before showing “Copied”. Settings and gallery controls have improved keyboard navigation. All 20 bundled languages include the new interface and recovery messages.
+- Updated Electron to 45.7.0, Angular to 21.2.27 and FFmpeg and FFprobe to 8.1.4. The bundled media tools have networking disabled.
+
 </details>
 
 <details>
