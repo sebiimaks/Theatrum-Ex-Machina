@@ -10,7 +10,7 @@ import {
   type SourceFolderRelinkState,
 } from './source-folder-relink';
 
-const root = '/Users/sm/Workspace/relink-test-fixture';
+const root = '/relink-fixture';
 
 function fixture() {
   const calls: string[] = [];
