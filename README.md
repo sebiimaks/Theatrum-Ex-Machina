@@ -1,38 +1,35 @@
 # Theatrum Ex Machina
 
-![Theatrum Ex Machina main library](./screens/20260921_main_hub.png)
+Browse your video collection by thumbnail, filmstrip or clip. Search filenames and tags, rate videos, add notes and open a selection in your preferred player. Your original videos stay in their folders. Each *hub* keeps a catalogue and a separate set of previews so you can browse even when the video drive is offline.
 
-**Theatrum Ex Machina** is a desktop video catalogue for browsing, searching, previewing, and organising your video collection. Browse thumbnails and filmstrips, organise videos with tags, ratings, and notes, and open videos in your preferred player. Your videos stay in their original folders; each hub stores its catalogue and generated previews separately.
+[Download the latest release](https://github.com/sebiimaks/Theatrum-Ex-Machina/releases/latest) · [What’s new in 2.1.0](./CHANGELOG.md) · [Keyboard shortcuts](#keyboard-shortcuts) · [Privacy](#control-system-history-and-thumbnails) · [Report an issue](https://github.com/sebiimaks/Theatrum-Ex-Machina/issues)
 
-[Download v2.0.1](https://github.com/sebiimaks/Theatrum-Ex-Machina/releases/tag/v2.0.1) · [Changelog](./CHANGELOG.md) · [Report an issue](https://github.com/sebiimaks/Theatrum-Ex-Machina/issues)
+![Gallery with a selected video, its notes and rating below, and the tag hierarchy on the right](./screens/20261216_main_hub.png)
 
-Theatrum Ex Machina is an independent personal fork of [Video Hub App](https://www.videohubapp.com/), developed with LLM assistance. It is not supported or endorsed by the original developer. Its name and logo are specific to this fork.
+## Install or update
 
-## Install
+This guide covers **2.1.0**. Check the [releases page](https://github.com/sebiimaks/Theatrum-Ex-Machina/releases) for the latest published version. Updates are manual. Before upgrading, quit the app and back up your `.scaena` files and their preview folders.
 
-Version **2.0.1**, released **26 September 2026**, is available for **Apple Silicon Macs (ARM64)**.
+| Platform | Requirements and downloads |
+| --- | --- |
+| macOS | Version 2.1.0 requires an Apple Silicon Mac (ARM64) running macOS 13 Ventura or later. Choose the application ZIP ending in `-arm64.zip`. |
+| Linux | The AMD64 Debian package is a [test build](./BUILDING.md#debianubuntu-amd64-test-packages). The installation checks cover Ubuntu 22.04 and Debian 12 and 13. |
 
-1. Open the [2.0.1 release](https://github.com/sebiimaks/Theatrum-Ex-Machina/releases/tag/v2.0.1) and download `theatrum-ex-machina-v2.0.1-arm64.zip`.
-2. Extract the ZIP and move **Theatrum Ex Machina.app** to your Applications folder or another location of your choice.
-3. Open the app. This build is unsigned and unnotarized, so macOS may require approval before its first launch.
+On a Mac, extract the ZIP and move **Theatrum Ex Machina.app** to Applications or another folder of your choice. The app is unsigned and unnotarized. macOS may ask for approval the first time you open it.
 
-Updates are installed manually from the [releases page](https://github.com/sebiimaks/Theatrum-Ex-Machina/releases); the app does not check for updates automatically. Keep a backup of your catalogues before upgrading.
-
-The release also provides a SHA-256 checksum manifest and the matching FFmpeg/x264 source archive. You only need the application ZIP to run the app. GitHub's **Source code** archives contain the project source, not an installable application.
-
-Linux AMD64 Debian packages are available as expiring CI test artifacts, not as part of this public release. See [Building and test packages](./BUILDING.md) for details.
+To verify a download, compare its SHA-256 digest with the entry for that filename in the accompanying checksum file. On macOS, run `shasum -a 256` followed by the path to the ZIP. On Linux, use `sha256sum`. The media-source and GitHub source archives are for building or redistributing the software. You only need the application package to run it.
 
 ## Open or create a hub
 
-A *hub* is a saved video catalogue. New catalogues use the `.scaena` extension.
+New catalogues use the `.scaena` extension.
 
 - To open an existing hub, choose **Open catalogue** or select an entry under **Recent catalogues**. You can also drop a `.scaena` file onto the app.
 - To create a hub, enter a catalogue name, select the folder containing your videos, and choose where to save the catalogue and previews. Adjust **Preview options** if needed, then select **Create catalogue**.
 - To add or manage source folders later, open **Settings → Library & sources**. This is also where you can rescan folders and regenerate their previews.
 
-In the upcoming Linux build, you can select several `.scaena` files in your file manager and choose **Open With → Theatrum Ex Machina**. The app opens them one at a time in the order the file manager supplies. If all selected files open successfully, the last hub stays on screen. If a catalogue cannot be read, the app displays an error and opens the catalogue chooser.
+On Linux, you can select several `.scaena` files in your file manager and choose **Open With → Theatrum Ex Machina**. The app opens them one at a time in the order the file manager supplies. If all selected files open successfully, the last hub stays on screen. If a catalogue cannot be read, the app displays an error and opens the catalogue chooser.
 
-Keep the catalogue and its generated previews together when moving or backing up a hub. Browsing saved previews does not require the original video drive to be connected; playback and file operations do.
+Keep the catalogue and its preview folder together when moving a hub. Connect the original video drive for playback and file operations.
 
 ## Browse and organise videos
 
@@ -48,21 +45,52 @@ The gallery toolbar provides **Word cloud**, **Similar**, **Recent**, **Details*
 
 Select a video to work with its tags, rating, and notes in **Details**. Enable **Auto-open Details** to open that panel whenever you select a video. In double-click mode, one click highlights a video, a later separate click deselects it, and a double-click opens it for playback. Deselecting also closes Details when Auto-open Details is enabled. These controls work in both regular and compact layouts.
 
-To use the keyboard, press **Tab** to focus a preview. Move with the **arrow keys**, or use **Home** and **End** to jump to the first or last result. Press **Space** to select or deselect a video and **Enter** to play it. In batch tagging mode, both keys toggle selection. On a folder, either key opens it. Use **Tab** and **Shift+Tab** to reach the other controls on a card.
-
 Right-click a video for actions such as **Rename file**, **Open folder**, and **Regenerate thumbnails**. Actions that need the original video are unavailable while its source is disconnected or access has not been granted.
 
-Open **Settings** to search preferences or browse categories for appearance, playback, previews, filters, tags, and keyboard shortcuts. Use the eye controls beside settings to choose which controls appear in the pinned toolbar. **Pinned** shows or hides that toolbar.
+## Keyboard shortcuts
+
+Press **Tab** to focus a gallery preview. Use **Tab** and **Shift+Tab** to reach the other controls on a card.
+
+| Key | Action in the gallery |
+| --- | --- |
+| Arrow keys | Move between previews. |
+| Home / End | Jump to the first or last result. |
+| Space | Select or deselect the focused video. |
+| Enter | Play the focused video. |
+
+On a folder, **Space** or **Enter** opens it. In batch tagging mode, either key toggles selection.
+
+In the gallery, hold **Command** on macOS or **Ctrl** on Linux and press one of these default keys. Move focus out of any text field first.
+
+| Key | Action |
+| --- | --- |
+| 1–7 | Switch between the seven gallery views. |
+| 0 | Clear all filters. |
+| Y | Open or close the Tags panel. |
+| L | Toggle compact view. |
+| O | Open Settings. Press **Esc** to close it. |
+
+To change a shortcut, open **Settings → Keyboard shortcuts**, select its key and press a letter or digit. Press its current key to remove the assignment or **Esc** to cancel.
+
+## Settings and playback history
+
+Open **Settings** to search preferences or browse categories. Use the eye controls to choose which buttons appear in the toolbar. **Pinned** shows or hides that toolbar.
+
+In **Settings → Maintenance**, use **Reset** beside the last played date to empty **Recently played** for the current hub. The play counts stay intact. Use the separate times played reset to clear counts. To change the date for one video, edit **Last Played** in **Catalogue editor**. Enter local time or leave the field blank for **Never played**.
+
+### Recover settings on macOS
 
 On macOS, application settings and the ordinary browser profile are stored in `~/Library/Application Support/Theatrum Ex Machina`. Settings are shared across hubs. If this folder has no `settings.json`, the app recovers the newest valid settings file from the known older Theatrum Ex Machina and Video Hub App support folders. Existing settings in the new folder take priority, and the older folders are left intact. Catalogue files and video previews stay in their existing locations.
 
-During settings recovery, existing folder and player permissions from the previous `theatrum-ex-machina` support folder are preserved if no permission store exists in the new folder. Preferences from older Video Hub App versions do not grant file access; select your hub again if it does not reopen automatically. Windows portable builds continue to keep settings beside the portable app.
+During settings recovery, existing folder and player permissions from the previous `theatrum-ex-machina` support folder are preserved if no permission store exists in the new folder. Preferences from older Video Hub App versions do not grant file access. Select your hub again if it does not reopen automatically. Windows portable builds continue to keep settings beside the portable app.
 
 Keep the older support folders while using older app versions or until you have confirmed that your recovered settings persist after quitting and reopening the updated app. Once you no longer need those versions, quit the app and archive or move the old support folders to Trash before permanently deleting them. Keep the current `Theatrum Ex Machina` folder.
 
 ## Control system history and thumbnails
 
-In the upcoming release on macOS and Windows, open **Settings → Maintenance → Privacy**. Both switches start off and apply across hubs.
+On macOS and Windows, open **Settings → Maintenance → Privacy**. Both switches start off and apply across hubs. Linux builds omit these controls.
+
+![Privacy settings with system recent documents and system thumbnail fallback both switched off](./screens/20261216_privacy.png)
 
 - **Add opened catalogues to the system’s recent documents** lets the app send catalogue paths to the operating system when you open a hub. The app keeps its own **Recent catalogues** list either way. To clear that list and ask the system to clear the app’s recent documents, select **Clear the recently-opened history** in Maintenance. This leaves video play counts and dates intact.
 - **Allow system thumbnails when FFmpeg fails** lets the app ask the operating system for a preview if FFmpeg cannot produce one. The system receives the video path and may cache the image. Leave this off to use FFmpeg alone. Some videos may then have a blank preview.
@@ -75,7 +103,7 @@ Turning off either switch leaves existing history and cached images in place. Or
 
 Connect the external drive or network folder containing your videos. Leave the hub open and bring the app to the foreground to check for returning folders. It also checks periodically while the window is visible.
 
-In development builds, you can browse the saved catalogue while the app retries slow folders. A folder may briefly appear offline. You can switch hubs without waiting for the previous hub’s connection checks to finish.
+You can browse the saved catalogue while the app retries slow folders. A folder may briefly appear offline. You can switch hubs without waiting for the previous hub’s connection checks to finish.
 
 If this catalogue has not been granted access to a returning folder, an **Allow Catalogue Folder Access?** dialog appears. Review the listed paths and choose **Allow These Folders** to enable playback, scanning, and file operations. Choose **Open Without These Folders** to keep browsing the saved catalogue without accessing them.
 
@@ -83,22 +111,23 @@ Previously approved folders reconnect automatically. **Hide offline** results re
 
 If a source still appears offline, check that it is mounted at the saved location and is readable by your account. The app's folder approval does not replace operating-system or network access permissions.
 
-In development builds, use **Settings → Library & sources → Not connected** to select a source folder’s new location. Choose the folder corresponding to the original source root, with the same relative subfolders. Reconnecting updates the source path and keeps existing videos, notes, tags and previews. It does not scan or regenerate previews, and automatic watching stays off until you enable it.
+Use **Settings → Library & sources → Not Connected** to select a source folder’s new location. Choose the folder corresponding to the original source root, with the same relative subfolders. Reconnecting updates the source path and keeps existing videos, notes, tags and previews. It does not scan or regenerate previews, and automatic watching stays off until you enable it.
 
 To look for new or missing videos, select **Rescan** separately. The scan displays progress and offers **Cancel scan**. If the network becomes unavailable, the scan reports an error without treating a partial result as a complete catalogue update.
+
+## Back up or recover a catalogue
+
+Back up the `.scaena` file and its matching preview folder together. For example, keep `Tides.scaena` with `vha-Tides`. Make a separate backup of the original videos. The **256 MiB** limit applies to the catalogue file itself. If a save exceeds the limit, the existing catalogue and backup stay intact.
+
+When you save changes, the app keeps the previous valid catalogue beside the current file. For example, the backup of `Tides.scaena` is `Tides.scaena.bak`. If the catalogue is damaged and a valid backup is available, check the paths in **Recover catalogue** before choosing **Recover backup**. The backup may lack recent changes. The app shows where it preserved any recoverable damaged contents.
+
+If either file changes while the prompt is open, reopen the catalogue to review the current files. On a shared drive, finish saving on one computer before editing the same catalogue on another.
 
 ## Use Video Hub App catalogues
 
 Open a legacy `.vha2` catalogue to choose between browsing it **read only** and creating an editable `.scaena` duplicate. The original catalogue remains unchanged.
 
-You can also export an editable `.scaena` catalogue as a Video Hub App-compatible `.vha2` copy from the library settings. Review the conversion notice before exporting: fork-specific information such as Date Added, tag hierarchy, and alternate media locations is not retained in that format.
-
-## What's new in 2.0.1
-
-- Reduced thumbnail-loading delays caused by background folder scans, both when opening the gallery and when scrolling to more videos.
-- A consistent `Theatrum Ex Machina` support folder, with automatic recovery of the newest valid shared settings from older support folders when no current settings exist. Existing settings and older folders are preserved.
-
-Read the [full changelog](./CHANGELOG.md) for release history and detailed changes.
+You can also export an editable `.scaena` catalogue as a Video Hub App-compatible `.vha2` copy from the library settings. Review the conversion notice before exporting. The copy omits Date Added, tag hierarchy and alternate media locations.
 
 ## Help and source code
 
@@ -108,7 +137,7 @@ For development and local packages, see [Building from source](./BUILDING.md). F
 
 ## Licensing and attribution
 
-Theatrum Ex Machina is based on Video Hub App, copyright © 2022 Boris Yakubchik. The application and fork modifications are distributed under the [MIT License](./LICENSE). Please support the original developer, [whyboris](https://github.com/whyboris).
+Theatrum Ex Machina is an independent personal fork of Video Hub App, copyright © 2022 Boris Yakubchik. The fork is developed with LLM assistance. The original developer does not support or endorse it. The application and fork modifications are distributed under the [MIT License](./LICENSE). Please support the original developer, [whyboris](https://github.com/whyboris).
 
 Third-party software retains its own copyright and licence terms. Required notices are included in [Third-party notices](./legal/THIRD_PARTY_NOTICES.txt) and in each packaged application, alongside Electron's licence and Chromium's third-party credits.
 
