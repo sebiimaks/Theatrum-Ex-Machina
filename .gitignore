@@ -1,6 +1,7 @@
 .angular
 
 /node_modules
+/bin/tar-streams/node_modules
 
 /dist
 /release
