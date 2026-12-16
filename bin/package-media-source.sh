@@ -62,8 +62,8 @@ for member do
     *) source_dir=$source_input_dir ;;
   esac
   source_file="$source_dir/${member##*/}"
-  if [ ! -f "$source_file" ]; then
-    echo "Missing corresponding-source input: ${member##*/}" >&2
+  if [ -L "$source_file" ] || [ ! -f "$source_file" ]; then
+    echo "Missing or linked corresponding-source input: ${member##*/}" >&2
     echo "Run npm run media:build first." >&2
     exit 1
   fi

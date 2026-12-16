@@ -548,6 +548,13 @@ if (correspondingSourcePath) {
       sha256(path.join(sourceRoot, 'sources', 'x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz')),
       'cd71a7515b0e9a012e1ac9b1f8415bebcaf6fc97d4db32286642ac4c0fbe24f9',
     );
+    for (const name of ['GPL-2.0-or-later.txt', 'FFMPEG-LICENSE.md', 'X264-LICENSE.txt']) {
+      assert.equal(
+        sha256(path.join(sourceRoot, 'licenses', name)),
+        sha256(path.join(resourcesPath, 'licenses', name)),
+        'The corresponding-source licence differs from the packaged licence.',
+      );
+    }
     const sourceManifest = fs.readFileSync(path.join(sourceRoot, 'BUILD-MANIFEST.txt'), 'utf8');
     assert.equal(
       sourceManifest,

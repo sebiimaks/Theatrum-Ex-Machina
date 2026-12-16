@@ -160,10 +160,26 @@ test('archive verification accepts only the expected files and anonymous ownersh
   // Each negative case changes just one aspect of a known-good listing.
   repack([...ids, '--numeric-owner'], members);
   assert.equal(verify().status, 0);
+  const executable = path.join(unpacked, root, 'BUILD-MANIFEST.txt');
+  fs.chmodSync(executable, 0o755);
+  repack([...ids, '--numeric-owner'], members);
+  assert.match(verify().stderr, /Unexpected corresponding-source member or nonstandard metadata/);
+  fs.chmodSync(executable, 0o644);
   repack([...ids, '--numeric-owner'], [extra, ...members]);
   assert.match(verify().stderr, /Unexpected corresponding-source member or nonstandard metadata/);
   repack(bsd ? [...ids, '--uname', 'fixture'] : ['--owner=fixture:0', '--group=0'], members);
   assert.match(verify().stderr, /Unexpected corresponding-source member or nonstandard metadata/);
+});
+
+test('media-source packaging rejects linked inputs without creating an archive', () => {
+  const fixture = createFixture();
+  const input = path.join(fixture.sourceDirectory, 'BUILD-MANIFEST.txt');
+  fs.renameSync(input, input + '.original');
+  fs.symlinkSync(input + '.original', input);
+  const result = packageSource(fixture);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Missing or linked corresponding-source input/);
+  assert.deepEqual(fs.readdirSync(fixture.releaseDirectory), []);
 });
 
 test('media-source packaging rejects unsafe platform suffixes', () => {
