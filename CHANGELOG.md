@@ -18,8 +18,8 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 
 ### Gallery and playback
 
-- Large catalogues open faster, especially when videos share tags. Very large folders and filter lists no longer exceed the JavaScript argument limit. Selecting one of two identical entries keeps the correct video selected after an edit.
-- Press **Tab** to focus a preview. Use the **arrow keys**, **Home** and **End** to move, **Space** to select and **Enter** to play. In batch tagging mode, both keys toggle selection. Focus follows a video when the gallery order changes.
+- Large catalogues open faster, especially when videos share tags. Very large folders and catalogues can now open without an error during filter setup or folder display. Selecting one of two identical entries keeps the correct video selected after an edit.
+- Press **Tab** to focus a preview. Use the **arrow keys**, **Home** and **End** to move, **Space** to select and **Enter** to play. In batch tagging mode, both keys toggle selection. In **Recently played**, keyboard focus follows the video when playback moves it to the top.
 - **Cycle on hover** loops through frames in regular and compact views. Setting the default screenshot or starting playback from a frame uses the frame on screen.
 - Automatic tags refresh after imports, renames, deletions and switches between hubs with the same name. Multi-word suggestions match filename separators. Word cloud counts repeated words and clears empty results.
 - In **Settings → Maintenance**, reset the last played dates without clearing play counts. In **Catalogue editor**, change **Last Played** for individual videos or a group.
@@ -42,7 +42,7 @@ Changes to Theatrum Ex Machina after the [Video Hub App baseline](https://github
 - On macOS and Windows, **Settings → Maintenance → Privacy** controls system recent documents and system thumbnail fallback. Both switches start off. The app warns you if a change applies only to the current session.
 - Routine diagnostic messages omit media paths and catalogue details. Temporary playlists contain video paths and titles. The app now tries to remove them after a playback failure and on exit, as well as after the usual minute. Non-portable builds also check for stale playlists on startup.
 - Linux dropdowns use contrasting backgrounds and text. Opening several local catalogue files from a file manager processes them in order. An explicit launch takes priority over the previously open hub.
-- The catalogue editor waits for clipboard confirmation before showing “Copied”. Settings and gallery controls have improved keyboard navigation. All 20 bundled languages include the new interface and recovery messages.
+- The catalogue editor waits for clipboard confirmation before showing “Copied”. Settings and gallery controls have improved keyboard navigation. All 20 bundled languages include gallery keyboard instructions and catalogue recovery messages.
 - Updated Electron to 45.7.0, Angular to 21.2.27 and FFmpeg and FFprobe to 8.1.4. The bundled media tools have networking disabled.
 
 </details>

@@ -70,7 +70,7 @@ In the gallery, hold **Command** on macOS or **Ctrl** on Linux and press one of 
 | L | Toggle compact view. |
 | O | Open Settings. Press **Esc** to close it. |
 
-To change a shortcut, open **Settings → Keyboard shortcuts**, select its key and press a letter or digit. Press its current key to remove the assignment or **Esc** to cancel.
+To change a shortcut, open **Settings → Keyboard shortcuts**, select its key and press a letter or digit. Choosing a key already in use reassigns it. Press the current key to remove the assignment or **Esc** to cancel. **Q** and **W** are reserved for quitting.
 
 ## Settings and playback history
 
@@ -105,13 +105,13 @@ Connect the external drive or network folder containing your videos. Leave the h
 
 You can browse the saved catalogue while the app retries slow folders. A folder may briefly appear offline. You can switch hubs without waiting for the previous hub’s connection checks to finish.
 
-If this catalogue has not been granted access to a returning folder, an **Allow Catalogue Folder Access?** dialog appears. Review the listed paths and choose **Allow These Folders** to enable playback, scanning, and file operations. Choose **Open Without These Folders** to keep browsing the saved catalogue without accessing them.
+If you haven’t already allowed or declined access for this hub and folder, the app asks **Allow Catalogue Folder Access?** Choose **Allow These Folders** only if you trust the hub and recognise every listed path. Choose **Open Without These Folders** to browse the saved catalogue without granting access. The app remembers this choice.
 
 Previously approved folders reconnect automatically. **Hide offline** results refresh when a source connects or disconnects. Automatic folder watching has its own permission and is restored only when previously approved.
 
 If a source still appears offline, check that it is mounted at the saved location and is readable by your account. The app's folder approval does not replace operating-system or network access permissions.
 
-Use **Settings → Library & sources → Not Connected** to select a source folder’s new location. Choose the folder corresponding to the original source root, with the same relative subfolders. Reconnecting updates the source path and keeps existing videos, notes, tags and previews. It does not scan or regenerate previews, and automatic watching stays off until you enable it.
+If you previously declined access or moved a folder, open the editable hub and go to **Settings → Library & sources**. Select **Not Connected** beside the source and choose its root folder to grant access. For a moved source, choose the folder with the same relative subfolders. Reconnecting keeps your videos, notes, tags and previews. Automatic watching stays off until you enable it.
 
 To look for new or missing videos, select **Rescan** separately. The scan displays progress and offers **Cancel scan**. If the network becomes unavailable, the scan reports an error without treating a partial result as a complete catalogue update.
 
@@ -119,7 +119,7 @@ To look for new or missing videos, select **Rescan** separately. The scan displa
 
 Back up the `.scaena` file and its matching preview folder together. For example, keep `Tides.scaena` with `vha-Tides`. Make a separate backup of the original videos. The **256 MiB** limit applies to the catalogue file itself. If a save exceeds the limit, the existing catalogue and backup stay intact.
 
-When you save changes, the app keeps the previous valid catalogue beside the current file. For example, the backup of `Tides.scaena` is `Tides.scaena.bak`. If the catalogue is damaged and a valid backup is available, check the paths in **Recover catalogue** before choosing **Recover backup**. The backup may lack recent changes. The app shows where it preserved any recoverable damaged contents.
+When you save changes, the app keeps the previous valid catalogue beside the current file. For example, the backup of `Tides.scaena` is `Tides.scaena.bak`. If the catalogue is damaged and a valid backup is available, check the catalogue path in **Recover catalogue** before choosing **Recover backup**. The backup may lack recent changes. The app shows where it preserved any recoverable damaged contents.
 
 If either file changes while the prompt is open, reopen the catalogue to review the current files. On a shared drive, finish saving on one computer before editing the same catalogue on another.
 
