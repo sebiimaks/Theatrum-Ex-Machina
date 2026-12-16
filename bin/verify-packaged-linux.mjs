@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import * as asar from '@electron/asar';
 import { fileURLToPath } from 'node:url';
 
+import { verifyMediaSourceArchive } from './verify-media-source.mjs';
 import { collectRuntimePackagePaths } from './runtime-dependencies.mjs';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -576,35 +577,8 @@ function verifyMediaTools(resourcesPath) {
 
 function verifyCorrespondingSource(correspondingSourcePath, packagedManifest, resourcesPath) {
   assertNonempty(correspondingSourcePath, 'corresponding-source archive');
-  const archiveEntries = run('tar', ['-tf', correspondingSourcePath])
-    .split(/\r?\n/u)
-    .filter(Boolean);
-  assert.ok(archiveEntries.length > 0, 'The corresponding-source archive is empty.');
-  for (const archiveEntry of archiveEntries) {
-    assert.equal(path.posix.isAbsolute(archiveEntry), false, `Unsafe absolute archive path: ${archiveEntry}`);
-    assert.equal(
-      archiveEntry.split('/').includes('..'),
-      false,
-      `Unsafe parent traversal in archive path: ${archiveEntry}`,
-    );
-  }
-  const sourceRoots = new Set(archiveEntries.map((entry) => entry.replace(/^\.\//u, '').split('/')[0]));
-  assert.equal(sourceRoots.size, 1, 'The corresponding-source archive must have one top-level directory.');
-  const sourceRootName = [...sourceRoots][0];
-  for (const expectedName of [
-    'sources/ffmpeg-8.1.4.tar.xz',
-    'sources/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz',
-    'build-scripts/build-media-tools.sh',
-    'licenses/GPL-2.0-or-later.txt',
-    'licenses/FFMPEG-LICENSE.md',
-    'licenses/X264-LICENSE.txt',
-    'BUILD-MANIFEST.txt',
-  ]) {
-    assert.ok(
-      archiveEntries.some((entry) => entry.replace(/^\.\//u, '') === `${sourceRootName}/${expectedName}`),
-      `Corresponding-source archive is missing ${expectedName}`,
-    );
-  }
+  const sourceRootName = `theatrum-ex-machina-media-source-v${packageVersion}-linux-amd64`;
+  verifyMediaSourceArchive(path.resolve(correspondingSourcePath), sourceRootName);
 
   const sourceVerificationDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'theatrum-ex-machina-linux-source-verification-'),

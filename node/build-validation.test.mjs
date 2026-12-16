@@ -24,6 +24,35 @@ function fixture(t) {
   return directory;
 }
 
+function containsHomePath(text, testFile = false) {
+  const normalized = text.replace(/%2[fF]|%5[cC]|\\/g, '/').replace(/\/+/g, '/');
+  for (const match of normalized.matchAll(/(?:^|[^\w.-])(?:[a-z]:)?\/(?:users|home)\/([^\s/"'<>:]+)/giu)) {
+    if (!testFile || match[1] !== 'test') return true;
+  }
+  return false;
+}
+
+test('home-path detection covers native and escaped separators without exposing matched text', () => {
+  for (const prefix of ['Users', 'home', 'C:\\Users']) {
+    const sample = '/' + prefix + '/sample-account/project';
+    assert.ok(containsHomePath(sample, true));
+    assert.ok(containsHomePath(sample.replaceAll('/', '\\\\')));
+    assert.ok(containsHomePath(sample.replaceAll('/', '%2F')));
+  }
+  assert.equal(containsHomePath('src/app/components/home/view.ts'), false);
+});
+
+test('tracked text files omit developer home paths', { skip: !fs.existsSync(path.join(root, '.git')) }, () => {
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const flagged = files.filter(file => {
+    const fullPath = path.join(root, file);
+    if (!fs.lstatSync(fullPath, { throwIfNoEntry: false })?.isFile()) return false;
+    const bytes = fs.readFileSync(fullPath);
+    return !bytes.includes(0) && containsHomePath(bytes.toString('utf8'), /\.test\.(ts|mjs)$/.test(file));
+  });
+  assert.equal(flagged.length, 0, 'Use project-relative paths or synthetic test fixtures instead of home paths.');
+});
+
 test('automatic validation checks main and pull requests without publishing or sharing credentials', () => {
   const source = read('.github/workflows/validation.yml');
   const workflow = load(source);
