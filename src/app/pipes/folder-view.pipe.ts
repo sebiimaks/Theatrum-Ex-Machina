@@ -225,7 +225,10 @@ export class FolderViewPipe implements PipeTransform {
       pathToElementsMap.forEach((value: ImageElement[], key: string) => {
 
         if (key === '') {
-          arrWithFolders.push(...value); // spread out all files in current (root or `prefixPath`) folder
+          // Large folders can exceed the argument limit of a single push.
+          for (const file of value) {
+            arrWithFolders.push(file);
+          }
         } else {
 
           const folderProperties: FolderProperties = this.determineFolderProperties(value);

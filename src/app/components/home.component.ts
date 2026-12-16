@@ -4614,51 +4614,41 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   }
 
+  // A large catalogue can exceed the engine's function argument limit.
+  // Compute bounds without spreading all videos into Math.min or Math.max.
   setUpDurationFilterValues(finalArray: ImageElement[]): void {
-    const durations: number[] = finalArray.map((element) => { return element.duration; });
+    const durations = finalArray.map(element => element.duration).sort((a, b) => a - b);
+    if (!durations.length) {
+      this.durationOutlierCutoff = 0;
+      return;
+    }
 
-    const cutoff = this.getOutlierCutoff(durations);
-
-    this.durationOutlierCutoff = Math.floor(cutoff);
+    // Cap the slider at the third quartile plus three interquartile ranges.
+    const last = durations.length - 1;
+    const q1 = durations[Math.floor(durations.length / 4)];
+    const q3 = durations[Math.min(last, Math.ceil(durations.length * 3 / 4))];
+    this.durationOutlierCutoff = Math.floor(Math.min(q3 + (q3 - q1) * 3, durations[last]));
   }
 
   setUpSizeFilterValues(finalArray: ImageElement[]): void {
-    const fileSizes: number[] = finalArray.map((element) => { return element.fileSize; });
-
-    this.sizeOutlierCutoff = Math.max(...fileSizes);
+    this.sizeOutlierCutoff = finalArray.reduce((max, element) => Math.max(max, element.fileSize), 0);
   }
 
   setUpTimesPlayedFilterValues(finalArray: ImageElement[]): void {
-    const timesPlayed: number[] = finalArray.map((element) => { return element.timesPlayed || 0; });
-
-    this.timesPlayedCutoff = Math.max(0, ...timesPlayed);
+    this.timesPlayedCutoff = finalArray.reduce((max, element) => Math.max(max, element.timesPlayed || 0), 0);
   }
 
-  // need to filter otherwise cutoff will be NaN
   setUpYearFilterValues(finalArray: ImageElement[]): void {
-    const year: number[] = finalArray.map((element) => { return element.year; });
-    const filtrate = el => Number.isInteger(el) && el > 0;
-    const yearFiltered = year.filter(filtrate);
-    this.yearMinCutoff = Math.min(...yearFiltered) - 1;
-    this.yearCutoff = Math.max(...yearFiltered);
-  }
-  /**
-   * Given an array of numbers
-   * returns the cutoff for outliers
-   * defined unconventionally as "anything beyond the 3rd quartile + 3 * IQR (the inter-quartile range)"
-   *   cutoff may be the max number if the other computation returns a number too high
-   * @param someArray
-   */
-  getOutlierCutoff(someArray: number[]): number {
-    const values = someArray.slice();
-    const max = Math.max(...values);
-    values.sort((a, b) => { return a - b; });
-
-    const q1 = values[Math.floor((values.length / 4))];
-    const q3 = values[Math.ceil((values.length * (3 / 4)))];
-    const iqr = q3 - q1;
-
-    return Math.min((q3 + iqr * 3), max);
+    let earliest = Infinity;
+    let latest = 0;
+    for (const { year } of finalArray) {
+      if (Number.isInteger(year) && year > 0) {
+        earliest = Math.min(earliest, year);
+        latest = Math.max(latest, year);
+      }
+    }
+    this.yearMinCutoff = latest ? earliest - 1 : 0;
+    this.yearCutoff = latest;
   }
 
   addTagToManyVideos(tag: string): void {
