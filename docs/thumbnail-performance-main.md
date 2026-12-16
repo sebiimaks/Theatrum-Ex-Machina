@@ -22,7 +22,7 @@ Fixtures and diagnostics stayed beneath the workspace. Filesystem caches were wa
 Ignored evidence is in tmp/thumbnail-main-backport/benchmark.cjs and result.json. From the repository root, the measurement command was:
 
 ```sh
-TMPDIR=/Users/sm/Workspace/Theatrum-Ex-Machina/tmp/thumbnail-main-backport UV_THREADPOOL_SIZE=4 node tmp/thumbnail-main-backport/benchmark.cjs
+TMPDIR="$PWD/tmp/thumbnail-main-backport" UV_THREADPOOL_SIZE=4 node tmp/thumbnail-main-backport/benchmark.cjs
 ```
 
 ## Correction
