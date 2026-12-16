@@ -35,6 +35,12 @@ The [validation workflow](./.github/workflows/validation.yml) runs these checks 
 
 When adding a test under `node/`, give it a `.test.ts` or `.test.mjs` suffix and register a `test:` script in `package.json`. Run TypeScript tests with `ts-node --preferTsExts --project tsconfig.persistence-tests.json` so local JavaScript from an earlier build cannot mask source changes.
 
+### Build archive compatibility
+
+The build tools use the pinned `tar` 8 package through [a local adapter](./bin/tar-streams/index.cjs). It converts the Node streams used by `pacote` and `node-gyp`. Archive creation fails if any input is missing. Keep `bin/tar-streams/` alongside the manifests when running `npm ci`. The media build scripts use the system `tar` command separately. The npm CLI also manages its own copy of `tar` outside the project dependency tree.
+
+When updating Electron Builder, node-gyp or pacote, remove each override once its tool supports `tar` 8 directly. Run `npm ls tar --all`, `npm run test:build-archives` and `npm audit --audit-level=high` after a clean install.
+
 ## Identifying a test package
 
 Run test packaging from a Git checkout. The macOS and Linux test commands embed the full commit and clean or dirty status in the packaged `package.json` under `theatrumBuild`. After verification, `release-test/TEST-BUILD.json` lists the commit, working tree status, version and platform. A dirty build includes local changes that cannot be reconstructed from the commit alone. Keep the record with the test package and use only packages marked `verified`. The manual Debian workflow requires a clean checkout matching the workflow commit.
